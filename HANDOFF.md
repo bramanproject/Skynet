@@ -20,24 +20,35 @@ Repository: private `bramanproject/Skynet`.
 Working branch: `reconcile/0.4.0-security-hardening-current`.
 Do not modify `main` or merge until security review and CI gates pass.
 
-### Spend-guard integration — implemented, CI verified
-- Added `skynet_runtime/model_guarded.py`.
-- Runtime `main.py` imports the guarded client, not the older unguarded client.
+### Spend guard — implemented, CI verified
+- Runtime imports `skynet_runtime/model_guarded.py`, not the older unguarded model client.
 - Before network I/O, it checks positive pricing and active budget/call limits, estimates input using UTF-8 byte count, and reserves the maximum configured output allowance in SQLite.
-- If reservation is denied, no network request is made.
-- On success, reservation is settled to provider usage; if provider usage is absent, the reservation estimate is recorded rather than zero.
-- On failure, oversized response, or malformed response, reservation is released.
+- Reservation denial means no network request. Success settles usage; missing provider usage records the reservation estimate rather than zero; failures release the reservation.
 - CI run 49 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50162007666
 
 ### Task lease renewal — implemented, CI verified
 - `Store.renew_job_lease(job_id)` updates the lease only while the job remains `running`.
-- Worker starts a heartbeat thread for each active job; it renews the lease every 30 minutes. Lease expiry remains two hours.
-- Added tests that prove an active task is not falsely reclaimed and a completed task cannot renew its lease.
-- CI run 57 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50162242057
-- CI run 58 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50162261664
-- CI run 59 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50162281247
+- Worker heartbeat renews active tasks every 30 minutes; stale-job recovery remains at two hours.
+- CI runs 57, 58, 59 SUCCESS:
+  - https://github.com/bramanproject/Skynet/actions/runs/50162242057
+  - https://github.com/bramanproject/Skynet/actions/runs/50162261664
+  - https://github.com/bramanproject/Skynet/actions/runs/50162281247
 
-Important: local estimated accounting is not a hard provider billing cap. Provider-side spend limits/alerts remain required before enabling paid API use.
+### Safe HTTPS fetch primitive — implemented, CI verified, not yet integrated
+- Added `skynet_runtime/safe_fetch.py`.
+- Strict HTTPS-only, standard port, exact hostname allowlist, no embedded credentials.
+- Resolves hostname and rejects non-public/reserved answers; connects to the validated IP directly while preserving TLS hostname verification.
+- Redirects are handled manually and each hop repeats allowlist and DNS/IP validation.
+- Content-Length and streamed response bytes are bounded; timeout is enforced.
+- CI runs 65 and 66 SUCCESS:
+  - https://github.com/bramanproject/Skynet/actions/runs/50162553975
+  - https://github.com/bramanproject/Skynet/actions/runs/50162579983
+- This helper is not yet called by the archived ToolRunner or live runtime.
+
+## Archived autonomy security audit
+Findings are recorded in `reconciliation/ARCHIVE_TOOL_SECURITY_AUDIT_2026-12-18.md`.
+Critical blocker: archived `run_tests` executes unittest discovery in the same workspace where the agent can write Python files. Disable it until a genuine sandbox exists.
+Other blockers: redirect/DNS-rebinding gap in `fetch_url`; third-party `web_fetch` SSRF boundary; unbounded API request body; unbounded model/search response reads; filesystem TOCTOU risks; non-atomic archive spend guard.
 
 ## Infrastructure and budget
 - Railway project `Skynet` exists, production environment ID `c40d6961-9c52-47e8-a38d-6c2e5c4c2df5`; no service, volume, or deployment.
@@ -45,11 +56,9 @@ Important: local estimated accounting is not a hard provider billing cap. Provid
 - No API key, Telegram token, Railway Variables, or live worker. Never ask for secrets in chat; later add them only through Railway Variables.
 - No deployed runtime, connected model/Telegram, 24/7 operation, sales, or revenue.
 
-## Critical blockers before deploy
-1. Harden all external fetches against redirects, DNS rebinding, private/loopback/link-local/reserved IPs, oversized bodies, and timeouts.
-2. Audit archive tools: model-authored Python must never be executed by a trusted unittest runner; prevent path traversal and symlink escape.
-3. Configure provider-side API spend caps/alerts.
-4. Complete integration/security tests, release manifest and backup; then review and merge.
-5. Only after gates pass, create Railway service and persistent volume; then connect model and Telegram and run soak tests.
-
-See `reconciliation/RECONCILIATION-2026-12-17.md` for historical archive comparison.
+## Next work
+1. Integrate safe fetch only through a reviewed runtime interface; keep archived ToolRunner disabled until hardened.
+2. Disable archived `run_tests` and design an isolated sandbox before allowing any model-authored code execution.
+3. Fix API body and model/search response limits, then filesystem race defenses.
+4. Add Telegram owner identity, idempotency and backup/restore tests.
+5. Configure provider-side spend limits/alerts, complete security review, then consider merge and Railway deployment.
