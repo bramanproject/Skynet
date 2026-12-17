@@ -1,0 +1,26 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+from skynet_runtime.config import Settings
+from skynet_runtime.model import BudgetExceeded,OpenAICompatibleClient
+from skynet_runtime.store import Store
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):self.tmp=tempfile.TemporaryDirectory();self.store=Store(os.path.join(self.tmp.name,'test.sqlite3'))
+    def tearDown(self):self.store.close();self.tmp.cleanup()
+    def settings(self,**overrides):
+        env={'OPENAI_API_KEY':'test','OPENAI_MODEL':'test-model','OPENAI_DAILY_BUDGET_USD':'1','OPENAI_MAX_CALLS_PER_DAY':'2','OPENAI_INPUT_USD_PER_1M':'1','OPENAI_OUTPUT_USD_PER_1M':'2','TELEGRAM_ALLOWED_USER_IDS':'123,456'};env.update(overrides)
+        with patch.dict(os.environ,env,clear=True):return Settings.from_env()
+    def test_settings_allowlist_and_zero_budget(self):
+        s=self.settings(OPENAI_DAILY_BUDGET_USD='0');self.assertEqual(s.telegram_allowed_user_ids,frozenset({123,456}));self.assertEqual(s.daily_budget_usd,0)
+    def test_queue_lifecycle(self):
+        jid=self.store.enqueue('owner_prompt',{'text':'hello'});job=self.store.next_job();self.assertEqual(job['id'],jid);self.store.finish_job(jid,'ok');self.assertEqual(self.store.status()['jobs']['done'],1)
+    def test_pause_state(self):
+        self.assertFalse(self.store.is_paused());self.store.set_paused(True);self.assertTrue(self.store.is_paused());self.store.set_paused(False);self.assertFalse(self.store.is_paused())
+    def test_api_blocked_when_budget_zero(self):
+        with self.assertRaises(BudgetExceeded):OpenAICompatibleClient(self.settings(OPENAI_DAILY_BUDGET_USD='0'),self.store).complete('system','user')
+    def test_api_blocked_when_call_limit_reached(self):
+        self.store.add_usage('test-model',10,10,0.01)
+        with self.assertRaises(BudgetExceeded):OpenAICompatibleClient(self.settings(OPENAI_MAX_CALLS_PER_DAY='1'),self.store).complete('system','user')
+if __name__=='__main__':unittest.main()
