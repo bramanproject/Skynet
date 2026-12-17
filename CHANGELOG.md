@@ -14,3 +14,10 @@
 - Isolated archived release test suite: 25/25 passed.
 - Compared archived autonomy runtime with current main and documented differences/security blockers in `reconciliation/RECONCILIATION-2026-12-17.md`.
 - No merge or deployment performed yet; both 0.3.0 builds remain preserved separately.
+
+
+## 18.12.2026 — security-hardening-current
+- Added conservative stale-job recovery (two-hour lease) and atomic task claiming in SQLite.
+- Added regression coverage for abandoned running jobs.
+- Set the runtime database default to `/data/skynet.sqlite3` and prepared `/data` in the container; Railway volume attachment remains a deployment requirement.
+- CI and deployment remain unverified.
