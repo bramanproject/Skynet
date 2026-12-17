@@ -10,7 +10,7 @@
 
 ## Next actions — executor owns these
 1. Verify the nested historical snapshot manifest and determine its baseline version.
-2. Dedicated branch `reconcile/0.4.0-security-hardening` has been created from current main. Prepare a file-by-file merge plan there; do not overwrite either 0.3.0 implementation.
+2. Dedicated branch `reconcile/0.4.0-security-hardening-current` has been created from current main. Prepare a file-by-file merge plan there; do not overwrite either 0.3.0 implementation.
 3. Harden archive runtime: Python test execution sandbox, persistent workspace strategy, redirect-safe fetch allowlist, HTTP request body limit, Telegram owner binding, task recovery/idempotency, accurate budget reservations.
 4. Implement model router according to `MODEL_ROUTING.md`: deterministic → optional free provider → GPT-6 Luna → Terra/Sol → Astra, with explicit spend approval and no silent paid fallback.
 5. Run legacy 25 tests + current runtime tests + new security/integration tests; preserve exact CI evidence.
