@@ -61,6 +61,27 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(recovered["status"], "running")
         self.assertNotEqual(recovered["started_at"], "2020-01-01T00:00:00+00:00")
 
+    def test_active_job_lease_renewal_prevents_false_recovery(self):
+        job_id = self.store.enqueue("owner_prompt", {"text": "long task"})
+        self.store.next_job()
+        self.store.db.execute(
+            "UPDATE jobs SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?",
+            (job_id,),
+        )
+        self.store.db.commit()
+        self.assertTrue(self.store.renew_job_lease(job_id))
+        self.assertIsNone(self.store.next_job())
+        started_at = self.store.db.execute(
+            "SELECT started_at FROM jobs WHERE id=?", (job_id,)
+        ).fetchone()[0]
+        self.assertNotEqual(started_at, "2020-01-01T00:00:00+00:00")
+
+    def test_completed_job_lease_cannot_be_renewed(self):
+        job_id = self.store.enqueue("owner_prompt", {"text": "done"})
+        self.store.next_job()
+        self.store.finish_job(job_id, "done")
+        self.assertFalse(self.store.renew_job_lease(job_id))
+
     def test_pause_state(self):
         self.assertFalse(self.store.is_paused())
         self.store.set_paused(True)
