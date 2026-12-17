@@ -1,0 +1,47 @@
+from dataclasses import dataclass
+import os
+
+
+def _int(name, default, low, high):
+    try: value = int(os.getenv(name, str(default)))
+    except ValueError: value = default
+    return max(low, min(high, value))
+
+
+def _float(name, default, low=0.0):
+    try: value = float(os.getenv(name, str(default)))
+    except ValueError: value = default
+    return max(low, value)
+
+
+@dataclass(frozen=True)
+class Settings:
+    openai_api_key: str
+    openai_base_url: str
+    openai_model: str
+    daily_budget_usd: float
+    input_usd_per_1m: float
+    output_usd_per_1m: float
+    max_output_tokens: int
+    max_calls_per_day: int
+    telegram_bot_token: str
+    telegram_allowed_user_ids: frozenset
+    daily_hour_utc: int
+    db_path: str
+    log_level: str
+
+    @classmethod
+    def from_env(cls):
+        ids = {int(x.strip()) for x in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if x.strip().isdigit()}
+        return cls(os.getenv("OPENAI_API_KEY", "").strip(), os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
+                   os.getenv("OPENAI_MODEL", "").strip(), _float("OPENAI_DAILY_BUDGET_USD", 0),
+                   _float("OPENAI_INPUT_USD_PER_1M", 0), _float("OPENAI_OUTPUT_USD_PER_1M", 0),
+                   _int("OPENAI_MAX_OUTPUT_TOKENS", 1200, 100, 8000), _int("OPENAI_MAX_CALLS_PER_DAY", 8, 0, 1000),
+                   os.getenv("TELEGRAM_BOT_TOKEN", "").strip(), frozenset(ids), _int("SKYNET_DAILY_HOUR_UTC", 9, 0, 23),
+                   os.getenv("SKYNET_DB_PATH", "data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper())
+
+    @property
+    def model_ready(self): return bool(self.openai_api_key and self.openai_model)
+
+    @property
+    def telegram_ready(self): return bool(self.telegram_bot_token and self.telegram_allowed_user_ids)
