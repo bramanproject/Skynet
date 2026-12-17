@@ -4,22 +4,38 @@ Updated 2026-12-18.
 
 Legend: [x] verified; [~] partial; [ ] not done.
 
-- [x] Archive 0.3.0 verified: 47/47 manifest hashes; 25/25 isolated tests.
-- [x] Two 0.3.0 implementations reconciled; separate security branch created.
-- [x] Atomic stale-job recovery implemented and CI passed.
-- [x] SQLite default moved to /data/skynet.sqlite3; Railway volume still not provisioned.
-- [x] Model API response limited to 2 MiB; regression test passed in CI run 42.
-- [~] Atomic API spend reservations implemented in SQLite and unit-tested. Model client integration is not complete; do not treat budget guard as enforced yet.
-- [ ] Lease heartbeat/renewal for long tasks.
+## Verified foundation
+- [x] Original archive 0.3.0 verified: ZIP integrity; 47/47 manifest hashes; 25/25 isolated tests.
+- [x] Two different 0.3.0 implementations reconciled and preserved; security branch kept separate from main.
+- [x] Atomic stale-job recovery and claim implemented; earlier branch CI passed.
+- [x] SQLite default moved to `/data/skynet.sqlite3`; Docker prepares the directory. Railway persistent volume is not provisioned.
+- [x] Model response limited to 2 MiB; regression coverage passed in CI.
+- [x] Atomic SQLite spend reservation methods implemented and tested.
+- [x] Guarded model client now reserves budget/call capacity BEFORE network I/O; denied reservations prevent the request.
+- [x] Runtime entry point imports the guarded client (not the older unguarded client).
+- [x] Failed/oversized/invalid model responses release reservations; successful responses settle reservations into usage records.
+- [x] Missing provider usage is conservatively recorded at the reserved estimate, not as zero.
+- [x] Cross-chat recovery protocol, durable decisions, and dated chat log added.
+
+## Latest CI evidence
+- Run 46 SUCCESS — guarded client added: https://github.com/bramanproject/Skynet/actions/runs/50161923710
+- Run 47 SUCCESS — runtime wired to guarded client: https://github.com/bramanproject/Skynet/actions/runs/50161941149
+- Run 48 FAILURE — expanded regression tests exposed raw transport exception handling; corrected in next commit.
+- Run 49 SUCCESS — transport exception normalization: https://github.com/bramanproject/Skynet/actions/runs/50162007666
+- Docs-only runs 50/51 and later commits must be checked for latest branch status; run 51 was queued at last inspection.
+
+## Remaining blockers
+- [ ] Lease heartbeat/renewal for long tasks (current 2-hour lease can reclaim a legitimately long-running task).
 - [ ] SSRF/redirect/DNS/IP hardening for external fetch.
 - [ ] Audit archive tools for arbitrary code execution and path traversal.
-- [ ] Integrate reserved spend guard into model client and add tests.
-- [ ] Full security suite, release manifest, changelog, handoff, ZIP backup.
-- [ ] Merge to main after green CI and security review.
-- [ ] Railway deployment with persistent volume.
-- [ ] Model and Telegram setup using Railway secrets.
+- [ ] Add provider-side spending limits/alerts; local reservations are estimates, not hard provider caps.
+- [ ] Full security/integration suite and release manifest/ZIP backup.
+- [ ] Merge to main only after security review and green CI.
+- [ ] Railway service + persistent volume deployment.
+- [ ] Model and Telegram secrets configured in Railway; no secrets in chat/Git.
 - [ ] 24/7 soak test, pause/kill control, restart recovery, scheduled reports.
 
-Latest CI: run 40 SUCCESS; run 42 SUCCESS; run 44 SUCCESS (reservation storage tests). Main unchanged. No Railway service deployed. No API key or Telegram token configured.
+## Reality check
+Main is unchanged. No Railway service is deployed. No API key or Telegram token is configured. No background autonomy, customer transactions, or revenue are confirmed.
 
-Do not copy archive tools blindly: model-authored Python execution via test runner and unsafe redirects were previously identified. Local estimated spend is not a provider hard cap; configure provider-side limits separately.
+Archive tools must not be copied blindly: model-authored Python execution through a test runner and unsafe redirects were previously identified. The local spend ledger is not a provider hard cap.
