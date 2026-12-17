@@ -51,6 +51,16 @@ class Store:
                 self.db.commit(); return dict(claimed)
             except Exception:
                 self.db.rollback(); raise
+    def renew_job_lease(self, job_id):
+        """Extend a running job's lease; return False if it is no longer owned."""
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE jobs SET started_at=? WHERE id=? AND status='running'",
+                (self.now(), job_id),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
     def finish_job(self, job_id, result):
         with self._db_lock:
             self.db.execute("UPDATE jobs SET status='done',finished_at=?,result=? WHERE id=?",(self.now(),result,job_id)); self.db.commit()
