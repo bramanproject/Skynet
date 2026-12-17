@@ -1,0 +1,44 @@
+name: Inspect previous Skynet archive
+on:
+  push:
+    paths:
+      - 'reconciliation/incoming/SKYNET-0.3.0-autonomy-candidate.zip'
+      - '.github/workflows/inspect-previous-archive.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect ZIP without executing its contents
+        run: |
+          python - <<'PY'
+          import hashlib, zipfile, pathlib, json
+          p = pathlib.Path("reconciliation/incoming/SKYNET-0.3.0-autonomy-candidate.zip")
+          b = p.read_bytes()
+          print("ARCHIVE_BYTES", len(b))
+          print("ARCHIVE_SHA256", hashlib.sha256(b).hexdigest())
+          with zipfile.ZipFile(p) as z:
+              bad = z.testzip()
+              print("ZIP_INTEGRITY", "OK" if bad is None else "BAD:" + bad)
+              infos = z.infolist()
+              print("ENTRY_COUNT", len(infos))
+              for i in infos:
+                  print("ENTRY", i.file_size, i.filename)
+              total = 0
+              for i in infos:
+                  n = i.filename.lower()
+                  if i.is_dir() or i.file_size > 24000 or not n.endswith((".py",".md",".json",".toml",".yml",".yaml",".txt",".csv")):
+                      continue
+                  if total + i.file_size > 180000:
+                      print("CONTENT_SKIPPED_BUDGET", i.filename)
+                      continue
+                  data = z.read(i)
+                  try: text = data.decode("utf-8")
+                  except UnicodeDecodeError: continue
+                  print("\\n===== FILE:", i.filename, "=====")
+                  print(text)
+                  total += len(data)
+          PY
