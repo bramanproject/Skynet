@@ -3,24 +3,24 @@
 ## Completed and verified
 - Historical archive 0.3.0 ZIP integrity, SHA-256, 47/47 manifest hashes, 25/25 isolated tests.
 - Preserved original archive and extracted copy; reconciled archive runtime against current minimal runtime.
-- Atomic stale-job recovery and claim.
-- Active task lease renewal: SQLite renewal method plus worker heartbeat every 30 minutes; two-hour lease remains the crash-recovery threshold.
-- Regression tests verify active jobs are not reclaimed and completed jobs cannot renew leases.
-- Default SQLite path set to `/data/skynet.sqlite3`; Railway volume still required.
-- Model response size cap.
-- Atomic SQLite spend reservations integrated into actual runtime model client; denial prevents network call; success settles usage; failures release reservation.
+- Atomic stale-job recovery, atomic claim, active lease renewal and 30-minute worker heartbeat; two-hour crash-recovery lease.
+- Default SQLite path `/data/skynet.sqlite3`; Railway volume still required.
+- Guarded model client integrated into runtime; reserves budget before network I/O, settles successful usage, releases on failure.
 - Cross-chat continuity docs: `CONTEXT_PROTOCOL.md`, `DECISIONS.md`, dated `CHAT_LOG`.
-- CI run 49 SUCCESS (model spend guard): https://github.com/bramanproject/Skynet/actions/runs/50162007666
-- CI run 57 SUCCESS (lease store): https://github.com/bramanproject/Skynet/actions/runs/50162242057
-- CI run 58 SUCCESS (worker heartbeat): https://github.com/bramanproject/Skynet/actions/runs/50162261664
-- CI run 59 SUCCESS (lease tests): https://github.com/bramanproject/Skynet/actions/runs/50162281247
+- Added DNS-pinned HTTPS fetch helper with per-hop redirect validation, TLS hostname verification, allowlist, timeout and response caps.
+- Added safe-fetch regression tests; CI run 65 SUCCESS and run 66 SUCCESS:
+  - https://github.com/bramanproject/Skynet/actions/runs/50162553975
+  - https://github.com/bramanproject/Skynet/actions/runs/50162579983
+- Wrote archive security audit: `reconciliation/ARCHIVE_TOOL_SECURITY_AUDIT_2026-12-18.md`.
 
 ## Next engineering task — do not skip
-1. Inspect the archived autonomy candidate's outbound fetch implementation and design redirect-safe SSRF defenses before integrating any of it. Enforce HTTPS where possible, strict hostname allowlist, resolve/reject non-public IPs, validate every redirect hop or disable redirects, cap Content-Length and streamed bytes, enforce timeouts.
-2. Audit archive tools for arbitrary model-authored Python execution, path traversal, and symlink escape. Do not execute agent-authored tests in the trusted test runner.
-3. Add tests for Telegram owner identity enforcement, HTTP request body limits, idempotency/recovery, and backup restore.
-4. Review model pricing assumptions and configure provider-side spend limits/alerts before any paid model use.
-5. Run complete test suites, update release manifest and backup, then security review and merge plan. Do not merge to main yet.
+1. Port safe fetch into a reviewed tool interface, without modifying the preserved historical archive copy. Keep archived ToolRunner disabled until all findings are fixed.
+2. Disable archived `run_tests`: it runs unittest discovery in the same writable workspace as model-authored Python. Do not permit this until an isolated sandbox is implemented and tested.
+3. Add bounded Content-Length/body reads to archived control API and model/search response clients.
+4. Harden filesystem writes against symlink/TOCTOU races (directory-FD/no-follow approach or isolated workspace).
+5. Add Telegram owner identity enforcement, idempotency, and backup/restore tests.
+6. Configure provider-side spending limits/alerts before paid API use.
+7. Complete full security review, release manifest and backup; only then prepare a merge to main. No deployment yet.
 
 ## Cross-chat continuity protocol
 At session start, read `CONTEXT_PROTOCOL.md`, `STATUS.md`, `HANDOFF.md`, `DECISIONS.md`, this file, and newest `CHAT_LOG/` entry. At session end, commit updated status/handoff/next execution and a dated log. Continuous automatic capture is a future runtime feature, not currently active.
