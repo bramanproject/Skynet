@@ -4,14 +4,14 @@ import time
 from datetime import datetime,timezone
 from .agent import Agent
 from .config import Settings
-from .model import OpenAICompatibleClient
+from .model_guarded import OpenAICompatibleClient
 from .store import Store
 from .telegram import TelegramBot
 
 def main():
     s=Settings.from_env();logging.basicConfig(level=getattr(logging,s.log_level,logging.INFO),format='%(asctime)s %(levelname)s %(message)s');log=logging.getLogger('skynet')
     store=Store(s.db_path);model=OpenAICompatibleClient(s,store);agent=Agent(model,store);bot=TelegramBot(s,store)
-    store.event('info','runtime_started',{'version':'0.3.0','model_configured':s.model_ready,'telegram_configured':s.telegram_ready})
+    store.event('info','runtime_started',{'version':'0.4.0-security-branch','model_configured':s.model_ready,'telegram_configured':s.telegram_ready})
     if s.telegram_ready:threading.Thread(target=bot.poll_forever,name='telegram-poll',daemon=True).start()
     last_daily_date=None
     while True:
