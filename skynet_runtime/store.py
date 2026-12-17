@@ -25,10 +25,30 @@ class Store:
         self.db.execute("INSERT INTO events(level,event,details,created_at) VALUES(?,?,?,?)",(level,event,json.dumps(details or {},ensure_ascii=False),self.now())); self.db.commit()
     def enqueue(self, kind, payload):
         cur=self.db.execute("INSERT INTO jobs(kind,payload,created_at) VALUES(?,?,?)",(kind,json.dumps(payload,ensure_ascii=False),self.now())); self.db.commit(); return cur.lastrowid
-    def next_job(self):
-        row=self.db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
-        if not row:return None
-        self.db.execute("UPDATE jobs SET status='running',started_at=? WHERE id=? AND status='queued'",(self.now(),row['id'])); self.db.commit(); return dict(row)
+    def next_job(self, lease_hours=2):
+        # Recover jobs abandoned by a crashed/restarted worker. The two-hour lease
+        # is deliberately conservative because this MVP has no heartbeat yet.
+        from datetime import timedelta
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(hours=lease_hours)).isoformat()
+        started = now.isoformat()
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.execute("UPDATE jobs SET status='queued',started_at=NULL WHERE status='running' AND started_at IS NOT NULL AND started_at<?", (cutoff,))
+            row = self.db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
+            if row is None:
+                self.db.commit()
+                return None
+            changed = self.db.execute("UPDATE jobs SET status='running',started_at=? WHERE id=? AND status='queued'", (started, row['id'])).rowcount
+            if changed != 1:
+                self.db.rollback()
+                return None
+            claimed = self.db.execute("SELECT * FROM jobs WHERE id=?", (row['id'],)).fetchone()
+            self.db.commit()
+            return dict(claimed)
+        except Exception:
+            self.db.rollback()
+            raise
     def finish_job(self, job_id, result): self.db.execute("UPDATE jobs SET status='done',finished_at=?,result=? WHERE id=?",(self.now(),result,job_id)); self.db.commit()
     def fail_job(self, job_id, error): self.db.execute("UPDATE jobs SET status='failed',finished_at=?,error=? WHERE id=?",(self.now(),error[:2000],job_id)); self.db.commit()
     def add_usage(self, model, input_tokens, output_tokens, cost):
