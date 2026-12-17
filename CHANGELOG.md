@@ -16,11 +16,11 @@
 - No merge or deployment performed; both 0.3.0 builds remain preserved separately.
 
 ## 18.12.2026 — security-hardening-current
-- Added conservative stale-job recovery (two-hour lease) and atomic task claiming.
-- Added active-job lease renewal and worker heartbeat every 30 minutes; added renewal regression tests.
+- Added stale-job recovery, atomic claim, lease renewal and 30-minute active-job heartbeat.
 - Set DB default to `/data/skynet.sqlite3`; Docker prepares `/data`; Railway volume remains a deployment requirement.
 - Added atomic SQLite model-call/spend reservations and integrated them into the actual runtime model client.
-- Reservation denial blocks network I/O; successful calls settle usage; failures release reservations; missing usage is accounted at reserved estimate.
-- CI runs 49, 57, 58, and 59 passed for model spend guard and task lease heartbeat changes.
+- Added DNS-pinned HTTPS fetch helper with manual redirect checks, per-hop DNS validation, TLS hostname verification and response caps.
+- Added safe-fetch regression suite; CI runs 65 and 66 passed.
+- Audited archived autonomy tools and recorded critical arbitrary-code-execution and SSRF findings.
 - Added `CONTEXT_PROTOCOL.md`, `DECISIONS.md`, and dated chat log to reduce cross-chat context loss.
 - No merge, Railway deployment, API credentials, Telegram credentials, or revenue.
