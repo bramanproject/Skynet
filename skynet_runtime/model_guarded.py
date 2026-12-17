@@ -69,7 +69,7 @@ class OpenAICompatibleClient:
             except urllib.error.HTTPError as exc:
                 detail = exc.read(1000).decode("utf-8", "replace")
                 raise RuntimeError(f"Model API HTTP {exc.code}: {detail}") from exc
-            except (urllib.error.URLError, TimeoutError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 raise RuntimeError(f"Model API network error: {exc}") from exc
 
             choices = data.get("choices") or []
