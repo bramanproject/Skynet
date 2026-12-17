@@ -1,3 +1,4 @@
+import io
 import os
 import tempfile
 import unittest
@@ -34,4 +35,9 @@ class RuntimeTests(unittest.TestCase):
     def test_api_blocked_when_call_limit_reached(self):
         self.store.add_usage('test-model',10,10,0.01)
         with self.assertRaises(BudgetExceeded):OpenAICompatibleClient(self.settings(OPENAI_MAX_CALLS_PER_DAY='1'),self.store).complete('system','user')
+    def test_model_response_size_is_capped(self):
+        oversized = io.BytesIO(b' ' * (2 * 1024 * 1024 + 1))
+        with patch('urllib.request.urlopen', return_value=oversized):
+            with self.assertRaisesRegex(RuntimeError, '2 MiB safety limit'):
+                OpenAICompatibleClient(self.settings(),self.store).complete('system','user')
 if __name__=='__main__':unittest.main()
