@@ -8,16 +8,19 @@
 - Not deployed, not API-connected, not Telegram-connected, not revenue-generating.
 
 ## Reconciliation — 2026-12-17
-- Located and preserved the owner's original `SKYNET-0.3.0-autonomy-candidate.zip` in `reconciliation/incoming/`.
+- Located and preserved the owner's original `SKYNET-0.3.0-autonomy-candidate.zip` in the private repository.
 - ZIP integrity verified; SHA-256 recorded; 47/47 RELEASE manifest file hashes matched.
-- Extracted a read-only source copy to `reconciliation/previous-0.3.0/`; original ZIP left untouched.
+- Extracted a read-only source copy; original ZIP left untouched.
 - Isolated archived release test suite: 25/25 passed.
-- Compared archived autonomy runtime with current main and documented differences/security blockers in `reconciliation/RECONCILIATION-2026-12-17.md`.
-- No merge or deployment performed yet; both 0.3.0 builds remain preserved separately.
-
+- Compared archived autonomy runtime with current main and documented security blockers in `reconciliation/RECONCILIATION-2026-12-17.md`.
+- No merge or deployment performed; both 0.3.0 builds remain preserved separately.
 
 ## 18.12.2026 — security-hardening-current
-- Added conservative stale-job recovery (two-hour lease) and atomic task claiming in SQLite.
-- Added regression coverage for abandoned running jobs.
-- Set the runtime database default to `/data/skynet.sqlite3` and prepared `/data` in the container; Railway volume attachment remains a deployment requirement.
-- CI and deployment remain unverified.
+- Added conservative stale-job recovery (two-hour lease) and atomic task claiming.
+- Set DB default to `/data/skynet.sqlite3`; Docker prepares `/data`; Railway volume remains a deployment requirement.
+- Added atomic SQLite model-call/spend reservations.
+- Added guarded OpenAI-compatible client and wired it into runtime entry point; requests are denied before network I/O when reservation fails.
+- Successful calls settle reservations; failures and oversized responses release reservations; missing usage is accounted at the reserved estimate.
+- CI run 49 passed for the guarded client and transport exception fix.
+- Added `CONTEXT_PROTOCOL.md`, `DECISIONS.md`, and dated chat log to reduce cross-chat context loss.
+- No merge, Railway deployment, API credentials, Telegram credentials, or revenue.
