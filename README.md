@@ -1,3 +1,26 @@
-# SKYNET 0.3.0
+# SKYNET 0.3.0 — автономный runtime MVP
 
-Private autonomous runtime foundation. See README and HANDOFF for setup, limits and verified status.
+Это первый серверный каркас, а не уже работающий автономный бизнес. Он добавляет очередь задач, SQLite-журнал, ежедневный исследовательский цикл, подключаемый OpenAI-compatible API, ограничители расходов и Telegram-команды.
+
+## Запуск
+
+Python 3.11+ или Docker. Скопируйте `.env.example` в локальный `.env` только для теста. Настоящие секреты не коммитить. Для Railway задавайте секреты через Variables.
+
+Укажите `OPENAI_API_KEY`, `OPENAI_MODEL`, положительный `OPENAI_DAILY_BUDGET_USD` и актуальные тарифы `OPENAI_*_USD_PER_1M`. Нулевой бюджет намеренно блокирует API. Подписка ChatGPT не оплачивает API. Модель должна быть доступна именно API-аккаунту.
+
+Для Railway смонтируйте persistent volume в `/data` и задайте `SKYNET_DB_PATH=/data/skynet.sqlite3`. Без volume данные SQLite могут потеряться при пересоздании контейнера.
+
+Telegram: создайте бота через BotFather, откройте с ним личный чат и отправьте /start. Задайте `TELEGRAM_BOT_TOKEN` и числовой `TELEGRAM_ALLOWED_USER_IDS` (ID владельца). Пустой allowlist запрещает команды всем.
+
+Команды: `/status`, `/pause`, `/resume`, `/run <задача>`.
+
+## Проверки
+
+```bash
+python -m skynet_runtime.main
+python -B -m unittest discover -v
+```
+
+## Границы MVP
+
+Нет произвольного выполнения shell-команд, клиентских рассылок, публикаций, покупок, платежей и торговли. В runtime пока нет веб-поиска. Расходы оцениваются по введённым тарифам и не являются официальным биллингом. Нет автоматического offsite backup/restore. Это не развёрнутая система и не подтверждённый источник дохода.
