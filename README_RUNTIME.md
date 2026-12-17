@@ -6,7 +6,7 @@ This is a technical foundation, not a deployed agent or revenue-generating syste
 
 Set secrets only in Railway Variables or a local untracked `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`. ChatGPT subscriptions do not include API credits. Model availability must be checked against the API account. API budget defaults to zero; configure a positive daily budget and current per-token rates only after owner approval.
 
-For Railway, mount a persistent volume at `/data` and set `SKYNET_DB_PATH=/data/skynet.sqlite3`. Without persistent storage, local SQLite state can be lost when the container is recreated.
+For Railway, mount a persistent volume at `/data` and set `SKYNET_DB_PATH=/data/skynet.sqlite3` (this is now the default). Attach a Railway volume at `/data`; without that volume, SQLite state can still be lost when the container is recreated.
 
 Telegram commands: `/status`, `/pause`, `/resume`, `/run <task>`. The bot accepts only numeric IDs in `TELEGRAM_ALLOWED_USER_IDS`. The owner must start a private chat with the bot before it can message that chat.
 
