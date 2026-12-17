@@ -1,0 +1,32 @@
+import logging
+import threading
+import time
+from datetime import datetime,timezone
+from .agent import Agent
+from .config import Settings
+from .model import OpenAICompatibleClient
+from .store import Store
+from .telegram import TelegramBot
+
+def main():
+    s=Settings.from_env();logging.basicConfig(level=getattr(logging,s.log_level,logging.INFO),format='%(asctime)s %(levelname)s %(message)s');log=logging.getLogger('skynet')
+    store=Store(s.db_path);model=OpenAICompatibleClient(s,store);agent=Agent(model,store);bot=TelegramBot(s,store)
+    store.event('info','runtime_started',{'version':'0.3.0','model_configured':s.model_ready,'telegram_configured':s.telegram_ready})
+    if s.telegram_ready:threading.Thread(target=bot.poll_forever,name='telegram-poll',daemon=True).start()
+    last_daily_date=None
+    while True:
+        now=datetime.now(timezone.utc)
+        if now.hour==s.daily_hour_utc and last_daily_date!=now.date().isoformat():
+            jid=store.enqueue('daily_research',{'date':now.date().isoformat()});store.event('info','daily_job_scheduled',{'job_id':jid});last_daily_date=now.date().isoformat()
+        if not store.is_paused():
+            job=store.next_job()
+            if job:
+                try:
+                    result=agent.run_job(job);store.finish_job(job['id'],result);store.event('info','job_completed',{'job_id':job['id'],'kind':job['kind']})
+                    if s.telegram_ready:
+                        for uid in s.telegram_allowed_user_ids:
+                            try:bot.send(uid,f"Skynet: задача #{job['id']} завершена\\n\\n{result}")
+                            except Exception:log.exception('Telegram result delivery failed')
+                except Exception as exc:store.fail_job(job['id'],str(exc));store.event('error','job_failed',{'job_id':job['id'],'error':str(exc)});log.exception('Job failed')
+        time.sleep(2)
+if __name__=='__main__':main()
