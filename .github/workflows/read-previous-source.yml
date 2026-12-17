@@ -17,22 +17,9 @@ jobs:
           import zipfile, pathlib
           p=pathlib.Path("reconciliation/incoming/SKYNET-0.3.0-autonomy-candidate.zip")
           wanted=[
-            "skynet_candidate/RELEASE.json",
-            "skynet_candidate/HANDOFF.md",
-            "skynet_candidate/AUTONOMY_DESIGN_RU.md",
-            "skynet_candidate/AUTONOMY_SETUP_RU.md",
-            "skynet_candidate/autonomy/api.py",
-            "skynet_candidate/autonomy/worker.py",
-            "skynet_candidate/autonomy/tools.py",
-            "skynet_candidate/autonomy/supervisor.py",
-            "skynet_candidate/autonomy/telegram.py",
-            "skynet_candidate/autonomy/store.py",
-            "skynet_candidate/autonomy/llm.py",
-            "skynet_candidate/test_autonomy.py",
-            "skynet_candidate/test_eis_soap.py",
-            "skynet_candidate/Dockerfile",
-            "skynet_candidate/railway.toml",
-            "skynet_candidate/.env.example",
+            "skynet_candidate/test_director.py",
+            "skynet_candidate/test_queue_demo.py",
+            "skynet_candidate/test_tender_radar.py",
           ]
           with zipfile.ZipFile(p) as z:
             for name in wanted:
