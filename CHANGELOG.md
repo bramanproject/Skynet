@@ -14,3 +14,9 @@
 - Isolated archived release test suite: 25/25 passed.
 - Compared archived autonomy runtime with current main and documented differences/security blockers in `reconciliation/RECONCILIATION-2026-12-17.md`.
 - No merge or deployment performed yet; both 0.3.0 builds remain preserved separately.
+
+## Reconciliation hardening preparation — 2026-12-17
+- Created working branch `reconcile/0.4.0-security-hardening-current` from current main.
+- Updated HANDOFF, NEXT_EXECUTION and session log with verified archive facts, approved budget ceiling and security blockers.
+- Removed one-off diagnostic workflows; retained reproducible archive verification and current CI.
+- Latest current-main CI after documentation updates: SUCCESS.
