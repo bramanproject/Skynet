@@ -38,7 +38,7 @@ class Settings:
                    _float("OPENAI_INPUT_USD_PER_1M", 0), _float("OPENAI_OUTPUT_USD_PER_1M", 0),
                    _int("OPENAI_MAX_OUTPUT_TOKENS", 1200, 100, 8000), _int("OPENAI_MAX_CALLS_PER_DAY", 8, 0, 1000),
                    os.getenv("TELEGRAM_BOT_TOKEN", "").strip(), frozenset(ids), _int("SKYNET_DAILY_HOUR_UTC", 9, 0, 23),
-                   os.getenv("SKYNET_DB_PATH", "data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper())
+                   os.getenv("SKYNET_DB_PATH", "/data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper())
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
