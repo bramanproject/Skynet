@@ -1,0 +1,98 @@
+import json
+import urllib.error
+import urllib.request
+
+MAX_MODEL_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+
+class ModelNotConfigured(RuntimeError):
+    pass
+
+
+class OpenAICompatibleClient:
+    def __init__(self, settings, store):
+        self.s = settings
+        self.store = store
+
+    def complete(self, system, user):
+        if not self.s.model_ready:
+            raise ModelNotConfigured("Set OPENAI_API_KEY and OPENAI_MODEL in Railway Variables.")
+        if self.s.input_usd_per_1m <= 0 or self.s.output_usd_per_1m <= 0:
+            raise BudgetExceeded("Model pricing must be configured with positive input and output rates.")
+        if self.s.max_calls_per_day <= 0 or self.s.daily_budget_usd <= 0:
+            raise BudgetExceeded("Model API is disabled by the daily call or budget limit.")
+
+        # UTF-8 byte count is a deliberately conservative upper-bound proxy for
+        # input tokens. Reserve the full configured output allowance before I/O.
+        input_bytes = len(system.encode("utf-8")) + len(user.encode("utf-8"))
+        estimated_input_tokens = input_bytes
+        estimated_cost = (
+            estimated_input_tokens * self.s.input_usd_per_1m
+            + self.s.max_output_tokens * self.s.output_usd_per_1m
+        ) / 1_000_000
+        reservation = self.store.reserve_usage(
+            estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd
+        )
+        if reservation is None:
+            raise BudgetExceeded("Daily model-call or estimated spend limit reached; request was not sent.")
+
+        completed = False
+        try:
+            body = json.dumps({
+                "model": self.s.openai_model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "max_tokens": self.s.max_output_tokens,
+                "temperature": 0.2,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                self.s.openai_base_url + "/chat/completions",
+                data=body,
+                headers={
+                    "Authorization": "Bearer " + self.s.openai_api_key,
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=90) as response:
+                    raw = response.read(MAX_MODEL_RESPONSE_BYTES + 1)
+                    if len(raw) > MAX_MODEL_RESPONSE_BYTES:
+                        raise RuntimeError("Model API response exceeded the 2 MiB safety limit.")
+                    data = json.loads(raw.decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                detail = exc.read(1000).decode("utf-8", "replace")
+                raise RuntimeError(f"Model API HTTP {exc.code}: {detail}") from exc
+            except (urllib.error.URLError, TimeoutError) as exc:
+                raise RuntimeError(f"Model API network error: {exc}") from exc
+
+            choices = data.get("choices") or []
+            if not choices:
+                raise RuntimeError("Model API returned no choices.")
+            usage = data.get("usage") or {}
+            input_tokens = int(usage.get("prompt_tokens", 0) or 0)
+            output_tokens = int(usage.get("completion_tokens", 0) or 0)
+            if "prompt_tokens" in usage and "completion_tokens" in usage:
+                actual_cost = (
+                    input_tokens * self.s.input_usd_per_1m
+                    + output_tokens * self.s.output_usd_per_1m
+                ) / 1_000_000
+            else:
+                # Missing provider usage must not turn a paid call into $0 usage.
+                input_tokens = estimated_input_tokens
+                output_tokens = self.s.max_output_tokens
+                actual_cost = estimated_cost
+            self.store.complete_usage_reservation(
+                reservation, self.s.openai_model, input_tokens, output_tokens, actual_cost
+            )
+            completed = True
+            return choices[0].get("message", {}).get("content", "")
+        finally:
+            if not completed:
+                self.store.release_usage_reservation(reservation)
