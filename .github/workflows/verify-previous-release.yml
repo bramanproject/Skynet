@@ -1,0 +1,44 @@
+name: Verify previous Skynet release
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-previous-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release manifest and run isolated test suite
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, tempfile, zipfile, subprocess, sys
+          archive=pathlib.Path("reconciliation/incoming/SKYNET-0.3.0-autonomy-candidate.zip")
+          with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td)
+            with zipfile.ZipFile(archive) as z:
+              z.extractall(root)
+              bad=z.testzip()
+              assert bad is None, f"Corrupt ZIP member: {bad}"
+            project=root/"skynet_candidate"
+            manifest=json.loads((project/"RELEASE.json").read_text(encoding="utf-8"))
+            mismatches=[]
+            for rel, expected in manifest["files"].items():
+              f=project/rel
+              if not f.is_file():
+                mismatches.append((rel,"MISSING")); continue
+              actual=hashlib.sha256(f.read_bytes()).hexdigest()
+              if actual!=expected: mismatches.append((rel,"HASH_MISMATCH"))
+            print("RELEASE_VERSION",manifest.get("version"))
+            print("MANIFEST_FILES",len(manifest["files"]))
+            print("MANIFEST_MISMATCHES",mismatches)
+            if mismatches: raise SystemExit(2)
+            print("MANIFEST_INTEGRITY OK")
+            print("RUNNING_UNITTESTS")
+            p=subprocess.run([sys.executable,"-B","-m","unittest","discover","-v"],cwd=project,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
+            print(p.stdout)
+            print("UNITTEST_EXIT",p.returncode)
+            if p.returncode: raise SystemExit(p.returncode)
+          PY
