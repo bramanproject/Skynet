@@ -16,6 +16,17 @@ class RuntimeTests(unittest.TestCase):
         s=self.settings(OPENAI_DAILY_BUDGET_USD='0');self.assertEqual(s.telegram_allowed_user_ids,frozenset({123,456}));self.assertEqual(s.daily_budget_usd,0)
     def test_queue_lifecycle(self):
         jid=self.store.enqueue('owner_prompt',{'text':'hello'});job=self.store.next_job();self.assertEqual(job['id'],jid);self.store.finish_job(jid,'ok');self.assertEqual(self.store.status()['jobs']['done'],1)
+    def test_stale_running_job_is_requeued_and_reclaimed(self):
+        jid=self.store.enqueue('owner_prompt',{'text':'recover me'})
+        job=self.store.next_job()
+        self.assertEqual(job['id'],jid)
+        self.store.db.execute("UPDATE jobs SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?",(jid,))
+        self.store.db.commit()
+        recovered=self.store.next_job()
+        self.assertEqual(recovered['id'],jid)
+        self.assertEqual(recovered['status'],'running')
+        self.assertNotEqual(recovered['started_at'],'2020-01-01T00:00:00+00:00')
+
     def test_pause_state(self):
         self.assertFalse(self.store.is_paused());self.store.set_paused(True);self.assertTrue(self.store.is_paused());self.store.set_paused(False);self.assertFalse(self.store.is_paused())
     def test_api_blocked_when_budget_zero(self):
