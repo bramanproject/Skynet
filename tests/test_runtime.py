@@ -27,7 +27,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(recovered['id'],jid)
         self.assertEqual(recovered['status'],'running')
         self.assertNotEqual(recovered['started_at'],'2020-01-01T00:00:00+00:00')
-
     def test_pause_state(self):
         self.assertFalse(self.store.is_paused());self.store.set_paused(True);self.assertTrue(self.store.is_paused());self.store.set_paused(False);self.assertFalse(self.store.is_paused())
     def test_api_blocked_when_budget_zero(self):
@@ -40,4 +39,18 @@ class RuntimeTests(unittest.TestCase):
         with patch('urllib.request.urlopen', return_value=oversized):
             with self.assertRaisesRegex(RuntimeError, '2 MiB safety limit'):
                 OpenAICompatibleClient(self.settings(),self.store).complete('system','user')
+    def test_budget_reservation_counts_pending_calls_atomically(self):
+        first=self.store.reserve_usage(0.4,2,1.0)
+        self.assertIsNotNone(first)
+        second=self.store.reserve_usage(0.4,2,1.0)
+        self.assertIsNotNone(second)
+        self.assertIsNone(self.store.reserve_usage(0.1,2,1.0))
+        self.store.release_usage_reservation(first)
+        third=self.store.reserve_usage(0.4,2,1.0)
+        self.assertIsNotNone(third)
+    def test_budget_reservation_becomes_actual_usage(self):
+        reservation=self.store.reserve_usage(0.2,2,1.0)
+        self.store.complete_usage_reservation(reservation,'test-model',100,50,0.001)
+        self.assertEqual(self.store.usage_today(),(1,0.001))
+        self.assertIsNone(self.store.reserve_usage(0.1,1,1.0))
 if __name__=='__main__':unittest.main()
