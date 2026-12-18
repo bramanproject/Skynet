@@ -11,7 +11,12 @@
 - Preserved original `SKYNET-0.3.0-autonomy-candidate.zip`; ZIP integrity and 47/47 manifest hashes verified; isolated archived suite 25/25 passed.
 - Compared archived autonomy runtime with current main; no merge or deployment.
 
-## 18.12.2026 — security-hardening-current
+## 18.12.2026 — capability evolution and service operations policy
+- Added `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md` defining a governed self-improvement lifecycle, capability registry, durable engineering knowledge vs expiring research/news, isolated code changes, review/deploy gates and rollback.
+- Documented future external service/account operations with lawful phone-number use, no KYC/region/anti-abuse evasion, secrets-manager/OAuth requirements, and action-specific owner approval for every payment or subscription.
+- Corrected README runtime docs to describe the LLM fetch tool loop rather than the obsolete owner-trigger-only state.
+- Hardened malformed model assistant/function response handling and added regression tests after run 114; latest changes await fresh CI.
+
 - Added stale-job recovery, atomic claim, lease renewal and 30-minute active-job heartbeat.
 - Set DB default to `/data/skynet.sqlite3`; Railway volume remains required.
 - Added atomic SQLite model-call/spend reservations and integrated them into the actual runtime model client.
