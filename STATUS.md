@@ -127,3 +127,10 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [x] Telegram update idempotency key prevents duplicate queue entries for the same chat/message.
 - [x] CI run 214 passed on commit 94bc1c5 for Telegram routing/idempotency:
 
+## Owner task control — 18.12.2026
+- [x] Persisted owner Telegram ID on jobs and indexed owner/status lookups.
+- [x] Added owner-only task listing and queued-only cancellation.
+- [x] Added private Telegram /tasks and /cancel commands with regression tests.
+- [ ] CI run 215 for latest test commit 06048be is in progress.
+- [ ] Running-job cancellation, cancellation race/worker shutdown semantics and live deployment are not implemented.
+
