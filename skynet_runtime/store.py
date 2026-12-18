@@ -247,6 +247,16 @@ class Store:
                 "SELECT 1 FROM jobs WHERE id=? AND kind='source_collect' AND status IN ('queued','running')",
                 (job_id,)).fetchone() for job_id in job_ids)
 
+    def current_cards(self, day):
+        """Current successful cache only, independent of model submission history."""
+        with self._db_lock:
+            return [dict(r) for r in self.db.execute("""
+                SELECT s.url, s.evidence_text AS text FROM research_sources s
+                JOIN source_fetch_attempts a ON s.url=a.url AND s.host=a.host
+                WHERE s.active=1 AND s.url=s.final_url AND s.content_type='text/html'
+                AND s.last_attempt_day=a.day AND a.day=? AND a.status='collected'
+                AND substr(s.fetched_at,1,10)=a.day ORDER BY s.url LIMIT 5""", (day,))]
+
     def fresh_evidence(self, day):
         """Only completed, current-day, still active sources with unsubmitted text."""
         with self._db_lock:
