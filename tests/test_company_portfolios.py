@@ -1,0 +1,90 @@
+import os
+import tempfile
+import unittest
+
+from skynet_runtime.store import Store
+
+
+class CompanyPortfolioTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(os.path.join(self.tmp.name, "company.sqlite3"))
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_workstreams_are_persisted_and_filterable_by_portfolio(self):
+        self.store.create_workstream(
+            "sales-pipeline", "commercial", "Revenue & Sales",
+            "Find customers", "Build a repeatable qualified-lead pipeline", priority=10,
+        )
+        self.store.create_workstream(
+            "model-lab", "technology", "AI Research & Model Lab",
+            "Benchmark open models", "Compare quality and cost before any GPU proposal", priority=50,
+        )
+        commercial = self.store.list_workstreams(portfolio="commercial")
+        self.assertEqual([x["workstream_id"] for x in commercial], ["sales-pipeline"])
+        self.assertTrue(self.store.set_workstream_status("sales-pipeline", "paused"))
+        self.assertEqual(self.store.list_workstreams(status="paused")[0]["workstream_id"], "sales-pipeline")
+
+    def test_investment_proposal_requires_explicit_owner_decision(self):
+        proposal_id = self.store.create_investment_proposal(
+            title="Self-hosted model pilot",
+            hypothesis="A small open model may reduce cost per successful task",
+            baseline="Current external API cost and task quality",
+            alternatives=["Keep current API", "Use a cheaper hosted model"],
+            one_time_cost_minor=0,
+            recurring_cost_minor=0,
+            currency="USD",
+            success_criteria="Beat baseline cost without lowering task quality",
+            stop_conditions="Stop if quality regresses or spend exceeds approved cap",
+            deadline="2027-01-15T12:00:00-05:00",
+        )
+        proposal = self.store.list_investment_proposals(status="proposed")[0]
+        self.assertEqual(proposal["id"], proposal_id)
+        self.assertEqual(proposal["status"], "proposed")
+        self.assertIsNone(proposal["owner_decision"])
+        self.assertFalse(self.store.decide_investment_proposal(proposal_id, "approved", ""))
+        self.assertTrue(self.store.decide_investment_proposal(proposal_id, "deferred", "Wait for benchmark evidence"))
+        self.assertEqual(self.store.list_investment_proposals()[0]["status"], "deferred")
+        self.assertFalse(self.store.decide_investment_proposal(proposal_id, "approved", "Later approval cannot overwrite"))
+
+    def test_investment_proposal_rejects_naive_deadline_and_negative_cost(self):
+        args = dict(
+            title="Test", hypothesis="Hypothesis", baseline="Baseline",
+            alternatives=["Alternative"], one_time_cost_minor=0,
+            recurring_cost_minor=0, currency="USD",
+            success_criteria="Criterion", stop_conditions="Stop",
+        )
+        with self.assertRaises(ValueError):
+            self.store.create_investment_proposal(**args, deadline="2027-01-15T12:00:00")
+        args["one_time_cost_minor"] = -1
+        with self.assertRaises(ValueError):
+            self.store.create_investment_proposal(**args)
+
+    def test_lane_claim_preserves_capacity_for_waiting_commercial_work(self):
+        self.store.enqueue("research", {}, lane="research", priority=1)
+        self.store.enqueue("engineering", {}, lane="engineering", priority=1)
+        self.store.enqueue("ops", {}, lane="operations", priority=1)
+        revenue_id = self.store.enqueue("sales", {}, lane="revenue", priority=100)
+
+        first = self.store.next_job(max_active=4, commercial_reserve=2)
+        second = self.store.next_job(max_active=4, commercial_reserve=2)
+        third = self.store.next_job(max_active=4, commercial_reserve=2)
+
+        self.assertEqual(first["lane"], "research")
+        self.assertEqual(second["lane"], "engineering")
+        self.assertEqual(third["id"], revenue_id)
+        self.assertEqual(third["lane"], "revenue")
+
+    def test_enqueue_idempotency_and_lane_validation(self):
+        first = self.store.enqueue("owner_prompt", {"text": "hello"}, lane="core", idempotency_key="tg:123:456")
+        duplicate = self.store.enqueue("owner_prompt", {"text": "duplicate"}, lane="core", idempotency_key="tg:123:456")
+        self.assertEqual(first, duplicate)
+        with self.assertRaises(ValueError):
+            self.store.enqueue("task", {}, lane="unrestricted")
+
+
+if __name__ == "__main__":
+    unittest.main()
