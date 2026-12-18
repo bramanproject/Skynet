@@ -122,3 +122,8 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [ ] Telegram intent-to-lane routing and owner-facing portfolio reports are not connected.
 - [ ] No Railway deployment, live Telegram, model API secrets, revenue or autonomous operation. Existing spend ceiling and no-GPU restriction unchanged.
 
+## Telegram queue routing — 18.12.2026
+- [x] Owner text requests routed to core lane; safe fetch requests routed to research lane.
+- [x] Telegram update idempotency key prevents duplicate queue entries for the same chat/message.
+- [ ] CI run 214 for Telegram routing/idempotency is in progress.
+
