@@ -292,7 +292,7 @@ class Store:
             raise ValueError("direction must be inflow or outflow.")
         if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
             raise ValueError("amount_minor must be a positive integer in the currency's minor unit.")
-        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha():
             raise ValueError("currency must be a three-letter ISO-style code.")
         currency = currency.upper()
         category = self._bounded_text(category, "category", 100)
