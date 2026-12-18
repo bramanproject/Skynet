@@ -148,3 +148,7 @@ Do not expose /services, /approvals or other commands until their backend functi
 - Added tests for owner isolation, queued-vs-running cancellation and Telegram commands. CI run 215 failed because the cancellation test accidentally claimed the job it intended to cancel. The test setup order was corrected in a1d24e0; CI run 216 SUCCESS on commit a1d24e0: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - Next: test restart recovery and cancellation race behavior; add read-only company portfolio and investment-proposal review commands; do not expose investment approval through a generic command until exact proposal review and owner decision wording are implemented.
 
+
+
+## Commercial reserve correction and owner reporting — 2026-12-18
+Owner requests a consolidated checklist after each substantial checkpoint. Distinguish implemented, tested and live capabilities; no invented completion percentage. Fixed scheduler so two of four slots remain available to commercial jobs even before they arrive, rather than only when commercial jobs are already queued. This deliberately leaves capacity idle if only noncommercial work exists. Added regression test in 796fdb5; CI not yet verified. Next: verify CI, then read-only portfolio reporting and restart/cancellation race tests. No deployment or budget change.
