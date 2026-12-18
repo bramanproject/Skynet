@@ -38,6 +38,7 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                 commercial_reserve=2,
                 owner_reserve=1,
                 lane_limits=LANE_LIMITS,
+                notification_owners=settings.telegram_allowed_user_ids if settings.telegram_ready else (),
             )
             if not job:
                 stop_event.wait(0.5)
@@ -52,30 +53,15 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
             heartbeat.start()
             try:
                 result = agent.run_job(job)
-                if not store.finish_job(job["id"], result, job["lease_generation"]):
+                if not store.finish_job(job["id"], result, job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
                     log.warning("Discarded stale result for job %s", job["id"])
                     continue
                 store.event("info", "job_completed", {
                     "job_id": job["id"], "kind": job["kind"],
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
                 })
-                if settings.telegram_ready:
-                    payload = job.get("payload") or {}
-                    target_chat = payload.get("telegram_chat_id")
-                    target_user = payload.get("telegram_user_id")
-                    if target_chat and target_user in settings.telegram_allowed_user_ids and target_chat == target_user:
-                        recipients = [target_chat]
-                    elif job.get("kind") == "daily_research" or (job.get("kind") == "opportunity_review" and payload.get("scheduled") is True):
-                        recipients = list(settings.telegram_allowed_user_ids)
-                    else:
-                        recipients = []
-                    for chat_id in recipients:
-                        try:
-                            bot.send(chat_id, f"Skynet: задача #{job['id']} завершена\n\n{result}")
-                        except Exception:
-                            log.exception("Telegram result delivery failed")
             except Exception as exc:
-                if not store.fail_job(job["id"], str(exc), job["lease_generation"]):
+                if not store.fail_job(job["id"], str(exc), job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
                     log.warning("Discarded stale failure for job %s", job["id"])
                     continue
                 store.event("error", "job_failed", {
@@ -83,15 +69,6 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
                 })
                 log.exception("Job %s failed", job["id"])
-                if settings.telegram_ready:
-                    payload = job.get("payload") or {}
-                    target_chat = payload.get("telegram_chat_id")
-                    target_user = payload.get("telegram_user_id")
-                    if target_chat and target_user in settings.telegram_allowed_user_ids and target_chat == target_user:
-                        try:
-                            bot.send(target_chat, f"Skynet: задача #{job['id']} завершилась с ошибкой.\n{str(exc)[:1000]}")
-                        except Exception:
-                            log.exception("Telegram failure notification failed")
             finally:
                 stop_heartbeat.set()
                 heartbeat.join(timeout=2)
@@ -122,9 +99,10 @@ def main():
         "owner_reserved_slots": 1,
         "background_reserved_slots": 1,
     })
+    stop_event = threading.Event()
     if s.telegram_ready:
         threading.Thread(target=bot.poll_forever, name="telegram-poll", daemon=True).start()
-    stop_event = threading.Event()
+        threading.Thread(target=bot.deliver_forever, args=(stop_event,), name="telegram-outbox", daemon=True).start()
     for worker_id in range(WORKER_COUNT):
         threading.Thread(
             target=_worker_loop,

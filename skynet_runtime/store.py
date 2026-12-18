@@ -2,7 +2,7 @@ import json
 import math
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 
@@ -35,6 +35,18 @@ class Store:
         CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,model TEXT NOT NULL,day TEXT NOT NULL,input_tokens INTEGER NOT NULL,output_tokens INTEGER NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_reservations(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS telegram_cursors(
+            bot_key TEXT PRIMARY KEY, next_offset INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL, failed_update INTEGER, failures INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS notification_outbox(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL REFERENCES jobs(id),
+            recipient INTEGER NOT NULL, part INTEGER NOT NULL, message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sending','sent','dead_letter')),
+            attempts INTEGER NOT NULL DEFAULT 0, available_at TEXT NOT NULL, lease_until TEXT,
+            error TEXT, UNIQUE(job_id,recipient,part)
+        );
+        CREATE INDEX IF NOT EXISTS idx_outbox_pending ON notification_outbox(status,available_at,id);
         CREATE TABLE IF NOT EXISTS capabilities(
             capability_id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
             version TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('proposed','sandboxed','reviewed','approved','active','deprecated','disabled')),
@@ -91,6 +103,8 @@ class Store:
             ("idempotency_key", "TEXT"),
             ("owner_telegram_user_id", "INTEGER"),
             ("lease_generation", "INTEGER NOT NULL DEFAULT 0"),
+            ("max_attempts", "INTEGER NOT NULL DEFAULT 1"),
+            ("next_attempt_at", "TEXT"),
         ):
             if column not in job_columns:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {declaration}")
@@ -551,8 +565,8 @@ class Store:
                 ).fetchone():
                     raise ValueError("Unknown workstream.")
                 cur = self.db.execute(
-                    "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id) VALUES(?,?,?,?,?,?,?,?)",
-                    (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id))
+                    "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id,max_attempts) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id, 3 if kind == "fetch_url" else 1))
                 self.db.commit()
                 return cur.lastrowid
             except Exception:
@@ -560,7 +574,7 @@ class Store:
                 raise
 
     def next_job(self, lease_hours=2, max_active=4, commercial_reserve=2,
-                 lane_limits=None, owner_reserve=0):
+                 lane_limits=None, owner_reserve=0, notification_owners=()):
         if not 0 <= owner_reserve <= max_active-commercial_reserve:
             raise ValueError("Invalid owner capacity reserve.")
         # Recover only tasks whose two-hour lease expired; active workers renew periodically.
@@ -569,7 +583,19 @@ class Store:
         with self._db_lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                self.db.execute("UPDATE jobs SET status='queued',started_at=NULL WHERE status='running' AND started_at IS NOT NULL AND started_at<?", (cutoff,))
+                expired = self.db.execute("SELECT * FROM jobs WHERE status='running' AND started_at IS NOT NULL AND started_at<?", (cutoff,)).fetchall()
+                for stale in expired:
+                    # Only explicitly read-only fetch jobs may be replayed automatically.
+                    # Paid model calls or unknown/future actions have ambiguous external outcomes.
+                    if stale["kind"] == "fetch_url" and stale["lease_generation"] < stale["max_attempts"]:
+                        retry_at = datetime.fromisoformat(stale["started_at"]) + timedelta(
+                            hours=lease_hours, seconds=30 * 2 ** max(0, stale["lease_generation"] - 1))
+                        self.db.execute("UPDATE jobs SET status='queued',started_at=NULL,next_attempt_at=? WHERE id=?",
+                                        (retry_at.isoformat(), stale["id"]))
+                    else:
+                        self.db.execute("UPDATE jobs SET status='dead_letter',finished_at=?,error=? WHERE id=?",
+                                        (started, "Lease expired; automatic retry unsafe or exhausted", stale["id"]))
+                        self._queue_job_notifications(stale, "dead_letter", "", notification_owners, started)
                 active_rows = self.db.execute("SELECT lane,COUNT(*) AS n FROM jobs WHERE status='running' GROUP BY lane").fetchall()
                 active_by_lane = {r["lane"]: int(r["n"]) for r in active_rows}
                 active_total = sum(active_by_lane.values())
@@ -602,14 +628,14 @@ class Store:
                 # hide eligible jobs behind an arbitrary candidate-window limit.
                 marks = ",".join("?" for _ in eligible)
                 row = self.db.execute(
-                    "SELECT j.* FROM jobs j WHERE j.status='queued' AND j.lane IN (" + marks + ") "
+                    "SELECT j.* FROM jobs j WHERE j.status='queued' AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND j.lane IN (" + marks + ") "
                     "AND (j.workstream_id IS NULL OR EXISTS (SELECT 1 FROM company_workstreams w "
                     "WHERE w.workstream_id=j.workstream_id AND w.status='active')) "
-                    "ORDER BY j.priority ASC,j.id ASC LIMIT 1", eligible).fetchone()
+                    "ORDER BY j.priority ASC,j.id ASC LIMIT 1", [started, *eligible]).fetchone()
                 if row is None:
                     self.db.commit()
                     return None
-                changed = self.db.execute("UPDATE jobs SET status='running',started_at=?,lease_generation=lease_generation+1 WHERE id=? AND status='queued'", (started, row['id'])).rowcount
+                changed = self.db.execute("UPDATE jobs SET status='running',started_at=?,next_attempt_at=NULL,lease_generation=lease_generation+1 WHERE id=? AND status='queued'", (started, row['id'])).rowcount
                 if changed != 1:
                     self.db.rollback(); return None
                 claimed = self.db.execute("SELECT * FROM jobs WHERE id=?", (row['id'],)).fetchone()
@@ -706,21 +732,140 @@ class Store:
             self.db.commit()
             return cur.rowcount == 1
 
-    def finish_job(self, job_id, result, lease_generation):
+    def _queue_job_notifications(self, job, status, result, allowed_owners, now):
+        allowed = {x for x in allowed_owners if type(x) is int and x > 0}
+        try:
+            payload = json.loads(job["payload"])
+        except (ValueError, TypeError):
+            return
+        if not isinstance(payload, dict):
+            return
+        owner = job["owner_telegram_user_id"]
+        chat = payload.get("telegram_chat_id")
+        if type(owner) is int and owner in allowed and type(chat) is int and chat == owner:
+            recipients = [owner]
+        elif owner is None and (job["kind"] == "daily_research" or
+                                (job["kind"] == "opportunity_review" and payload.get("scheduled") is True)):
+            recipients = sorted(allowed)
+        else:
+            recipients = []
+        jid = job["id"]
+        body = (f"Skynet: задача #{jid} завершена\n\n{str(result)[:12000]}" if status == "done" else
+                f"Skynet: задача #{jid}: {status}. Проверь /tasks и /result {jid}.")
+        # Store each chunk independently; never retry a previously confirmed chunk.
+        for recipient in recipients:
+            for part, pos in enumerate(range(0, len(body), 1800)):
+                self.db.execute(
+                    "INSERT OR IGNORE INTO notification_outbox(job_id,recipient,part,message,available_at) VALUES(?,?,?,?,?)",
+                    (jid, recipient, part, body[pos:pos+1800], now))
+
+    def _finish_terminal(self, job_id, result, error, lease_generation, allowed_owners):
+        now = self.now()
+        status = "done" if error is None else "failed"
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT * FROM jobs WHERE id=? AND status='running' AND lease_generation=?",
+                                      (job_id, lease_generation)).fetchone()
+                if row is None:
+                    self.db.commit()
+                    return False
+                self.db.execute("UPDATE jobs SET status=?,finished_at=?,result=?,error=? WHERE id=?",
+                                (status, now, result, error, job_id))
+                self._queue_job_notifications(row, status, result, allowed_owners, now)
+                self.db.commit()
+                return True
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def finish_job(self, job_id, result, lease_generation, allowed_owners=()):
+        return self._finish_terminal(job_id, result, None, lease_generation, allowed_owners)
+
+    def fail_job(self, job_id, error, lease_generation, allowed_owners=()):
+        return self._finish_terminal(job_id, None, str(error)[:2000], lease_generation, allowed_owners)
+
+    def claim_notification(self):
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                # Expired in-flight sends are ambiguous; bounded at-least-once delivery.
+                self.db.execute("UPDATE notification_outbox SET status='dead_letter',error='delivery attempts exhausted' "
+                                "WHERE status='sending' AND lease_until<=? AND attempts>=5", (stamp,))
+                row = self.db.execute(
+                    "SELECT n.* FROM notification_outbox n WHERE n.attempts<5 "
+                    "AND ((n.status='pending' AND n.available_at<=?) OR (n.status='sending' AND n.lease_until<=?)) "
+                    "AND NOT EXISTS(SELECT 1 FROM notification_outbox p WHERE p.job_id=n.job_id AND p.recipient=n.recipient "
+                    "AND p.part<n.part AND p.status IN ('pending','sending')) ORDER BY n.id LIMIT 1",
+                    (stamp, stamp)).fetchone()
+                if not row:
+                    self.db.commit()
+                    return None
+                self.db.execute("UPDATE notification_outbox SET status='sending',attempts=attempts+1,lease_until=? WHERE id=?",
+                                ((now+timedelta(minutes=2)).isoformat(), row["id"]))
+                result = dict(self.db.execute("SELECT * FROM notification_outbox WHERE id=?", (row["id"],)).fetchone())
+                self.db.commit()
+                return result
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def settle_notification(self, notification_id, attempt, *, success=False, permanent=False):
+        now = datetime.now(timezone.utc)
+        status = "sent" if success else ("dead_letter" if permanent or attempt>=5 else "pending")
+        available = (now + timedelta(seconds=min(900, 30*2**max(0, attempt-1)))).isoformat()
         with self._db_lock:
             cur = self.db.execute(
-                "UPDATE jobs SET status='done',finished_at=?,result=?,error=NULL WHERE id=? AND status='running' AND lease_generation=?",
-                (self.now(), result, job_id, lease_generation))
+                "UPDATE notification_outbox SET status=?,available_at=?,lease_until=NULL,error=? "
+                "WHERE id=? AND status='sending' AND attempts=?",
+                (status, available, None if success else "delivery failed", notification_id, attempt))
             self.db.commit()
             return cur.rowcount == 1
 
-    def fail_job(self, job_id, error, lease_generation):
+    def telegram_offset(self, bot_key):
         with self._db_lock:
-            cur = self.db.execute(
-                "UPDATE jobs SET status='failed',finished_at=?,error=? WHERE id=? AND status='running' AND lease_generation=?",
-                (self.now(), error[:2000], job_id, lease_generation))
-            self.db.commit()
-            return cur.rowcount == 1
+            row = self.db.execute("SELECT next_offset,updated_at FROM telegram_cursors WHERE bot_key=?", (bot_key,)).fetchone()
+            if row is None:
+                return 0
+            # Telegram may choose a new random update sequence after a week of silence.
+            if datetime.now(timezone.utc) - datetime.fromisoformat(row["updated_at"]) >= timedelta(days=6):
+                self.db.execute("DELETE FROM telegram_cursors WHERE bot_key=?", (bot_key,))
+                self.db.commit()
+                return 0
+            return row["next_offset"]
+
+    def record_telegram_update(self, bot_key, update_id, success):
+        """Advance only after handling, or an explicit bounded dead-letter decision.
+        Local job enqueue is separately idempotent. Network acknowledgement is at-least-once.
+        """
+        if type(update_id) is not int or not 0 <= update_id < 2**63-1:
+            raise ValueError("Invalid Telegram update ID")
+        now = self.now()
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT * FROM telegram_cursors WHERE bot_key=?", (bot_key,)).fetchone()
+                offset = row["next_offset"] if row else 0
+                if update_id < offset:
+                    self.db.commit()
+                    return offset
+                failures = 0 if success else (row["failures"]+1 if row and row["failed_update"]==update_id else 1)
+                advance = success or failures >= 3
+                if not success and advance:
+                    self.db.execute("INSERT INTO events(level,event,details,created_at) VALUES(?,?,?,?)",
+                                    ("error","telegram_update_dead_letter",json.dumps({"update_id":update_id}),now))
+                offset = update_id+1 if advance else offset
+                self.db.execute("INSERT INTO telegram_cursors(bot_key,next_offset,updated_at,failed_update,failures) VALUES(?,?,?,?,?) "
+                                "ON CONFLICT(bot_key) DO UPDATE SET next_offset=excluded.next_offset,updated_at=excluded.updated_at,"
+                                "failed_update=excluded.failed_update,failures=excluded.failures",
+                                (bot_key,offset,now,None if advance else update_id,0 if advance else failures))
+                self.db.commit()
+                return offset
+            except Exception:
+                self.db.rollback()
+                raise
 
     def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget):
         """Atomically reserve one API call and its conservative estimated cost."""
@@ -773,7 +918,8 @@ class Store:
     def status(self):
         with self._db_lock:
             jobs={r['status']:r['n'] for r in self.db.execute("SELECT status,COUNT(*) n FROM jobs GROUP BY status")}; calls,cost=self.usage_today(); p=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); last=self.db.execute("SELECT created_at,event,level FROM events ORDER BY id DESC LIMIT 1").fetchone()
-            return {"jobs":jobs,"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
+            outbox={r["status"]:r["n"] for r in self.db.execute("SELECT status,COUNT(*) n FROM notification_outbox GROUP BY status")}
+            return {"jobs":jobs,"notifications":outbox,"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
     def is_paused(self):
         with self._db_lock:
             row=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); return bool(row and row['value']=='1')

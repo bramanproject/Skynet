@@ -1,4 +1,5 @@
 import json
+import hashlib
 from decimal import Decimal
 import logging
 import time
@@ -14,7 +15,8 @@ class TelegramBot:
     def __init__(self, settings, store):
         self.s = settings
         self.store = store
-        self.offset = 0
+        self.bot_key = hashlib.sha256(settings.telegram_bot_token.encode()).hexdigest() if settings.telegram_bot_token else 'disabled'
+        self.offset = store.telegram_offset(self.bot_key)
         self.owner_control = OwnerControl(store, settings.telegram_allowed_user_ids)
 
     def _api(self, method, payload=None, timeout=40):
@@ -24,15 +26,23 @@ class TelegramBot:
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=timeout) as response:
-            result = json.loads(response.read().decode())
-        if not result.get("ok"):
-            raise RuntimeError(f"Telegram API error: {result}")
-        return result.get("result")
+            raw = response.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise RuntimeError("Telegram response exceeds 2 MiB")
+            result = json.loads(raw.decode("utf-8"))
+        if not isinstance(result, dict) or result.get("ok") is not True or "result" not in result:
+            raise RuntimeError("Invalid or unsuccessful Telegram response")
+        data = result["result"]
+        if method == "getUpdates" and (not isinstance(data, list) or len(data)>20):
+            raise RuntimeError("Invalid Telegram update batch")
+        if method == "sendMessage" and not isinstance(data, dict):
+            raise RuntimeError("Invalid Telegram send result")
+        return data
 
     def send(self, chat_id, text):
         text = str(text)
-        for i in range(0, len(text), 3900):
-            self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 3900]})
+        for i in range(0, len(text), 1800):
+            self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800]})
 
     def _enqueue_owner_text(self, chat_id, user_id, message_id, text):
         job_id = self.owner_control.submit_message(
@@ -49,15 +59,21 @@ class TelegramBot:
         return job_id
 
     def _handle(self, update):
-        msg = update.get("message") or {}
-        chat = msg.get("chat") or {}
-        sender = msg.get("from") or {}
+        msg = update.get("message")
+        if not isinstance(msg, dict):
+            return
+        chat, sender = msg.get("chat"), msg.get("from")
+        if not isinstance(chat, dict) or not isinstance(sender, dict):
+            return
         chat_id = chat.get("id")
         user_id = sender.get("id")
         message_id = msg.get("message_id")
-        text = (msg.get("text") or "").strip()
+        raw_text = msg.get("text", "")
+        if not isinstance(raw_text, str):
+            return
+        text = raw_text.strip()
 
-        if not chat_id or not user_id:
+        if type(chat_id) is not int or type(user_id) is not int or type(message_id) is not int or message_id <= 0:
             return
         if user_id not in self.s.telegram_allowed_user_ids:
             log.warning("Rejected Telegram user id=%s", user_id)
@@ -191,18 +207,62 @@ class TelegramBot:
         else:
             self._enqueue_owner_text(chat_id, user_id, message_id, text)
 
+    def poll_once(self):
+        self.offset = self.store.telegram_offset(self.bot_key)
+        updates = self._api("getUpdates", {"offset": self.offset, "timeout": 25, "limit": 20,
+                                           "allowed_updates": json.dumps(["message"])}, 35)
+        if not isinstance(updates, list) or len(updates)>20 or any(
+            not isinstance(u, dict) or type(u.get("update_id")) is not int
+            or not 0 <= u["update_id"] < 2**63-1 for u in updates):
+            raise RuntimeError("Malformed Telegram update batch")
+        for update in sorted(updates, key=lambda u: u["update_id"]):
+            update_id = update["update_id"]
+            if update_id < self.offset:
+                continue
+            try:
+                self._handle(update)
+            except Exception as exc:
+                log.warning("Telegram update %s failed: %s", update_id, type(exc).__name__)
+                self.offset = self.store.record_telegram_update(self.bot_key, update_id, False)
+                if self.offset <= update_id:
+                    return False
+            else:
+                self.offset = self.store.record_telegram_update(self.bot_key, update_id, True)
+        return True
+
     def poll_forever(self):
         if not self.s.telegram_ready:
             log.info("Telegram disabled: token or allowlist missing")
             return
         while True:
             try:
-                for update in self._api("getUpdates", {"offset": self.offset, "timeout": 25}, 35):
-                    self.offset = max(self.offset, update.get("update_id", 0) + 1)
-                    try:
-                        self._handle(update)
-                    except Exception:
-                        log.exception("Telegram update failed")
-            except Exception:
-                log.exception("Telegram polling failed")
+                if not self.poll_once():
+                    time.sleep(5)
+            except Exception as exc:
+                log.warning("Telegram polling failed: %s", type(exc).__name__)
                 time.sleep(5)
+
+    def deliver_one(self):
+        item = self.store.claim_notification()
+        if item is None:
+            return False
+        if item["recipient"] not in self.s.telegram_allowed_user_ids:
+            self.store.settle_notification(item["id"], item["attempts"], permanent=True)
+            return True
+        try:
+            self.send(item["recipient"], item["message"])
+        except Exception as exc:
+            log.warning("Telegram delivery %s failed: %s", item["id"], type(exc).__name__)
+            self.store.settle_notification(item["id"], item["attempts"])
+        else:
+            self.store.settle_notification(item["id"], item["attempts"], success=True)
+        return True
+
+    def deliver_forever(self, stop_event):
+        while not stop_event.is_set():
+            try:
+                if not self.deliver_one():
+                    stop_event.wait(1)
+            except Exception as exc:
+                log.warning("Telegram outbox failed: %s", type(exc).__name__)
+                stop_event.wait(5)

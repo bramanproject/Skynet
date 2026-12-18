@@ -84,7 +84,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(job["payload"]["telegram_chat_id"], 123)
 
     def test_stale_running_job_is_requeued_and_reclaimed(self):
-        job_id = self.store.enqueue("owner_prompt", {"text": "recover me"})
+        job_id = self.store.enqueue("fetch_url", {"url": "https://example.org"})
         job = self.store.next_job()
         self.assertEqual(job["id"], job_id)
         self.store.db.execute(
@@ -119,7 +119,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(self.store.renew_job_lease(job_id, job["lease_generation"]))
 
     def test_expired_worker_cannot_overwrite_reclaimed_job(self):
-        job_id = self.store.enqueue("owner_prompt", {"text": "recover"})
+        job_id = self.store.enqueue("fetch_url", {"url": "https://example.org"})
         stale = self.store.next_job()
         self.store.db.execute("UPDATE jobs SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?", (job_id,))
         self.store.db.commit()
