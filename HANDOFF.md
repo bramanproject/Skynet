@@ -90,3 +90,11 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 - Service inventory must label source coverage and distinguish public discovery from owner-confirmed accounts. Cancellation, payment detachment and account closure are separate actions with exact one-time approvals.
 - None of these new Telegram/service/voice/CAPTCHA features are implemented in runtime yet. Current bot remains text-only with /status, /pause, /resume, /run and /fetch.
 - Latest previously observed CI baseline before this docs checkpoint: run 137 SUCCESS, https://github.com/bramanproject/Skynet/actions/runs/50220135764. Re-run CI after all checkpoint commits.
+
+
+## Human-verification persistence foundation — latest implementation
+- Added human_handoffs SQLite table and bounded Store methods to create, owner-scope lookup/list, record an owner report, confirm via trusted provider evidence, and expire stale handoffs.
+- Only safe HTTPS origin is stored; path/query/session token is discarded. An owner report moves the record to owner_reported, never directly to verified. A trusted provider adapter must supply evidence to mark verified.
+- Added tests/test_human_handoffs.py covering origin sanitization, owner isolation, expiry and provider-only verification confirmation.
+- Commit with new tests: 1691c7acaeae50b5b054f10c6a9c5170c2bf088d. CI has not yet been observed for this commit.
+- This is storage groundwork only: no CAPTCHA detection, provider/browser adapter, Telegram challenge notification or automatic task resume is implemented.
