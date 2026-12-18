@@ -5,6 +5,9 @@ Updated 2026-12-18.
 Legend: [x] verified; [~] partial; [ ] not done.
 
 ## Verified foundation
+- [~] Controlled capability evolution and external service operations architecture documented in `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`; this is policy/design only, not a live feature.
+- [~] Current runtime tool loop was hardened against non-object assistant messages and malformed function payloads; regression tests added after run 114, awaiting fresh CI.
+
 - [x] Original archive 0.3.0 verified: ZIP integrity; 47/47 manifest hashes; 25/25 isolated tests.
 - [x] Two different 0.3.0 implementations reconciled and preserved; security branch kept separate from main.
 - [x] Atomic stale-job recovery, atomic task claim, and 30-minute active-task lease heartbeat implemented.
