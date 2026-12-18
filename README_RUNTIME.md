@@ -98,3 +98,7 @@ For a forwarded FL.ru brief, include a single direct project link, budget label,
 ## Owner activity summaries
 
 /brief or «сводка» reads the previous 24 hours of local counters. /brief off and /brief on control future scheduled reports per owner. When the service is online and unpaused during 20:00–20:59 Moscow time, it checks every five minutes for activity in the 24 hours ending at 20:00. One job per owner per date at most, with the existing delivery retry policy. Already prepared notifications may still arrive. No backfill outside that window. The report counts newly saved unique notices, completed/failed owner work excluding summaries, and successful/failed shared source collection. No message bodies, model calls or external searches. ChatGPT scheduled searches are separate and never synced automatically to Railway.
+
+## Private task progress
+
+/progress, «прогресс» or «отчёт» shows owner-scoped all-time counts and up to three recent job IDs per status, excluding scheduled summaries. It reads local records only. No message text or external search activity is included. For the wider project see INVESTOR_STATUS.md and the separate daily ChatGPT report.

@@ -1,5 +1,9 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Owner progress and investor reporting
+
+Read [the owner report](INVESTOR_STATUS.md). Railway deployment 40026e44-253a-4233-bee4-5bfb3612ebc1 SUCCESS on 4954997be02467bfb8460fa480d25d34c9507c6e after 172 local tests and CI 50368843128. Verified startup schema 4, daily local backup, Telegram enabled, funded model off, no configured sources. /progress is deployed, no owner round trip yet. Hourly search shows a run timestamp, output unknown. Daily ChatGPT progress report verified active, first scheduled 19 December 21:00 Moscow, separate from Telegram. No paid actions or outreach. Next verify actual lead availability and response costs, seek explicit approval before outreach, and check permitted model eligibility.
+
 ## 2026-12-18 · Hourly lead search
 
 The owner requested continuous prospecting. Updated the existing ChatGPT search in place to hourly condition monitoring, including nights and weekends, next scheduled 22:00 Moscow on 18 December. This supersedes the two daily searches below. Notify only on new qualifying results. No live website stream, Telegram sync or proof of a scheduled run yet. Manual check found FL.ru 5532311, a Telegram car auction bot with negotiable budget. Verify availability and response fee before any outreach. No contact, payment or server change. Next evaluate search quality, duplicates and official event feeds.
