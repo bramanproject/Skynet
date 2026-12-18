@@ -102,3 +102,15 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 - Follow-up hardening validates handoff expiry as timezone-aware ISO-8601 and normalizes it to UTC; regression tests cover malformed and timezone-naive timestamps. Latest code/test commits: 308c3dca5d9ea8025842db6edceb34f0775e492e and bd13cdb122c7bbaaf2c4d51b5873761ed609a1e6. CI remains unobserved.
 
 Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch comparison: 132 commits ahead and 5 behind main; the five main-side commits are documentation-only. No CI run is currently returned for this exact HEAD.
+
+
+## Owner-facing conversational control plane — 18.12.2026
+- Owner does not want to use GitHub or edit code. Normal operation must be through a natural-language AI interface, initially a private Telegram chat.
+- The owner speaks to Skynet. A server-side manager/orchestrator model interprets requests and chooses only tools approved by deterministic runtime policy. Specialist models may later handle bounded subtasks; the runtime owns permissions, queue, budgets, audit, approvals and external tool execution.
+- Added MODEL_CONTROL_PLANE.md. The current runtime still has only one configured OpenAI-compatible model via OPENAI_MODEL; it is not inherently GPT-6 from ChatGPT app and does not use ChatGPT GO/Plus subscription. Multi-model routing is a future implementation.
+- Telegram now accepts plain text and /run as owner_prompt jobs, with private-chat and numeric user-ID allowlist checks. Group/supergroup chats are rejected for now.
+- Fixed next_job to JSON-decode the job payload before passing it to Agent; this was a runtime bug because Agent expects payload as a dictionary. Added regression coverage.
+- Worker results/errors route only to the originating allowlisted private chat, rather than broadcasting every owner prompt to every configured user. Scheduled daily research remains an owner report.
+- CI: run 171 SUCCESS (Telegram ingress/payload tests) https://github.com/bramanproject/Skynet/actions/runs/50221853527; run 169 SUCCESS (originating chat routing) https://github.com/bramanproject/Skynet/actions/runs/50221821536; run 172 SUCCESS (manager prompt boundaries) https://github.com/bramanproject/Skynet/actions/runs/50221888988.
+- Voice, multi-model routing, task listing/cancel, capability registry in agent planning, service/account/payment tools, code sandbox and web dashboard are not yet implemented.
+- No Railway deployment or live Telegram bot connection exists yet.
