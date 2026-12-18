@@ -11,3 +11,36 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -B -m unittest discover -s tests -v
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start unconfigured runtime
+        run: |
+          set -eu
+          docker build -t skynet-ci .
+          docker volume create skynet-ci-data
+          docker run -d --name skynet-ci --network none -v skynet-ci-data:/data skynet-ci
+          for i in $(seq 1 20); do
+            if docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1'; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
+          docker rm -f skynet-ci
+          docker run -d --name skynet-ci --network none -v skynet-ci-data:/data skynet-ci
+          for i in $(seq 1 20); do
+            if docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2'; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
+      - name: Container cleanup
+        if: always()
+        run: |
+          docker logs skynet-ci || true
+          docker rm -f skynet-ci || true
+          docker volume rm skynet-ci-data || true
