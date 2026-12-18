@@ -38,8 +38,8 @@ class SafeFetchTool:
             raise RuntimeError(str(exc)) from exc
         result = fetch_https(url, set(self.allowed_hosts))
         return (
-            f"HTTP {result['status']}\\n"
-            f"URL: {result['final_url']}\\n"
-            f"Content-Type: {result.get('content_type') or 'unknown'}\\n\\n"
+            f"HTTP {result['status']}\n"
+            f"URL: {result['final_url']}\n"
+            f"Content-Type: {result.get('content_type') or 'unknown'}\n\n"
             f"{result['text']}"
         )
