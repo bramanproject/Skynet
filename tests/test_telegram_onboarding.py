@@ -1,0 +1,108 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from skynet_runtime.config import Settings
+from skynet_runtime.store import Store
+from skynet_runtime.telegram import TelegramBot
+
+
+class PrivatePanel(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Store(Path(tmp.name) / "test.db")
+        self.addCleanup(self.store.close)
+
+    def setup_bot(self, ids=""):
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN":"dummy","TELEGRAM_ALLOWED_USER_IDS":ids}, clear=True):
+            self.bot = TelegramBot(Settings.from_env(), self.store)
+        self.bot.send = Mock()
+
+    def message(self, text, uid=42, **extra):
+        self.bot._handle({"message":{"message_id":1,"text":text,"chat":{"type":"private","id":uid},
+                                     "from":{"id":uid,"is_bot":False},**extra}})
+
+    def test_token_only_does_not_grant_access_to_first_caller(self):
+        self.setup_bot()
+        self.message("/start")
+        self.assertIn("42", self.bot.send.call_args.args[1])
+        self.message("/id",uid=92)
+        self.assertIn("92", self.bot.send.call_args.args[1])
+        for text in ("/panel","/pause","/company","/status","/finance RUB","/run test","/inbox","test"):
+            self.message(text)
+        self.assertEqual(self.bot.send.call_count,2)
+        self.assertFalse(self.store.is_paused())
+        self.assertFalse(self.bot.s.telegram_ready)
+        self.assertIsNone(self.store.next_job())
+
+    def test_disabled_onboarding_in_public_and_forwarded_messages(self):
+        self.setup_bot()
+        self.message("/id",forward_origin={})
+        self.message("/id",chat={"type":"group","id":-42})
+        self.message("/id",chat={"type":"private","id":77})
+        self.message("/start",via_bot={})
+        self.bot.send.assert_not_called()
+
+    def test_explicit_owner_required_after_setup(self):
+        self.setup_bot("42")
+        for text in ("/start","/id","/pause","/status","/panel"):
+            self.message(text,uid=17)
+        self.bot.send.assert_not_called()
+        self.assertFalse(self.store.is_paused())
+        self.message("/start")
+        self.assertIn("подтверждён",self.bot.send.call_args.args[1])
+        self.message("/pause")
+        self.message("статус")
+        self.assertIn("паузе",self.bot.send.call_args.args[1])
+        self.message("/resume")
+        self.assertFalse(self.store.is_paused())
+
+    def test_no_spurious_jobs_when_unfunded(self):
+        self.setup_bot("42")
+        for text in ("/run test","/opportunity https://example.org","Вопрос","/status","меню"):
+            self.message(text)
+            self.assertIn("ИИ выключен", self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+
+    def test_channel_messages_do_not_reach_control(self):
+        self.setup_bot("42")
+        self.bot._handle({"channel_post":{"text":"/pause","message_id":1,"chat":{"id":-1}}})
+        self.message("/pause",sender_chat={"id":-1})
+        self.message("/pause",**{"from":{"id":42,"is_bot":True}})
+        self.assertFalse(self.store.is_paused())
+        self.bot.send.assert_not_called()
+
+    def test_private_poll_uses_cursor_during_onboarding(self):
+        self.setup_bot()
+        self.bot._api = Mock(return_value=[{"update_id":55,"message":{"message_id":1,"text":"/id",
+            "from":{"id":42},"chat":{"type":"private","id":42}}}])
+        self.bot.poll_once()
+        self.bot.poll_once()
+        self.bot.send.assert_called_once()
+        self.assertEqual(self.store.telegram_offset(self.bot.bot_key),56)
+
+    def test_upgrade_from_live_v3_preserves_existing_data(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"upgrade.db"
+            original = Store(path)
+            original.set_paused(True)
+            original.close()
+            with sqlite3.connect(path) as db:
+                db.execute("DROP TABLE owner_notices")
+                db.execute("PRAGMA user_version=3")
+            db.close()
+            upgraded = Store(path)
+            try:
+                self.assertTrue(upgraded.is_paused())
+                self.assertEqual(upgraded.recent_notices(42),[])
+                backup, = (Path(root)/"backups").glob("skynet-pre-v4-*.sqlite3")
+                with sqlite3.connect(backup) as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],3)
+                    self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0],"ok")
+                db.close()
+            finally:
+                upgraded.close()

@@ -75,13 +75,16 @@ class TelegramBot:
 
         if type(chat_id) is not int or type(user_id) is not int or type(message_id) is not int or message_id <= 0:
             return
-        if user_id not in self.s.telegram_allowed_user_ids:
-            log.warning("Rejected Telegram user id=%s", user_id)
+        # No replies in public spaces and no commands from bots or on behalf of other chats.
+        if (chat.get("type") != "private" or chat_id != user_id or not 0 < user_id < 2**52
+                or sender.get("is_bot") or "sender_chat" in msg or "via_bot" in msg):
             return
-        # First release is deliberately private-chat only. Forum/group topics
-        # can be added later without changing the channel-independent backend.
-        if chat.get("type") != "private" or chat_id != user_id:
-            self.send(chat_id, "Для безопасности Skynet пока принимает команды только в личном чате с ботом.")
+        if not self.s.telegram_allowed_user_ids:
+            if (self.s.telegram_bot_token and text in ("/id", "/start")
+                    and "forward_origin" not in msg and "forward_date" not in msg):
+                self.send(chat_id, f"Ваш Telegram ID\n{user_id}\nДоступ к управлению закрыт.")
+            return
+        if user_id not in self.s.telegram_allowed_user_ids:
             return
         if "forward_origin" in msg or "forward_date" in msg:
             from .demand import import_notice
@@ -97,15 +100,33 @@ class TelegramBot:
 
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
-        if command in ("/start", "/help"):
+        funded = getattr(self.s, "funded_model_ready", True)
+        if command == "/id":
+            self.send(chat_id, f"Ваш Telegram ID\n{user_id}")
+        elif command in ("/start", "/help", "/panel") or text.casefold() in {"помощь","меню"} or (not funded and text.casefold() == "привет"):
             self.send(chat_id,
-                "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
-                "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /sources, /demand, /lead <ссылка FL.ru>, /inbox, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
-                "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
-                "Голос, управление аккаунтами и платежами пока не подключены.")
-        elif command == "/status":
-            self.send(chat_id, json.dumps(self.store.status(), ensure_ascii=False, indent=2))
+                "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
+                "/status — состояние сервера и ИИ\n"
+                "/pause — остановить запуск новых задач\n/resume — возобновить\n"
+                "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
+                "/sources — сбор данных · /demand — проверка карточек\n"
+                "/lead и ссылка FL.ru — сохранить заказ · /inbox — пересылки\n"
+                "/company — направления · /investments — предложения · /finance RUB — учёт\n"
+                "/fetch и ссылка — чтение разрешённой страницы\n"
+                + ("ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
+                   if funded else "Платный ИИ выключен. Доступны команды пульта."))
+        elif command == "/status" or text.casefold() in {"статус", "как дела", "как дела?"}:
+            status = self.store.status()
+            jobs = status["jobs"]
+            self.send(chat_id,
+                "Skynet · Сервер отвечает\n"
+                + ("Новые задачи на паузе" if status["paused"] else "Запуск задач разрешён")
+                + f"\nВ очереди — {jobs.get('queued',0)} · Выполняются — {jobs.get('running',0)}"
+                + ("\nИИ настроен" if funded else "\nПлатный ИИ выключен")
+                + f"\nВызовы модели сегодня (UTC) — {status['calls_today']}"
+                + "\nАвтопубликации выключены.")
+        elif not funded and (command in ("/run", "/opportunity") or not text.startswith("/")):
+            self.send(chat_id, "Платный ИИ выключен. Запрос не сохранён в очередь. Открой /panel.")
         elif command == "/lead":
             from .demand import import_notice
             self.send(chat_id, import_notice(self.store, user_id, arg, msg.get("entities", [])))
@@ -255,8 +276,8 @@ class TelegramBot:
         return True
 
     def poll_forever(self):
-        if not self.s.telegram_ready:
-            log.info("Telegram disabled: token or allowlist missing")
+        if not self.s.telegram_bot_token:
+            log.info("Telegram disabled: token missing")
             return
         while True:
             try:

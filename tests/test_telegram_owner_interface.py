@@ -124,7 +124,7 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
     def test_group_chat_is_rejected_even_for_allowlisted_user(self):
         self.bot._handle(self.update(user_id=12345, chat_id=-100123, chat_type="supergroup"))
         self.assertIsNone(self.store.next_job())
-        self.assertIn("личном чате", self.sent[0][1])
+        self.assertEqual(self.sent, [])
 
     def test_voice_is_not_misrepresented_as_supported(self):
         update = {"message": {

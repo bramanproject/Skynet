@@ -89,6 +89,8 @@ def main():
     store = Store(s.db_path)
     log.info("SQLite ready schema=%d funded_model=%s telegram=%s configured_sources=%d",
              SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(s.evidence_sources))
+    if s.telegram_bot_token and not s.telegram_ready:
+        log.info("Telegram self-ID only. Owner commands and outbox disabled.")
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
@@ -104,8 +106,9 @@ def main():
         "background_reserved_slots": 1,
     })
     stop_event = threading.Event()
-    if s.telegram_ready:
+    if s.telegram_bot_token:
         threading.Thread(target=bot.poll_forever, name="telegram-poll", daemon=True).start()
+    if s.telegram_ready:
         threading.Thread(target=bot.deliver_forever, args=(stop_event,), name="telegram-outbox", daemon=True).start()
     for worker_id in range(WORKER_COUNT):
         threading.Thread(
