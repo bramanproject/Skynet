@@ -5,8 +5,8 @@ Updated 2026-12-18.
 Legend: [x] verified; [~] partial; [ ] not done.
 
 ## Verified foundation
-- [~] Added persistent SQLite capability registry, lifecycle status, version, permissions/dependencies, test evidence and proposal backlog. Search-before-build can now query existing records; this is storage/API foundation, not yet wired into autonomous agent decisions.
-- [~] Added separate knowledge store with source references, confidence, optional expiry, search and pruning so temporary news can expire while durable engineering notes remain. New registry tests are awaiting CI.
+- [x] Added persistent SQLite capability registry, lifecycle status, version, permissions/dependencies, test evidence and proposal backlog. Search-before-build can query existing records; this is storage/API foundation, not yet wired into autonomous agent decisions.
+- [x] Added separate knowledge store with source references, confidence, optional expiry, search and pruning so temporary news can expire while durable engineering notes remain. Registry and knowledge-store tests passed in CI run 128.
 
 - [~] Controlled capability evolution and external service operations architecture documented in `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`; this is policy/design only, not a live feature.
 - [~] Current runtime tool loop was hardened against non-object assistant messages and malformed function payloads; regression tests added after run 114, awaiting fresh CI.
@@ -26,10 +26,11 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - [x] Archived autonomy security audit documented; archived `run_tests` remains prohibited because it can execute model-authored Python.
 
 ## CI evidence and current verification state
-- Run 114 SUCCESS on commit `45d67a464b7e27d62889d468bee58b0cfc332e10`: https://github.com/bramanproject/Skynet/actions/runs/50218523873.
-- Run 116 FAILED on commit `37e0237`: one new malformed-function test did not provide the model's second/final response. The runtime behavior was correct; the test fixture was corrected in `97b67cf`.
-- Capability registry/knowledge-store code and tests were added in `5a79d08` and `19c6510`. A fresh CI run for the latest code is not yet visible; do not mark this work verified until green.
-- Draft PR #1 remains unmerged. Branch ancestry is still diverged from main by five documentation-only commits; reconcile ancestry before merge.
+- Run 114 SUCCESS on commit `45d67a4`: https://github.com/bramanproject/Skynet/actions/runs/50218523873.
+- Run 116 FAILED on commit `37e0237` due to a malformed-function test fixture missing the model follow-up response; fixture corrected in `97b67cf`.
+- Run 126 SUCCESS on corrected malformed-response tests, commit `97b67cf`: https://github.com/bramanproject/Skynet/actions/runs/50219945430.
+- Run 128 SUCCESS on capability registry/knowledge-store implementation and tests, commit `19c6510`: https://github.com/bramanproject/Skynet/actions/runs/50220021616.
+- Documentation checkpoint `068bcce` followed run 128; it does not change runtime code. Draft PR #1 remains unmerged. Branch ancestry remains diverged from main by five documentation-only commits; reconcile before merge.
 
 - GitHub Actions run 114 SUCCESS on commit `45d67a464b7e27d62889d468bee58b0cfc332e10`: https://github.com/bramanproject/Skynet/actions/runs/50218523873. This run includes the safe-fetch tool loop and earlier tests, but predates the latest malformed-provider-response hardening and new tests.
 - Commits `68bbe21` and `37e0237` subsequently hardened malformed assistant/function payload handling and added tests. A fresh CI run for these latest commits is still required.
