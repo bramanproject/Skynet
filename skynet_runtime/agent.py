@@ -16,6 +16,7 @@ class Agent:
     def __init__(self, model, store, settings=None):
         self.model = model
         self.store = store
+        self.settings = settings
         self.fetch_tool = SafeFetchTool(settings) if settings is not None else None
 
     def _fetch_tool_schema(self):
