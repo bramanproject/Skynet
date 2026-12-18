@@ -74,3 +74,11 @@ Use /lead followed by one full www.fl.ru HTTPS project URL, or forward a text or
 Use /inbox to inspect the last five notices. The local table holds at most 100 per owner, deduplicated by project number. A replay does not extend the seven-day window. Expired entries are pruned on the next inbox read or import. Backup snapshots may retain prior state. The stored fields are owner ID, project number, URL, status and first receipt time. /demand remains a separate cached-page check. The two lists are not a financial ledger.
 
 For an approved pilot, set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS through the service's private Variables UI. Never send secrets to chat. Keep budgets at zero. Test /status, /lead, /inbox, rejection of an unauthorized sender, and /pause followed by /resume in a private conversation. Verify the database backup before rollout and check the actual deployed commit. Do not submit applications automatically.
+
+## Owner onboarding · private Telegram bot
+
+Use a dedicated, unused bot created with [BotFather](https://t.me/BotFather). Do not share bot tokens with other services or use a bot that already has a webhook. Enter TELEGRAM_BOT_TOKEN only in private Railway Variables. Never put it into a chat, log, ticket or screenshot.
+
+With only the token set, the server polls for direct messages and replies to /start and /id with the sender's own numeric ID. It never assigns permissions automatically. Enter the number from your own private conversation into TELEGRAM_ALLOWED_USER_IDS in Railway. After applying the settings, verify /panel and /status. Token-only mode does not start notification delivery. When configured, only allowlisted users in their own private chat can control the service. A public channel needs a separate plan. No publishing module is active.
+
+Without a funded model, use /panel, /status, /sources, /inbox, /tasks, /pause and /resume. Plain model questions are not queued. Pause blocks new worker claims and does not cancel running work or stop Telegram polling.

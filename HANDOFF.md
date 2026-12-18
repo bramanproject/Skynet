@@ -1,5 +1,13 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Private owner panel and public channel proposal
+
+Runtime candidate 4ea78908d0d48ab9bbc077cfbd9abc58a1464d7b on reconcile/0.4.0-security-hardening-current passed [CI 50288445699](https://github.com/bramanproject/Skynet/actions/runs/50288445699), 152 Python tests and Docker restart. Private self-ID mode with token only, explicit numeric allowlist for administration, no public replies, local /panel and /status with paid model disabled. Tested v3 to v4 migration and pre-migration backup locally.
+
+At checkpoint Railway still pinned to 80da9c3, one replica online, no configured service variables. No live Telegram verification. Next obtain owner release approval, verify production pin and backup, then guide owner through private BotFather token entry in Railway Variables and private /id. Never request tokens in chat. Verify owner /panel and /status after allowlisting. No paid activation.
+
+The owner suggested channels and inbound leads. [Channel experiment](research/TELEGRAM_CHANNEL_PILOT.md) contains three drafts and a proposal for a separate public bot. No publication or spending approval. No live channel or automatic lead collection. Earlier checkpoints below are historical.
+
 ## 2026-12-18 · Private intake and CRM experiment
 
 Active development branch `reconcile/0.4.0-security-hardening-current`, runtime commit efce5f779c83fac9d6ffc71394f1e64034a9d225. [CI 50287219458](https://github.com/bramanproject/Skynet/actions/runs/50287219458) passed 145 tests and the container restart check. Only GitHub changed. Last known live pin 80da9c3 remains a separate release. No paid calls, deployment, applications, or new billing authorization.
