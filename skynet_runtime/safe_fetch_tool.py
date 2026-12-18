@@ -32,7 +32,10 @@ class SafeFetchTool:
         return host
 
     def run(self, url):
-        self.validate_request(url)
+        try:
+            self.validate_request(url)
+        except SafeFetchError as exc:
+            raise RuntimeError(str(exc)) from exc
         result = fetch_https(url, set(self.allowed_hosts))
         return (
             f"HTTP {result['status']}\\n"
