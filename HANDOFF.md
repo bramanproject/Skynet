@@ -1,5 +1,11 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Telegram self-ID enabled
+
+Owner explicitly requested direct Railway configuration to avoid manual setup. Existing owner-supplied bot credential was used solely to enable self-ID onboarding on the already tested release 350af1c. No credential is recorded in Git. Rotation remains recommended because the token was previously pasted into a conversation. Railway deployment b2ddf64b-61d9-499c-a65c-9ef99097c3b0 SUCCESS, one running replica. Variable TELEGRAM_BOT_TOKEN exists, owner allowlist absent. Logs confirm self-ID mode, disabled owner commands and outbox, unfunded model, schema 4 and verified daily local backup. This is not yet a verified Telegram conversation.
+
+Next: have the owner open the created bot, press Start or send /id and provide only their own numeric ID. Configure TELEGRAM_ALLOWED_USER_IDS via Railway once confirmed. Check /panel and /status with the owner. Do not give public bots access to the private panel. Recommend token rotation before confidential operational use; no new API expenditure or public publishing authorized. Earlier setup instructions are superseded for this bootstrap.
+
 ## 2026-12-18 · Railway panel installed · Telegram pending
 
 Owner approved the Railway update. Pinned engineering release 350af1ccd752559b52cbf1a23b5eb9f8d968b57b passed [GitHub CI](https://github.com/bramanproject/Skynet/actions/runs/50288630427) and 152 local tests. Railway deployment d8ffccba-a8d6-4eac-b96c-d825bdf0e341 reported SUCCESS, one healthy replica. Logs at 12:15 UTC confirmed pre-migration SQLite backup at v3, startup at v4 as UID 10001, and daily local backup verification. No offsite backup verified. Paid model, Telegram and sources inactive at startup.
