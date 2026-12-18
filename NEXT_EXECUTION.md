@@ -136,3 +136,8 @@ Do not expose /services, /approvals or other commands until their backend functi
 - No runtime deployment, Railway service, API credentials, Telegram connection or revenue. Lane separation is implemented in code but not live.
 - Next: inspect CI, fix failures; add tests for legacy DB migration and concurrent multi-thread claims; map typed Telegram job intents to lanes only after reliable intent classification; expose workstream/portfolio status to owner after authenticated read-only commands are implemented; add task cancellation and investment proposal report flow.
 
+## Telegram queue routing and duplicate-update protection
+- Owner text prompts now enter the core lane at elevated priority; safe fetch jobs enter the research lane.
+- Both use Telegram chat/message-derived idempotency keys so a replay after restart or polling retry cannot create duplicate work.
+- Regression test added for replayed Telegram updates. CI run 213 passed the preceding portfolio/migration/concurrency checkpoint; run 214 for Telegram routing/idempotency is in progress: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
+
