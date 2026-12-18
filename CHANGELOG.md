@@ -25,3 +25,9 @@
 - Recorded owner direction to maximize free/public data collection with quota-aware limits, caching, deduplication, provenance and backoff; paid model calls should focus on synthesis/complex reasoning.
 - Audited archived autonomy tools and documented critical arbitrary-code-execution, SSRF, request-size, response-size and filesystem race findings.
 - No Railway deployment, API credentials, Telegram credentials, or revenue.
+
+## Reconciliation hardening preparation — 2026-12-17
+- Created working branch `reconcile/0.4.0-security-hardening-current` from current main.
+- Updated HANDOFF, NEXT_EXECUTION and session log with verified archive facts, approved budget ceiling and security blockers.
+- Removed one-off diagnostic workflows; retained reproducible archive verification and current CI.
+- Latest current-main CI after documentation updates: SUCCESS.
