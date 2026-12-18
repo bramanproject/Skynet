@@ -17,7 +17,11 @@
 - Added atomic SQLite model-call/spend reservations and integrated them into the actual runtime model client.
 - Added DNS-pinned HTTPS fetch helper with manual redirect checks, per-hop DNS validation, TLS hostname verification and response caps.
 - Exposed safe fetch through an owner-triggered `fetch_url` job and Telegram `/fetch`; exact hostname allowlist is empty by default.
-- Added runtime tests for allowlist behavior and fail-closed configuration. CI runs 73–80 passed; latest run 80.
+- Added a guarded chat-messages API to the model client; each model request, including tool rounds, reserves usage before provider network I/O.
+- Added a narrow LLM tool loop for `fetch_url` only: exact hostname allowlist, URL validation, max two fetch calls per job, bounded rounds/results and audit events. No shell, Python execution, file write or generic fetch tool.
+- Added tests for fail-closed allowlist behavior, unlisted hosts, malformed arguments, URL length, call limits, tool-result handoff and guarded tool request construction.
+- Run 92 failed on an intermediate commit because an existing test expected RuntimeError while the safe-fetch wrapper exposed SafeFetchError. The wrapper was corrected; fresh CI for current PR head remains pending/unverified.
+- Opened draft PR #1 for review/testing; no merge.
+- Recorded owner direction to maximize free/public data collection with quota-aware limits, caching, deduplication, provenance and backoff; paid model calls should focus on synthesis/complex reasoning.
 - Audited archived autonomy tools and documented critical arbitrary-code-execution, SSRF, request-size, response-size and filesystem race findings.
-- Added `CONTEXT_PROTOCOL.md`, `DECISIONS.md`, and dated chat log.
-- No merge, Railway deployment, API credentials, Telegram credentials, or revenue.
+- No Railway deployment, API credentials, Telegram credentials, or revenue.
