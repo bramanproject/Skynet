@@ -1,5 +1,9 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Private draft pilot
+
+162 local tests passed. /demand ranks eligible cached cards by matched automation topics. /draft NUMBER rechecks today's approved cache. A qualifying forwarded brief can produce a one-time template reply to the owner. No paid API, outreach, dynamic discovery or deployment in this commit. The seven-card sample yields one draft. Verify current platform access and reply terms before any client contact. Prior release approvals do not authorize automatic deployments.
+
 ## 2026-12-18 · Local owner shortcuts and isolated free probe
 
 159 local tests passed, including mocked provider checks. Russian read-only owner phrases and a disabled standalone synthetic check are in the review branch only. See README_RUNTIME.md. No deployment, real inference, account creation or secret changes. Production remains at the previously recorded release. Next verify account eligibility, actual provider routing, retention and independent zero-billing controls before any live test. Continue free source ingestion separately. No private prompts or automatic publication. Older notes below describe previous milestones.

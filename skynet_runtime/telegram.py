@@ -19,6 +19,7 @@ _LOCAL = {
     "покажи заказы": "/inbox", "мои заказы": "/inbox", "заказы": "/inbox",
     "что с источниками": "/sources", "источники": "/sources",
     "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
+    "подходящие заказы": "/demand", "что подходит": "/demand",
     "меню": "/panel", "помощь": "/panel",
 }
 
@@ -125,6 +126,7 @@ class TelegramBot:
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
                 "/sources — сбор данных · /demand — проверка карточек\n"
+                "/draft 123 — черновик по номеру из /demand\n"
                 "/lead и ссылка FL.ru — сохранить заказ · /inbox — пересылки\n"
                 "/company — направления · /investments — предложения · /finance RUB — учёт\n"
                 "/fetch и ссылка — чтение разрешённой страницы\n"
@@ -148,6 +150,9 @@ class TelegramBot:
         elif command == "/inbox":
             from .demand import inbox
             self.send(chat_id, inbox(self.store, user_id))
+        elif command == "/draft":
+            from .demand import draft_for
+            self.send(chat_id, draft_for(self.store, self.s, arg.strip()))
         elif command == "/demand":
             from .demand import report
             self.send(chat_id, report(self.store, self.s))

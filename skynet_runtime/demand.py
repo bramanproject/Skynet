@@ -12,13 +12,47 @@ LABELS = {"candidate":"Проверить ТЗ", "assigned":"Исполните�
           "unknown":"Статус неясен", "future":"Некорректная дата"}
 
 
+# Only fixed text can enter a draft. Never echo a brief, contact or command.
+TOPICS = (
+    (r"\b(?:amo)?crm\b|\bсрм\b|битрикс24", "CRM",
+     "Предлагаю начать с чтения тестовых данных из CRM без изменения рабочих записей. "
+     "Какие поля нужно проверять и есть ли тестовая среда?"),
+    (r"\b(?:telegram|телеграм\w*|тг)\b.{0,45}\bбот\w*|\bбот\w*.{0,45}\b(?:telegram|телеграм\w*|тг)\b",
+     "Telegram-бот", "Предлагаю сначала собрать один сценарий бота на тестовых данных. "
+     "Что пользователь отправляет боту и какой ответ должен получить?"),
+    (r"таблиц|табличн|\bexcel\b|\bgoogle sheets\b|\bcsv\b", "Таблицы",
+     "Предлагаю проверить обработку на нескольких тестовых строках. "
+     "Какие столбцы обязательны и как отмечать ошибки?"),
+    (r"\bapi\b|\bапи\b", "API",
+     "Предлагаю начать с одного запроса в тестовой среде. "
+     "Какие системы нужно связать и есть ли документация по API?"),
+)
+
+
+def topics(body):
+    brief = body.split("бюджет:", 1)[1].split("опубликован ", 1)[0]
+    return [name for pattern, name, _ in TOPICS if re.search(pattern, brief)]
+
+
+def draft(row):
+    if row["status"] != "candidate" or not row.get("topics"):
+        return ""
+    question = next(q for _, name, q in TOPICS if name == row["topics"][0])
+    return (f"№{row['id']} · {', '.join(row['topics'])}\n"
+            "Черновик · не отправлен. Перед отправкой проверь условия и статус заказа.\n\n"
+            f"Здравствуйте! {question} Пришлите, пожалуйста, техническое задание и "
+            "обезличенный пример желаемого результата. После этого можно оценить сроки и стоимость.")
+
+
 def screen(url, text, today):
     match = CARD.fullmatch(url)
     if not match:
         return None
     body = " ".join(text[:12000].casefold().replace("ё", "е").split())
     dates = DATE.findall(body)
-    if "выбрал исполнителя" in body or "исполнитель определен" in body:
+    if len(text) > 12000:
+        status = "unknown"
+    elif "выбрал исполнителя" in body or "исполнитель определен" in body:
         status = "assigned"
     elif "заказ закрыт" in body or "заказ снят" in body or "прием откликов завершен" in body:
         status = "closed"
@@ -42,6 +76,7 @@ def screen(url, text, today):
             else:
                 status = "candidate"
     return {"id":match[1], "url":url, "status":status,
+            "topics":topics(body) if status == "candidate" else [],
             "negotiable":"бюджет: по договоренности" in body}
 
 
@@ -57,16 +92,35 @@ def shortlist(cards, today):
     return list(unique.values())
 
 
-def report(store, settings):
+def current_shortlist(store, settings):
     day = store.today()
     approved = dict(configured_sources(settings))
     cards = [r for r in store.current_cards(day) if r["url"] in approved]
     rows = shortlist(cards, datetime.fromisoformat(day).date())
+    return day, sorted(rows, key=lambda row: -len(row["topics"]))
+
+
+def draft_for(store, settings, number):
+    if not re.fullmatch(r"[1-9][0-9]{0,11}", number):
+        return "Укажи номер из /demand, например /draft 123."
+    _, rows = current_shortlist(store, settings)
+    for row in rows:
+        if row["id"] == number and draft(row):
+            return draft(row)
+    return "Подходящей карточки за сегодня нет. Проверь /demand."
+
+
+def report(store, settings):
+    day, rows = current_shortlist(store, settings)
     lines = [f"FL.ru · {day} UTC · карточек за сегодня — {len(rows)}"]
+    if not rows:
+        lines.append("За сегодня нет загруженных карточек. Перешли сюда текст заказа "
+                     "с бюджетом, датой публикации, отметкой «Откликнуться» и прямой ссылкой FL.ru.")
     for row in rows:
         if row["status"] == "candidate":
             price = "бюджет договорной" if row["negotiable"] else "уточнить бюджет"
-            lines.append(f"Проверить ТЗ · {price}\n{row['url']}")
+            hint = f" · {', '.join(row['topics'])} · /draft {row['id']}" if row["topics"] else ""
+            lines.append(f"Проверить ТЗ · {price}{hint}\n{row['url']}")
     for key, label in LABELS.items():
         count = sum(r["status"] == key for r in rows)
         if key != "candidate" and count:
@@ -90,11 +144,16 @@ def import_notice(store, owner, text, entities):
     if len(cards) != 1:
         return "Нужна одна прямая ссылка на заказ www.fl.ru/projects/… в каждом сообщении."
     number, url = cards.popitem()
-    status = screen(url, text, datetime.fromisoformat(store.today()).date())["status"]
+    row = screen(url, text, datetime.fromisoformat(store.today()).date())
+    status = row["status"]
     if status in ("unknown", "candidate"):
-        status = "manual" if REVIEW.search(text.casefold()) else "unverified"
+        status = "manual" if REVIEW.search(text.casefold().replace("ё", "е")) else "unverified"
     saved = store.save_notice(owner, number, url, status)
-    return f"Заказ №{number} · {notice_label(saved)}. Сайт не открывался."
+    reply = f"Заказ №{number} · {notice_label(saved)}. Сайт не открывался."
+    suggestion = draft(row) if saved == "unverified" else ""
+    if suggestion:
+        reply += "\n\n" + suggestion
+    return reply
 
 
 def notice_label(status):

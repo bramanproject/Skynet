@@ -75,6 +75,53 @@ class DemandTests(unittest.TestCase):
                     with patch.object(store, "today", return_value="2026-12-19"):
                         self.assertNotIn(URL, report(store,s))
                     s.evidence_sources=()
+                    self.assertIn("Перешли сюда",report(store,s))
                     self.assertNotIn(URL, report(store,s))
                 finally:
                     store.close()
+
+    def test_rank_and_draft_only_for_approved_cache(self):
+        from skynet_runtime.demand import draft_for
+        other = URL.replace('5532501', '321')
+        store = Mock()
+        store.today.return_value = DAY.isoformat()
+        store.current_cards.return_value = [
+            dict(url=other, text=TEXT.replace("amoCRM","портала").replace("табличных","тестовых")),
+            DATA[-1]]
+        settings = SimpleNamespace(evidence_sources=(other,URL), fetch_allowed_hosts={"www.fl.ru"})
+        summary = report(store,settings)
+        self.assertLess(summary.index("/draft 5532501"), summary.index("/draft 321"))
+        self.assertIn("CRM, Таблицы, API",summary)
+        self.assertIn("Черновик", draft_for(store,settings,"5532501"))
+        self.assertNotIn("Черновик", draft_for(store,settings,"5532501 /pause"))
+        settings.evidence_sources = (other,)
+        self.assertNotIn("Черновик", draft_for(store,settings,"5532501"))
+
+    def test_no_draft_for_exclusions_or_irrelevant_text(self):
+        from skynet_runtime.demand import draft
+        self.assertEqual([r["id"] for r in shortlist(DATA,DAY) if draft(r)], ["5532501"])
+        for text in [TEXT+" Заказ закрыт", TEXT.replace("15.12","01.12"),
+                     TEXT.replace("API","платёж"), TEXT*100,
+                     "Бюджет: 500 Фото Опубликован 15.12.2026 в 09:17 Откликнуться"]:
+            self.assertFalse(draft(screen(URL,text,DAY)))
+
+    def test_forward_preview_is_ephemeral_and_cannot_run_commands(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Store,"today",return_value=DAY.isoformat()):
+            store = Store(Path(tmp)/"db")
+            self.addCleanup(store.close)
+            settings = SimpleNamespace(telegram_bot_token="dummy", telegram_allowed_user_ids={42},
+                                       funded_model_ready=False)
+            bot = TelegramBot(settings,store)
+            bot.send = Mock()
+            msg = {"message_id":1,"forward_origin":{},"chat":{"id":42,"type":"private"},"from":{"id":42},
+                   "text":TEXT+" /pause confidential@example.com "+URL}
+            bot._handle({"message":msg})
+            reply = bot.send.call_args.args[1]
+            self.assertIn("Черновик",reply)
+            self.assertNotIn("confidential",reply)
+            self.assertFalse(store.is_paused())
+            self.assertIsNone(store.next_job())
+            self.assertNotIn("confidential",str(list(store.db.iterdump())))
+            bot._handle({"message":dict(msg,text="Заказ закрыт "+URL)})
+            bot._handle({"message":msg})
+            self.assertNotIn("Черновик",bot.send.call_args.args[1])
