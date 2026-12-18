@@ -107,6 +107,44 @@ class AgentToolLoopTests(unittest.TestCase):
                 agent._run_tool_loop("Исследуй три страницы")
             fetch.assert_not_called()
 
+    def test_two_call_limit_applies_across_model_rounds(self):
+        agent, _ = self.agent([
+            {"tool_calls": [
+                tool_call("https://docs.example.org/a", "call-1"),
+                tool_call("https://docs.example.org/b", "call-2"),
+            ]},
+            {"tool_calls": [tool_call("https://docs.example.org/c", "call-3")]},
+        ])
+        with patch("skynet_runtime.safe_fetch_tool.fetch_https", return_value={
+            "status": 200, "final_url": "https://docs.example.org/a",
+            "content_type": "text/plain", "text": "ok",
+        }) as fetch:
+            with self.assertRaisesRegex(RuntimeError, "per-job limit"):
+                agent._run_tool_loop("Исследуй")
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_tool_result_is_truncated_before_returning_to_model(self):
+        agent, model = self.agent([
+            {"tool_calls": [tool_call("https://docs.example.org/large")]},
+            {"content": "Готово."},
+        ])
+        with patch("skynet_runtime.safe_fetch_tool.fetch_https", return_value={
+            "status": 200, "final_url": "https://docs.example.org/large",
+            "content_type": "text/plain", "text": "x" * 30000,
+        }):
+            self.assertEqual(agent._run_tool_loop("Собери данные"), "Готово.")
+        tool_result = model.requests[1]["messages"][-1]["content"]
+        self.assertEqual(len(tool_result), 12000)
+
+    def test_missing_tool_call_id_fails_before_network(self):
+        malformed = tool_call("https://docs.example.org/")
+        malformed.pop("id")
+        agent, _ = self.agent([{"tool_calls": [malformed]}])
+        with patch("skynet_runtime.safe_fetch_tool.fetch_https") as fetch:
+            with self.assertRaisesRegex(RuntimeError, "call ID"):
+                agent._run_tool_loop("Проверь")
+            fetch.assert_not_called()
+
     def test_url_over_limit_never_reaches_network(self):
         agent, _ = self.agent([
             {"tool_calls": [tool_call("https://docs.example.org/" + "a" * 2050)]},
