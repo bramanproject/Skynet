@@ -43,3 +43,11 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 - Run 206 failed on one test assertion: the test expected empty owner-decision text to return false, while the implementation correctly rejects it with ValueError. Test corrected in commit fd217e7.
 - Run 212 SUCCESS on fd217e7: https://github.com/bramanproject/Skynet/actions/runs/50226404654.
 - Added legacy jobs-schema migration and concurrent lane-claim tests in commit e0e89c9. CI run 213 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50226428279.
+
+## Telegram queue integration
+- Telegram owner text prompts now enter the core lane with priority 10.
+- Telegram safe-fetch requests enter the research lane.
+- Both derive an idempotency key from chat ID and message ID, preventing duplicate jobs after update replay.
+- Added regression coverage for repeated Telegram updates.
+- CI run 214 was in progress at this checkpoint: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
+
