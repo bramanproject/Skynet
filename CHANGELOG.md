@@ -42,3 +42,9 @@
 ## 2026-12-18 — Telegram control center architecture
 - Added CONTROL_CENTER_AND_HUMAN_VERIFICATION.md with the planned Telegram command center, channel-independent backend contracts, voice/transcription guardrails, CAPTCHA human handoff, service/subscription inventory, action-specific payment approvals and future private web app.
 - Documented that these features are design requirements only and are not implemented in the current runtime.
+
+
+## 2026-12-18 — human-verification persistence foundation
+- Added a persistent SQLite human_handoffs table and owner-scoped lifecycle methods.
+- Handoff records retain only a sanitized HTTPS origin; owner-reported completion is distinct from trusted provider verification.
+- Added regression tests for owner isolation, URL sanitization, expiry and provider-confirmed completion. CI pending.
