@@ -69,5 +69,5 @@
 ## 2026-12-18 — finance ledger foundation
 - Added evidence-gated SQLite cash ledger with integer minor-unit amounts, currency, inflow/outflow direction and pending/confirmed/voided lifecycle.
 - Added Store methods and regression tests; pending entries are excluded from realized cash summaries until evidence-backed confirmation.
-- CI run 192 passed for the Store implementation and run 193 passed with ledger tests. Run 194 for an additional ASCII currency validation change was pending at checkpoint.
+- CI run 192 passed for the Store implementation and run 193 passed with ledger tests. Run 194 passed for the additional ASCII currency validation change: https://github.com/bramanproject/Skynet/actions/runs/50225726078.
 - No live bank/payment connection or revenue collection is implemented; no spending authority or GPU/server purchase is approved.
