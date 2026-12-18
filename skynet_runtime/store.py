@@ -294,7 +294,9 @@ class Store:
                 if changed != 1:
                     self.db.rollback(); return None
                 claimed = self.db.execute("SELECT * FROM jobs WHERE id=?", (row['id'],)).fetchone()
-                self.db.commit(); return dict(claimed)
+                result = dict(claimed)
+                result['payload'] = json.loads(result['payload'])
+                self.db.commit(); return result
             except Exception:
                 self.db.rollback(); raise
     def renew_job_lease(self, job_id):
