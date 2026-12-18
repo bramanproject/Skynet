@@ -55,7 +55,10 @@ class Agent:
 
             messages.append(assistant)
             for call in calls:
-                call_id = str(call.get("id") or "")[:128]
+                if not isinstance(call, dict) or not call.get("id"):
+                    self.store.event("warning", "model_tool_malformed_call", {"tool": "fetch_url"})
+                    raise RuntimeError("Model returned a tool call without a valid call ID.")
+                call_id = str(call.get("id"))[:128]
                 function = call.get("function") or {}
                 name = function.get("name")
                 raw_args = function.get("arguments")
