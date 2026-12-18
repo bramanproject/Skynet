@@ -80,3 +80,8 @@
 
 - Routed owner Telegram prompts into the core lane and safe-fetch jobs into the research lane; added message-derived idempotency keys and replay regression coverage. CI run 214 SUCCESS on commit 94bc1c5.
 
+## 2026-12-18 — owner task controls
+- Persisted Telegram owner IDs on jobs and added indexed owner-scoped task history.
+- Added queued-only owner cancellation; running tasks cannot be cancelled yet.
+- Added private Telegram /tasks and /cancel <id> commands plus ownership and command tests. CI run 215 pending.
+
