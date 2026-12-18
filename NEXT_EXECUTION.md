@@ -83,3 +83,11 @@ Architecture and safety requirements are captured in CONTROL_CENTER_AND_HUMAN_VE
 7. Later add forum-topic routing as optional Telegram presentation and build a private web dashboard on the same backend services.
 
 Do not expose /services, /approvals or other commands until their backend functions exist. No account changes, card detachment, cancellations, payment execution, or external account registration until exact approval and provider integration are implemented and tested.
+
+
+## Human-handoff implementation follow-up
+1. Obtain green CI for the handoff schema/methods and tests at the latest commit; inspect and fix any failures.
+2. Add a typed human-handoff service that creates the handoff and pauses only the affected job, with strict owner and expiry checks.
+3. Add Telegram notification and an owner-only report-completed action. Keep the record in owner_reported until an approved provider integration independently confirms the session.
+4. Add provider-specific challenge detection only when a legitimate browser/API integration exists; never automate anti-bot evasion.
+5. Add task listing and per-chat idempotency before voice transcription.
