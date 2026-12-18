@@ -1,5 +1,11 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-19 · Local director running, DeepSeek adapter dormant
+
+Railway ca11b5e8-3415-4318-b111-8f3012e09ae1 SUCCESS at 599187bbe483844e5d14f6b3cf44752cb20d88bb after 188 local tests and GitHub CI 50391219901. Logs confirm local director review saved, schema 4, local backup verified, Telegram enabled, funded model off and zero server sources. /plan and /plan saved are deployed. No new owner round trip observed. This is a rules-based priority recommendation. It cannot see the ChatGPT lead search or operate customer accounts.
+
+The owner wants intelligence in Skynet with Telegram as an adapter. DeepSeek Flash integration is isolated in a server worker. No provider account confirmed or key configured, no live model response or paid approval. The owner's question was not consent. Do not fund, activate, send private messages to a model or extend access without explicit approval and provider budget verification. See README_RUNTIME.md. Next verify account availability and prepayment limits, rotate previously exposed Telegram credentials before confidential work, and evaluate real answers on synthetic business questions before considering wider use.
+
 ## 2026-12-19 · GPT candidate and evaluation
 
 [Model pilot](research/MODEL_CONNECTION_PILOT.md) records the Cloud.ru open-weight GPT option, conflicting tariff figures and approval gates. Implemented a manual synthetic evaluation isolated from the server. 181 local tests passed using simulated responses. No model tested live, no credentials accessed, no paid calls or deployment. Next confirm account eligibility and spending safeguards before seeking approval for a single test. Keep sales work independent.
