@@ -1,5 +1,9 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-19 · Free inference research
+
+[Free model routes](research/FREE_MODEL_ROUTES_2026-12-19.md) records the Cloudflare Workers Free GPT-OSS quota estimate, OpenRouter GLM 5.3 fallback and empty GPT-OSS free endpoint list on OpenRouter. Public research only. No live inference, new connection, expense, deployment or approval. Verify owner account eligibility and free-only billing before any synthetic pilot. Do not reuse a key across providers.
+
 ## 2026-12-19 · Local director running, DeepSeek adapter dormant
 
 Railway ca11b5e8-3415-4318-b111-8f3012e09ae1 SUCCESS at 599187bbe483844e5d14f6b3cf44752cb20d88bb after 188 local tests and GitHub CI 50391219901. Logs confirm local director review saved, schema 4, local backup verified, Telegram enabled, funded model off and zero server sources. /plan and /plan saved are deployed. No new owner round trip observed. This is a rules-based priority recommendation. It cannot see the ChatGPT lead search or operate customer accounts.
