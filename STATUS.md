@@ -94,3 +94,11 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [x] CI run 171 SUCCESS for Telegram ingress and payload decoding tests: https://github.com/bramanproject/Skynet/actions/runs/50221853527. CI run 169 SUCCESS for originating-chat delivery: https://github.com/bramanproject/Skynet/actions/runs/50221821536. CI run 172 SUCCESS for manager prompt boundaries: https://github.com/bramanproject/Skynet/actions/runs/50221888988.
 - [ ] Multi-model routing, voice, task listing/cancellation, service/account tools, payment approvals, code sandbox and web dashboard remain unimplemented.
 - [ ] Runtime remains undeployed. Telegram is not yet connected to a live Skynet server.
+
+
+## 2026-12-18 — parallel company operating model
+- [x] Added `PARALLEL_COMPANY_OPERATING_MODEL.md`: commercial and technology portfolios run concurrently; separate lanes/quotas; department accountability; research and investment gates; realized-cash finance waterfall; staged reinvestment and reporting.
+- [x] Recorded owner requirement that technology R&D must not stop revenue work and that future investment in models/servers/GPUs must be funded from measured cashflow and justified by economics.
+- [ ] No multi-lane scheduler, commercial pipeline, customer delivery system, finance ledger, reinvestment pool or autonomous departments implemented yet.
+- [ ] No revenue confirmed. Existing combined Railway + model API ceiling remains USD 15/month; no GPU/server spend or ceiling increase approved. No reinvestment percentage approved.
+- Research references: NVIDIA platform/ecosystem approach; Alphabet shared AI R&D plus infrastructure efficiency; Amazon customer focus and measured long-term investment. These are principles to adapt, not direct spending templates.
