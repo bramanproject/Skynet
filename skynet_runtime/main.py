@@ -8,7 +8,7 @@ from .commercial_scheduler import schedule_commercial_reviews
 from .source_registry import schedule_evidence
 from .evidence_digest import schedule_digest
 from .model_guarded import OpenAICompatibleClient
-from .store import Store
+from .store import SCHEMA_VERSION, Store
 from .telegram import TelegramBot
 
 LEASE_HEARTBEAT_SECONDS = 30 * 60
@@ -87,6 +87,8 @@ def main():
     )
     log = logging.getLogger("skynet")
     store = Store(s.db_path)
+    log.info("SQLite ready schema=%d funded_model=%s telegram=%s configured_sources=%d",
+             SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(s.evidence_sources))
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
@@ -126,6 +128,7 @@ def main():
             try:
                 store.create_backup(now)
                 last_backup_date = now.date().isoformat()
+                log.info("Verified daily SQLite backup for %s", last_backup_date)
                 store.event("info", "local_backup_verified", {"date": last_backup_date})
             except Exception as exc:
                 log.warning("Local backup failed: %s", type(exc).__name__)

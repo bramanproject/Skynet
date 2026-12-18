@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import sqlite3
 import threading
@@ -25,6 +26,7 @@ class Store:
             if version < SCHEMA_VERSION:
                 if existing:
                     snapshot(self.db, self.path, pre_migration=version+1)
+                    logging.getLogger("skynet").info("Verified pre-migration SQLite backup at schema %d", version)
                 self.db.execute("BEGIN IMMEDIATE")
                 # Recheck after acquiring the write lock.
                 current = self.db.execute("PRAGMA user_version").fetchone()[0]

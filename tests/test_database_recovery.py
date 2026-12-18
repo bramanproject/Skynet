@@ -52,7 +52,9 @@ class DatabaseRecoveryTests(unittest.TestCase):
 
     def test_migration_creates_prechange_snapshot(self):
         self.legacy()
-        store = Store(self.path)
+        with self.assertLogs("skynet", level="INFO") as messages:
+            store = Store(self.path)
+        self.assertIn("Verified pre-migration SQLite backup at schema 0", messages.output[0])
         try:
             self.assertEqual(store.db.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(store.status()["jobs"],{"queued":1})
