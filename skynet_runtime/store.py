@@ -94,6 +94,7 @@ class Store:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {declaration}")
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_lane_queue ON jobs(status,lane,priority,id)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_owner_status ON jobs(owner_telegram_user_id,status,id)")
         self.db.commit()
 
 
