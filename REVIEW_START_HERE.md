@@ -1,5 +1,11 @@
 # SKYNET — вход для независимого ревью (18.12.2026)
 
+## 2026-12-18 · Owner panel verified end-to-end
+
+Owner supplied a screenshot showing the bot response to /panel: owner access confirmed and the full private control menu displayed. This establishes real Telegram ingress, authorization and a reply. Do not ask to repeat setup. Railway is online on 350af1c; Telegram owner commands enabled; model inference, public channel publishing and autonomous paid actions disabled.
+
+Next, work on the zero-cost model pilot and free source ingestion. [Provider evaluation](research/MODEL_CONNECTION_PILOT.md). Explicit free-only inference requires further implementation and verification, including actual provider eligibility and privacy controls. No account creation, new expense, data disclosure or paid calls authorized. Recommend rotation of the previously shared Telegram token before confidential conversations. Prior onboarding notes are historical.
+
 ## 2026-12-18 · Owner allowlist enabled
 
 Owner reported a successful /id reply and provided their numeric Telegram ID. Directly configured that sole ID in production TELEGRAM_ALLOWED_USER_IDS. Deployment 7cbcbf04-890d-4155-b06c-d376423e2768 SUCCESS at 18:19 UTC, one running replica. Logs confirm schema 4, verified daily local backup, telegram=True, funded_model=False, configured_sources=0. No credential or numeric owner ID stored in Git. Owner commands now enabled for the configured ID only. Await actual /panel response to verify end-to-end. Recommend rotating previously shared bot token before confidential use. Keep paid API disabled; prioritize owner panel validation and autonomous free source research. No public channels or outreach enabled. Earlier onboarding checkpoints below are historical.
