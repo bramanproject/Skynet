@@ -91,3 +91,5 @@ Do not expose /services, /approvals or other commands until their backend functi
 3. Add Telegram notification and an owner-only report-completed action. Keep the record in owner_reported until an approved provider integration independently confirms the session.
 4. Add provider-specific challenge detection only when a legitimate browser/API integration exists; never automate anti-bot evasion.
 5. Add task listing and per-chat idempotency before voice transcription.
+
+- Before Telegram handoff notifications, verify timezone-aware expiry validation and all human_handoffs tests in CI; then add owner notification/report-completed flow without marking verification complete until a trusted provider adapter confirms it.
