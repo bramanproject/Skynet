@@ -83,11 +83,11 @@ class CompanyPortfolioTests(unittest.TestCase):
 
 
     def test_owner_can_list_only_their_jobs_and_cancel_only_queued_jobs(self):
-        owned_queued = self.store.enqueue(
-            "owner_prompt", {"telegram_user_id": 111, "text": "queued"}, lane="core"
-        )
         owned_running = self.store.enqueue(
             "owner_prompt", {"telegram_user_id": 111, "text": "running"}, lane="core"
+        )
+        owned_queued = self.store.enqueue(
+            "owner_prompt", {"telegram_user_id": 111, "text": "queued"}, lane="core"
         )
         other_user = self.store.enqueue(
             "owner_prompt", {"telegram_user_id": 222, "text": "private"}, lane="core"
