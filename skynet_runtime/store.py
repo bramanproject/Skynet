@@ -559,7 +559,9 @@ class Store:
                 raise
 
     def next_job(self, lease_hours=2, max_active=4, commercial_reserve=2,
-                 lane_limits=None):
+                 lane_limits=None, owner_reserve=0):
+        if not 0 <= owner_reserve <= max_active-commercial_reserve:
+            raise ValueError("Invalid owner capacity reserve.")
         # Recover only tasks whose two-hour lease expired; active workers renew periodically.
         from datetime import timedelta
         now = datetime.now(timezone.utc); cutoff = (now - timedelta(hours=lease_hours)).isoformat(); started = now.isoformat()
@@ -575,11 +577,23 @@ class Store:
                     return None
                 limits = lane_limits or {"revenue":2,"delivery":2,"operations":1,"engineering":1,"research":1,"core":1}
                 noncommercial_active = sum(n for lane,n in active_by_lane.items() if lane not in {"revenue","delivery"})
-                eligible = [
-                    lane for lane in ("revenue", "delivery", "operations", "engineering", "research", "core")
-                    if active_by_lane.get(lane, 0) < limits.get(lane, 1)
-                    and (lane in {"revenue", "delivery"} or noncommercial_active < max(0, max_active-commercial_reserve))
-                ]
+                commercial_active = sum(active_by_lane.get(lane, 0) for lane in ("revenue", "delivery"))
+                owner_active = active_by_lane.get("core", 0)
+                background_active = noncommercial_active - owner_active
+                def capacity_available(lane):
+                    if active_by_lane.get(lane, 0) >= limits.get(lane, 1):
+                        return False
+                    if owner_reserve:
+                        # Explicit partitions: commercial, owner interaction, background.
+                        if lane in {"revenue", "delivery"}:
+                            return commercial_active < commercial_reserve
+                        if lane == "core":
+                            return owner_active < owner_reserve
+                        return background_active < max_active-commercial_reserve-owner_reserve
+                    return (lane in {"revenue", "delivery"}
+                            or noncommercial_active < max(0, max_active-commercial_reserve))
+                eligible = [lane for lane in ("revenue", "delivery", "operations", "engineering", "research", "core")
+                            if capacity_available(lane)]
                 if not eligible:
                     self.db.commit()
                     return None
@@ -619,6 +633,22 @@ class Store:
             item["error"] = (item.get("error") or "")[:1000]
             owned.append(item)
         return owned
+
+    def get_owner_job(self, job_id, telegram_user_id):
+        if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
+            raise ValueError("job_id must be a positive integer.")
+        if not isinstance(telegram_user_id, int) or isinstance(telegram_user_id, bool) or telegram_user_id <= 0:
+            raise ValueError("telegram_user_id must be a positive integer.")
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT id,kind,status,lane,result,error FROM jobs WHERE id=? AND owner_telegram_user_id=?",
+                (job_id, telegram_user_id)).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["result"] = (item["result"] or "")[:12000]
+        item["error"] = (item["error"] or "")[:1000]
+        return item
 
     def cancel_owner_job(self, job_id, telegram_user_id):
         if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
