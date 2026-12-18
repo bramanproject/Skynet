@@ -124,3 +124,15 @@ Do not expose /services, /approvals or other commands until their backend functi
 4. Add verified cashflow reporting and reserve calculations; keep pending leads/forecasts separate from realized cash.
 5. Add read-only reporting in Telegram only after backend methods and authorization tests exist.
 6. Do not deploy/buy compute until branch ancestry/security gates pass. Keep current USD 15/month combined Railway + API ceiling until owner explicitly changes it.
+
+## 2026-12-18 — company portfolios and parallel lane scheduler implementation checkpoint
+- Added persistent company_workstreams records for commercial, technology and core portfolios, with department, objective, priority and lifecycle status.
+- Added investment_proposals records capturing hypothesis, baseline, alternatives, one-time and recurring costs, currency, success criteria, stop conditions and optional deadline. Proposals remain proposed until an explicit owner decision; model-created records do not authorize spend.
+- Extended job records additively with lane, priority, optional workstream link and idempotency key. Existing databases are migrated at startup.
+- Added lane-aware atomic job claims with bounded lane concurrency and two reserved worker slots for commercial work whenever commercial jobs are waiting.
+- Replaced the single job loop with a bounded four-worker pool. Lane caps: revenue 2, delivery 2, operations 1, engineering 1, research 1, core 1; global active cap 4. Commercial reserve is 2.
+- Added regression tests for workstream persistence, investment decision gate, timezone/cost validation, queue idempotency, lane validation and commercial reserve behavior.
+- CI run 206 was queued/in progress when this checkpoint was written: https://github.com/bramanproject/Skynet/actions/runs/50226298307. Do not call this checkpoint verified until the run completes successfully.
+- No runtime deployment, Railway service, API credentials, Telegram connection or revenue. Lane separation is implemented in code but not live.
+- Next: inspect CI, fix failures; add tests for legacy DB migration and concurrent multi-thread claims; map typed Telegram job intents to lanes only after reliable intent classification; expose workstream/portfolio status to owner after authenticated read-only commands are implemented; add task cancellation and investment proposal report flow.
+
