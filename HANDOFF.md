@@ -159,3 +159,7 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - Regression tests cover ownership isolation, queued/running behavior and command handling. CI run 215 failed due to test setup order (the supposedly queued job was claimed first). The test was corrected in a1d24e0; CI run 216 SUCCESS on commit a1d24e0: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - No deployment/live bot. Commands are code-only until the runtime is deployed.
 
+
+
+## Commercial reserve correction and owner reporting — 2026-12-18
+Owner requests a consolidated checklist after each substantial checkpoint. Distinguish implemented, tested and live capabilities; no invented completion percentage. Fixed scheduler so two of four slots remain available to commercial jobs even before they arrive, rather than only when commercial jobs are already queued. This deliberately leaves capacity idle if only noncommercial work exists. Added regression test in 796fdb5; CI not yet verified. Next: verify CI, then read-only portfolio reporting and restart/cancellation race tests. No deployment or budget change.
