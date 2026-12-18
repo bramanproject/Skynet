@@ -19,11 +19,15 @@ class TelegramBot:
         if not chat_id or not uid or not text.startswith('/'):return
         if uid not in self.s.telegram_allowed_user_ids:log.warning("Rejected Telegram user id=%s",uid);return
         command,_,arg=text.partition(' '); command=command.split('@')[0].lower()
-        if command in ('/start','/help'):self.send(chat_id,"Skynet подключён. Команды: /status, /pause, /resume, /run <задача>. Внешние действия заблокированы.")
+        if command in ('/start','/help'):self.send(chat_id,"Skynet подключён. Команды: /status, /pause, /resume, /run <задача>, /fetch <https-url>. Fetch работает только по разрешённому списку доменов. Внешние действия заблокированы.")
         elif command=='/status':self.send(chat_id,json.dumps(self.store.status(),ensure_ascii=False,indent=2))
         elif command=='/pause':self.store.set_paused(True);self.store.event('warning','paused_by_owner',{'telegram_user_id':uid});self.send(chat_id,"Пауза включена.")
         elif command=='/resume':self.store.set_paused(False);self.store.event('info','resumed_by_owner',{'telegram_user_id':uid});self.send(chat_id,"Работа возобновлена.")
         elif command=='/run' and arg:job=self.store.enqueue('owner_prompt',{'text':arg[:12000]});self.send(chat_id,f"Задача #{job} поставлена в очередь.")
+        elif command=='/fetch' and arg:
+            job=self.store.enqueue('fetch_url',{'url':arg[:2048]})
+            self.store.event('info','safe_fetch_queued',{'job_id':job,'telegram_user_id':uid})
+            self.send(chat_id,f"Безопасная загрузка #{job} поставлена в очередь. Домен должен быть разрешён в SKYNET_FETCH_ALLOWED_HOSTS.")
         else:self.send(chat_id,"Неизвестная команда. Используй /help.")
     def poll_forever(self):
         if not self.s.telegram_ready:log.info("Telegram disabled: token or allowlist missing");return
