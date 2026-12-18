@@ -156,6 +156,6 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - Jobs now persist owner Telegram ID in an indexed column, enabling exact owner-only task history queries.
 - Store methods list_owner_jobs and cancel_owner_job expose only the owner's tasks and cancel only jobs still queued. Running jobs remain non-cancellable in this first implementation.
 - Telegram now exposes /tasks and /cancel <id> in the allowlisted private chat.
-- Regression tests cover ownership isolation, queued/running behavior and command handling. CI run 215 for the latest test commit 06048be is in progress: https://github.com/bramanproject/Skynet/actions/runs/50226752703.
+- Regression tests cover ownership isolation, queued/running behavior and command handling. CI run 215 failed due to test setup order (the supposedly queued job was claimed first). The test was corrected in a1d24e0; CI run 216 is queued: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - No deployment/live bot. Commands are code-only until the runtime is deployed.
 
