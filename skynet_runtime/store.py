@@ -14,6 +14,22 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL"); self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued',created_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,result TEXT,error TEXT);
+        CREATE TABLE IF NOT EXISTS company_workstreams(
+            workstream_id TEXT PRIMARY KEY, portfolio TEXT NOT NULL CHECK(portfolio IN ('commercial','technology','core')),
+            department TEXT NOT NULL, title TEXT NOT NULL, objective TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','paused','completed')),
+            priority INTEGER NOT NULL DEFAULT 100, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_workstreams_portfolio_status ON company_workstreams(portfolio,status,priority);
+        CREATE TABLE IF NOT EXISTS investment_proposals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, hypothesis TEXT NOT NULL,
+            baseline TEXT NOT NULL, alternatives TEXT NOT NULL, one_time_cost_minor INTEGER NOT NULL,
+            recurring_cost_minor INTEGER NOT NULL, currency TEXT NOT NULL, success_criteria TEXT NOT NULL,
+            stop_conditions TEXT NOT NULL, deadline TEXT, status TEXT NOT NULL DEFAULT 'proposed'
+            CHECK(status IN ('proposed','approved','rejected','deferred','experimenting','completed','stopped')),
+            owner_decision TEXT, decided_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_investment_proposals_status ON investment_proposals(status,id);
         CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,level TEXT NOT NULL,event TEXT NOT NULL,details TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,model TEXT NOT NULL,day TEXT NOT NULL,input_tokens INTEGER NOT NULL,output_tokens INTEGER NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_reservations(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
@@ -65,7 +81,19 @@ class Store:
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status,id);
         CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
         CREATE INDEX IF NOT EXISTS idx_reservations_day ON model_reservations(day);
-        """); self.db.commit()
+        """)
+        job_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)").fetchall()}
+        for column, declaration in (
+            ("lane", "TEXT NOT NULL DEFAULT 'operations'"),
+            ("priority", "INTEGER NOT NULL DEFAULT 100"),
+            ("workstream_id", "TEXT"),
+            ("idempotency_key", "TEXT"),
+        ):
+            if column not in job_columns:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {declaration}")
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_lane_queue ON jobs(status,lane,priority,id)")
+        self.db.commit()
 
 
     @staticmethod
@@ -362,6 +390,117 @@ class Store:
                 "pending_entries": int(pending),
                 "basis": "confirmed_entries_only",
             }
+
+
+    def create_workstream(self, workstream_id, portfolio, department, title, objective, priority=100):
+        workstream_id = self._bounded_text(workstream_id, "workstream_id", 128)
+        if portfolio not in {"commercial", "technology", "core"}:
+            raise ValueError("portfolio must be commercial, technology or core.")
+        department = self._bounded_text(department, "department", 120)
+        title = self._bounded_text(title, "title", 200)
+        objective = self._bounded_text(objective, "objective", 4000)
+        if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 1000:
+            raise ValueError("priority must be an integer from 0 to 1000.")
+        now = self.now()
+        with self._db_lock:
+            self.db.execute(
+                "INSERT INTO company_workstreams(workstream_id,portfolio,department,title,objective,status,priority,created_at,updated_at) VALUES(?,?,?,?,?,'active',?,?,?) ON CONFLICT(workstream_id) DO UPDATE SET portfolio=excluded.portfolio,department=excluded.department,title=excluded.title,objective=excluded.objective,priority=excluded.priority,updated_at=excluded.updated_at",
+                (workstream_id, portfolio, department, title, objective, priority, now, now))
+            self.db.commit()
+        return workstream_id
+
+    def list_workstreams(self, portfolio=None, status=None, limit=100):
+        if portfolio is not None and portfolio not in {"commercial", "technology", "core"}:
+            raise ValueError("Unsupported portfolio.")
+        if status is not None and status not in {"active", "paused", "completed"}:
+            raise ValueError("Unsupported workstream status.")
+        limit = max(1, min(int(limit), 200))
+        sql = "SELECT * FROM company_workstreams WHERE 1=1"
+        args = []
+        if portfolio is not None:
+            sql += " AND portfolio=?"; args.append(portfolio)
+        if status is not None:
+            sql += " AND status=?"; args.append(status)
+        sql += " ORDER BY priority ASC,workstream_id LIMIT ?"; args.append(limit)
+        with self._db_lock:
+            return [dict(row) for row in self.db.execute(sql, args).fetchall()]
+
+    def set_workstream_status(self, workstream_id, status):
+        if status not in {"active", "paused", "completed"}:
+            raise ValueError("Unsupported workstream status.")
+        with self._db_lock:
+            cur = self.db.execute("UPDATE company_workstreams SET status=?,updated_at=? WHERE workstream_id=?",
+                                  (status, self.now(), workstream_id))
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def create_investment_proposal(self, title, hypothesis, baseline, alternatives,
+                                   one_time_cost_minor, recurring_cost_minor, currency,
+                                   success_criteria, stop_conditions, deadline=None):
+        title = self._bounded_text(title, "title", 200)
+        hypothesis = self._bounded_text(hypothesis, "hypothesis", 4000)
+        baseline = self._bounded_text(baseline, "baseline", 4000)
+        success_criteria = self._bounded_text(success_criteria, "success_criteria", 4000)
+        stop_conditions = self._bounded_text(stop_conditions, "stop_conditions", 4000)
+        if not isinstance(alternatives, list) or not alternatives or len(alternatives) > 20 or not all(isinstance(x, str) and x.strip() and len(x) <= 1000 for x in alternatives):
+            raise ValueError("alternatives must contain 1 to 20 bounded descriptions.")
+        for value, name in ((one_time_cost_minor, "one_time_cost_minor"), (recurring_cost_minor, "recurring_cost_minor")):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(name + " must be a non-negative integer.")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+            raise ValueError("currency must be a three-letter ISO-style code.")
+        currency = currency.upper()
+        if deadline is not None:
+            deadline = self._bounded_text(deadline, "deadline", 64)
+            try:
+                parsed = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
+            except ValueError:
+                raise ValueError("deadline must be timezone-aware ISO-8601.")
+            if parsed.tzinfo is None:
+                raise ValueError("deadline must include a timezone.")
+            deadline = parsed.astimezone(timezone.utc).isoformat()
+        now = self.now()
+        with self._db_lock:
+            cur = self.db.execute(
+                "INSERT INTO investment_proposals(title,hypothesis,baseline,alternatives,one_time_cost_minor,recurring_cost_minor,currency,success_criteria,stop_conditions,deadline,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (title, hypothesis, baseline, json.dumps(alternatives, ensure_ascii=False), one_time_cost_minor,
+                 recurring_cost_minor, currency, success_criteria, stop_conditions, deadline, now, now))
+            self.db.commit()
+            return cur.lastrowid
+
+    def decide_investment_proposal(self, proposal_id, decision, owner_decision):
+        if decision not in {"approved", "rejected", "deferred"}:
+            raise ValueError("Owner decision must be approved, rejected or deferred.")
+        owner_decision = self._bounded_text(owner_decision, "owner_decision", 2000)
+        now = self.now()
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE investment_proposals SET status=?,owner_decision=?,decided_at=?,updated_at=? WHERE id=? AND status='proposed'",
+                (decision, owner_decision, now, now, proposal_id))
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def list_investment_proposals(self, status=None, limit=50):
+        allowed = {"proposed", "approved", "rejected", "deferred", "experimenting", "completed", "stopped"}
+        if status is not None and status not in allowed:
+            raise ValueError("Unsupported investment proposal status.")
+        limit = max(1, min(int(limit), 100))
+        sql = "SELECT * FROM investment_proposals"
+        args = []
+        if status is not None:
+            sql += " WHERE status=?"; args.append(status)
+        sql += " ORDER BY id DESC LIMIT ?"; args.append(limit)
+        with self._db_lock:
+            rows = [dict(row) for row in self.db.execute(sql, args).fetchall()]
+        for row in rows:
+            row["alternatives"] = json.loads(row["alternatives"])
+        return rows
+
+    @staticmethod
+    def _job_lane(lane):
+        if lane not in {"revenue", "delivery", "operations", "engineering", "research", "core"}:
+            raise ValueError("Unsupported job lane.")
+        return lane
 
     @staticmethod
     def now(): return datetime.now(timezone.utc).isoformat()
