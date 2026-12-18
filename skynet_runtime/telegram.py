@@ -20,6 +20,8 @@ _LOCAL = {
     "что с источниками": "/sources", "источники": "/sources",
     "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
     "подходящие заказы": "/demand", "что подходит": "/demand",
+    "прогресс": "/progress", "что в работе": "/progress",
+    "отчет": "/progress", "что готово": "/progress",
     "сводка": "/brief", "что сделано": "/brief", "что ты сделал": "/brief",
     "меню": "/panel", "помощь": "/panel",
 }
@@ -123,6 +125,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/progress — готово, в работе, в очереди и сбои\n"
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
@@ -134,6 +137,9 @@ class TelegramBot:
                 "/fetch и ссылка — чтение разрешённой страницы\n"
                 + ("ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
                    if funded else "Платный ИИ выключен. Доступны команды пульта."))
+        elif command == "/progress":
+            from .brief import progress
+            self.send(chat_id, progress(self.store, self.s, user_id))
         elif command == "/brief":
             from datetime import datetime, timezone
             from .brief import summary

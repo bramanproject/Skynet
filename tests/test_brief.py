@@ -87,3 +87,27 @@ class BriefTests(unittest.TestCase):
         self.assertFalse(summary(self.store,7,self.now))
         self.schedule()
         self.assertIsNone(self.store.next_job())
+
+    def test_progress_is_scoped_bounded_and_excludes_briefs(self):
+        for i in range(6):
+            self.store.enqueue("owner_prompt", {"telegram_user_id":7,"text":"secret"})
+        self.store.enqueue("owner_prompt", {"telegram_user_id":8})
+        self.store.enqueue("owner_brief", {"telegram_user_id":7})
+        job = self.store.next_job()
+        self.store.finish_job(job["id"], "private result", job["lease_generation"])
+        self.store.next_job()
+        self.assertEqual(self.store.owner_progress(7),
+                         {"done":(1,[1]),"running":(1,[2]),"queued":(4,[6,5,4])})
+        bot = TelegramBot(self.settings,self.store)
+        bot.send = Mock()
+        for phrase in ("Отчёт?", "прогресс", "/progress", "что в работе"):
+            bot._handle({"message":{"message_id":1,"from":{"id":7},"chat":{"type":"private","id":7},"text":phrase}})
+            body = bot.send.call_args.args[1]
+            self.assertIn("Готово — 1",body)
+            self.assertIn("В очереди — 4",body)
+            self.assertNotIn("private",body)
+            self.assertNotIn("secret",body)
+        self.assertEqual(bot.send.call_count,4)
+        self.assertEqual(self.store.owner_progress(9),{})
+        with self.assertRaises(ValueError):
+            self.store.owner_progress(True)

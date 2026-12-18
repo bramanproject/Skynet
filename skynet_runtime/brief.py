@@ -49,3 +49,24 @@ def run_brief(store, settings, job):
             or not end <= now < end + timedelta(hours=1)):
         return ""
     return summary(store, owner, end)
+
+
+def progress(store, settings, owner):
+    """Owner-only snapshot. A finished task is not a sale."""
+    data = store.owner_progress(owner)
+    lines = ["Skynet · задачи личного пульта за всё время"]
+    for status, label in (("done", "Готово"), ("running", "В работе"),
+                          ("queued", "В очереди"), ("failed", "С ошибкой"),
+                          ("dead_letter", "Остановлены после сбоя"), ("cancelled", "Отменены")):
+        total, ids = data.get(status, (0, []))
+        examples = " · последние " + ", ".join(f"#{n}" for n in ids) if ids else ""
+        lines.append(f"{label} — {total}{examples}")
+    lines.append("Запуск новых задач на паузе" if store.is_paused() else "Запуск задач разрешён")
+    lines.append("Источников на сервере — " + str(store.source_report()["active"]))
+    lines.append("Платная модель настроена" if settings.funded_model_ready else "Платный ИИ выключен")
+    lines.append("Поиск ChatGPT ведётся отдельно. Здесь нет его результатов.")
+    if data.get("failed") or data.get("dead_letter"):
+        lines.append("Проверь сбои через /tasks и /result с номером задачи.")
+    else:
+        lines.append("Подробности — /tasks · сводка за сутки — /brief")
+    return "\n".join(lines)

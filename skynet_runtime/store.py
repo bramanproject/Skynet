@@ -881,6 +881,21 @@ class Store:
                 self.db.commit(); return result
             except Exception:
                 self.db.rollback(); raise
+    def owner_progress(self, owner):
+        if type(owner) is not int or owner <= 0:
+            raise ValueError("Invalid owner.")
+        with self._db_lock:
+            rows = self.db.execute("""
+                SELECT status, id, total FROM (
+                    SELECT status, id, count(*) OVER (PARTITION BY status) AS total,
+                           row_number() OVER (PARTITION BY status ORDER BY id DESC) AS rank
+                    FROM jobs WHERE owner_telegram_user_id=? AND kind!='owner_brief'
+                ) WHERE rank<=3 ORDER BY id DESC""", (owner,)).fetchall()
+        groups = {}
+        for row in rows:
+            groups.setdefault(row["status"], (row["total"], []))[1].append(row["id"])
+        return groups
+
     def list_owner_jobs(self, telegram_user_id, limit=30):
         if not isinstance(telegram_user_id, int) or isinstance(telegram_user_id, bool) or telegram_user_id <= 0:
             raise ValueError("telegram_user_id must be a positive integer.")
