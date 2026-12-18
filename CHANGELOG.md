@@ -37,3 +37,8 @@
 - Updated HANDOFF, NEXT_EXECUTION and session log with verified archive facts, approved budget ceiling and security blockers.
 - Removed one-off diagnostic workflows; retained reproducible archive verification and current CI.
 - Latest current-main CI after documentation updates: SUCCESS.
+
+
+## 2026-12-18 — Telegram control center architecture
+- Added CONTROL_CENTER_AND_HUMAN_VERIFICATION.md with the planned Telegram command center, channel-independent backend contracts, voice/transcription guardrails, CAPTCHA human handoff, service/subscription inventory, action-specific payment approvals and future private web app.
+- Documented that these features are design requirements only and are not implemented in the current runtime.
