@@ -23,3 +23,11 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 - Local estimates/reservations are guardrails, not a guaranteed provider hard cap.
 - Do not place secrets in GitHub files or ChatGPT messages; secrets belong in Railway Variables.
 - External customer-facing actions, purchases, payments, bids, publishing, and legal commitments require separate explicit approval.
+
+
+## 2026-12-18 — Free/public information acquisition
+- Owner wants Skynet to gather the maximum practical amount of useful information from free and public sources, rather than artificially limiting research to a small number of lookups.
+- “Free” must not be treated as “unlimited”: obey each source's terms, quotas, robots/access policies and rate limits; do not evade restrictions or rotate identities to bypass them.
+- The target architecture is quota-aware high-volume collection: per-source rate/concurrency controls, cache and conditional requests, deduplication, provenance, backoff/circuit breakers, and persistent normalized data.
+- Reserve paid model calls for synthesis, prioritization and complex reasoning; do not send repeated or low-value source content to paid models.
+- The current safe-fetch tool's two-call-per-job limit is a temporary security boundary, not the desired final ingestion capacity.
