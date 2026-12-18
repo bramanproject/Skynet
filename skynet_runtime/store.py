@@ -88,6 +88,7 @@ class Store:
             ("priority", "INTEGER NOT NULL DEFAULT 100"),
             ("workstream_id", "TEXT"),
             ("idempotency_key", "TEXT"),
+            ("owner_telegram_user_id", "INTEGER"),
         ):
             if column not in job_columns:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {declaration}")
@@ -517,14 +518,17 @@ class Store:
             workstream_id = self._bounded_text(workstream_id, "workstream_id", 128)
         if idempotency_key is not None:
             idempotency_key = self._bounded_text(idempotency_key, "idempotency_key", 200)
+        owner_id = payload.get("telegram_user_id") if isinstance(payload, dict) else None
+        if not isinstance(owner_id, int) or isinstance(owner_id, bool) or owner_id <= 0:
+            owner_id = None
         with self._db_lock:
             if idempotency_key:
                 existing = self.db.execute("SELECT id FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
                 if existing:
                     return existing["id"]
             cur = self.db.execute(
-                "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key) VALUES(?,?,?,?,?,?,?)",
-                (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key))
+                "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id) VALUES(?,?,?,?,?,?,?,?)",
+                (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id))
             self.db.commit()
             return cur.lastrowid
 
@@ -576,21 +580,15 @@ class Store:
         limit = max(1, min(int(limit), 100))
         with self._db_lock:
             rows = self.db.execute(
-                "SELECT id,kind,payload,status,lane,priority,created_at,started_at,finished_at,result,error FROM jobs ORDER BY id DESC LIMIT ?",
-                (limit * 4,),
+                "SELECT id,kind,status,lane,priority,created_at,started_at,finished_at,result,error FROM jobs WHERE owner_telegram_user_id=? ORDER BY id DESC LIMIT ?",
+                (telegram_user_id, limit),
             ).fetchall()
         owned = []
         for row in rows:
-            payload = json.loads(row["payload"])
-            if payload.get("telegram_user_id") != telegram_user_id:
-                continue
             item = dict(row)
-            item.pop("payload", None)
             item["result"] = (item.get("result") or "")[:2000]
             item["error"] = (item.get("error") or "")[:1000]
             owned.append(item)
-            if len(owned) >= limit:
-                break
         return owned
 
     def cancel_owner_job(self, job_id, telegram_user_id):
@@ -602,18 +600,14 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 row = self.db.execute(
-                    "SELECT payload,status FROM jobs WHERE id=?", (job_id,)
+                    "SELECT status,owner_telegram_user_id FROM jobs WHERE id=?", (job_id,)
                 ).fetchone()
-                if row is None or row["status"] != "queued":
-                    self.db.commit()
-                    return False
-                payload = json.loads(row["payload"])
-                if payload.get("telegram_user_id") != telegram_user_id:
+                if row is None or row["status"] != "queued" or row["owner_telegram_user_id"] != telegram_user_id:
                     self.db.commit()
                     return False
                 cur = self.db.execute(
-                    "UPDATE jobs SET status='cancelled',finished_at=?,error='Cancelled by owner' WHERE id=? AND status='queued'",
-                    (self.now(), job_id),
+                    "UPDATE jobs SET status='cancelled',finished_at=?,error='Cancelled by owner' WHERE id=? AND status='queued' AND owner_telegram_user_id=?",
+                    (self.now(), job_id, telegram_user_id),
                 )
                 self.db.commit()
                 return cur.rowcount == 1
