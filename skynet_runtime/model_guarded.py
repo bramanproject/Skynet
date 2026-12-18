@@ -30,7 +30,7 @@ class OpenAICompatibleClient:
             raise ModelNotConfigured("Set OPENAI_API_KEY and OPENAI_MODEL in Railway Variables.")
         if self.s.input_usd_per_1m <= 0 or self.s.output_usd_per_1m <= 0:
             raise BudgetExceeded("Model pricing must be configured with positive input and output rates.")
-        if self.s.max_calls_per_day <= 0 or self.s.daily_budget_usd <= 0:
+        if self.s.max_calls_per_day <= 0 or self.s.daily_budget_usd <= 0 or self.s.monthly_budget_usd <= 0:
             raise BudgetExceeded("Model API is disabled by the daily call or budget limit.")
 
         request_data = {
@@ -52,12 +52,13 @@ class OpenAICompatibleClient:
             + self.s.max_output_tokens * self.s.output_usd_per_1m
         ) / 1_000_000
         reservation = self.store.reserve_usage(
-            estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd
+            estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd, self.s.monthly_budget_usd
         )
         if reservation is None:
-            raise BudgetExceeded("Daily model-call or estimated spend limit reached; request was not sent.")
+            raise BudgetExceeded("Daily/monthly model-call or estimated spend limit reached; request was not sent.")
 
         completed = False
+        dispatched = False
         try:
             body = json.dumps(request_data, ensure_ascii=False).encode("utf-8")
             req = urllib.request.Request(
@@ -70,14 +71,14 @@ class OpenAICompatibleClient:
                 method="POST",
             )
             try:
+                dispatched = True
                 with urllib.request.urlopen(req, timeout=90) as response:
                     raw = response.read(MAX_MODEL_RESPONSE_BYTES + 1)
                     if len(raw) > MAX_MODEL_RESPONSE_BYTES:
                         raise RuntimeError("Model API response exceeded the 2 MiB safety limit.")
                     data = json.loads(raw.decode("utf-8"))
             except urllib.error.HTTPError as exc:
-                detail = exc.read(1000).decode("utf-8", "replace")
-                raise RuntimeError(f"Model API HTTP {exc.code}: {detail}") from exc
+                raise RuntimeError(f"Model API HTTP {exc.code}") from exc
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 raise RuntimeError(f"Model API network error: {exc}") from exc
 
@@ -85,9 +86,10 @@ class OpenAICompatibleClient:
             if not choices or not isinstance(choices[0].get("message"), dict):
                 raise RuntimeError("Model API returned no valid assistant message.")
             usage = data.get("usage") or {}
-            input_tokens = int(usage.get("prompt_tokens", 0) or 0)
-            output_tokens = int(usage.get("completion_tokens", 0) or 0)
-            if "prompt_tokens" in usage and "completion_tokens" in usage:
+            input_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+            output_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+            known_usage = all(type(v) is int and v >= 0 for v in (input_tokens, output_tokens))
+            if known_usage:
                 actual_cost = (
                     input_tokens * self.s.input_usd_per_1m
                     + output_tokens * self.s.output_usd_per_1m
@@ -98,10 +100,16 @@ class OpenAICompatibleClient:
                 output_tokens = self.s.max_output_tokens
                 actual_cost = estimated_cost
             self.store.complete_usage_reservation(
-                reservation, self.s.openai_model, input_tokens, output_tokens, actual_cost
+                reservation, self.s.openai_model, input_tokens, output_tokens, actual_cost, uncertain=not known_usage
             )
             completed = True
             return choices[0]["message"]
         finally:
             if not completed:
-                self.store.release_usage_reservation(reservation)
+                if dispatched:
+                    # A failed response does not prove that inference was free.
+                    # Keep the conservative estimate counted until billing reconciliation.
+                    self.store.complete_usage_reservation(reservation, self.s.openai_model,
+                        estimated_input_tokens, self.s.max_output_tokens, estimated_cost, uncertain=True)
+                else:
+                    self.store.release_usage_reservation(reservation)

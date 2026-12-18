@@ -13,7 +13,7 @@ class CommercialSchedulerTests(unittest.TestCase):
         self.path = os.path.join(self.tmp.name, "scheduler.sqlite3")
         self.store = Store(self.path)
         self.settings = SimpleNamespace(
-            model_ready=True, daily_budget_usd=0.1, max_calls_per_day=4,
+            model_ready=True, daily_budget_usd=0.1, monthly_budget_usd=1.0, max_calls_per_day=4,
             input_usd_per_1m=1, output_usd_per_1m=2, daily_hour_utc=9,
             fetch_allowed_hosts=frozenset({"example.org"}),
             commercial_sources=("https://example.org/public",),

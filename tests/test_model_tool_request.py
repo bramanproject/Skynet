@@ -18,6 +18,7 @@ class GuardedToolRequestTests(unittest.TestCase):
             "OPENAI_API_KEY": "test-key",
             "OPENAI_MODEL": "test-model",
             "OPENAI_DAILY_BUDGET_USD": "1",
+            "OPENAI_MONTHLY_BUDGET_USD": "10",
             "OPENAI_MAX_CALLS_PER_DAY": "3",
             "OPENAI_INPUT_USD_PER_1M": "1",
             "OPENAI_OUTPUT_USD_PER_1M": "1",

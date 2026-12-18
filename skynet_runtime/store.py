@@ -1,4 +1,5 @@
 import json
+import math
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -721,9 +722,12 @@ class Store:
             self.db.commit()
             return cur.rowcount == 1
 
-    def reserve_usage(self, estimated_cost, max_calls, daily_budget):
+    def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget):
         """Atomically reserve one API call and its conservative estimated cost."""
+        if not all(math.isfinite(v) and v > 0 for v in (estimated_cost, daily_budget, monthly_budget)):
+            return None
         day=self.today()
+        month=day[:7] + '-%'
         with self._db_lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
@@ -733,17 +737,23 @@ class Store:
                     self.db.rollback(); return None
                 if daily_budget <= 0 or float(usage['cost'])+float(reserved['cost'])+estimated_cost > daily_budget:
                     self.db.rollback(); return None
+                monthly_used=self.db.execute("SELECT COALESCE(SUM(estimated_usd),0) FROM usage WHERE day LIKE ?",(month,)).fetchone()[0]
+                monthly_reserved=self.db.execute("SELECT COALESCE(SUM(estimated_usd),0) FROM model_reservations WHERE day LIKE ?",(month,)).fetchone()[0]
+                if monthly_used + monthly_reserved + estimated_cost > monthly_budget:
+                    self.db.rollback(); return None
                 cur=self.db.execute("INSERT INTO model_reservations(day,estimated_usd,created_at) VALUES(?,?,?)",(day,estimated_cost,self.now()))
                 self.db.commit(); return cur.lastrowid
             except Exception:
                 self.db.rollback(); raise
-    def complete_usage_reservation(self, reservation_id, model, input_tokens, output_tokens, cost):
+    def complete_usage_reservation(self, reservation_id, model, input_tokens, output_tokens, cost, uncertain=False):
+        if not math.isfinite(cost) or cost < 0 or any(type(v) is not int or v < 0 for v in (input_tokens, output_tokens)):
+            raise ValueError('Invalid usage data.')
         with self._db_lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 row=self.db.execute("SELECT day FROM model_reservations WHERE id=?",(reservation_id,)).fetchone()
                 if row is None: raise RuntimeError("Model usage reservation was lost.")
-                self.db.execute("INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at) VALUES(?,?,?,?,?,?,?)",("openai-compatible",model,row['day'],input_tokens,output_tokens,cost,self.now()))
+                self.db.execute("INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at) VALUES(?,?,?,?,?,?,?)",("openai-compatible-uncertain" if uncertain else "openai-compatible",model,row['day'],input_tokens,output_tokens,cost,self.now()))
                 self.db.execute("DELETE FROM model_reservations WHERE id=?",(reservation_id,))
                 self.db.commit()
             except Exception:

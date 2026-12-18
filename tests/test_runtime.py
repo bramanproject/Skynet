@@ -23,6 +23,7 @@ class RuntimeTests(unittest.TestCase):
             "OPENAI_API_KEY": "test",
             "OPENAI_MODEL": "test-model",
             "OPENAI_DAILY_BUDGET_USD": "1",
+            "OPENAI_MONTHLY_BUDGET_USD": "10",
             "OPENAI_MAX_CALLS_PER_DAY": "2",
             "OPENAI_INPUT_USD_PER_1M": "1",
             "OPENAI_OUTPUT_USD_PER_1M": "2",
@@ -46,6 +47,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(self.settings().funded_model_ready)
         self.assertFalse(self.settings(OPENAI_INPUT_USD_PER_1M="0").funded_model_ready)
         self.assertEqual(self.settings(TELEGRAM_ALLOWED_USER_IDS="0,123,²").telegram_allowed_user_ids, frozenset({123}))
+
+    def test_monthly_budget_disabled_by_default(self):
+        client = OpenAICompatibleClient(self.settings(OPENAI_MONTHLY_BUDGET_USD="0"), self.store)
+        with patch("urllib.request.urlopen") as network:
+            with self.assertRaises(BudgetExceeded):
+                client.complete("system", "user")
+            network.assert_not_called()
+
+    def test_monthly_budget_includes_previous_days_and_reservations(self):
+        with patch.object(self.store, "today", return_value="2026-12-01"):
+            self.store.add_usage("test-model", 10, 10, 0.6)
+        with patch.object(self.store, "today", return_value="2026-12-18"):
+            self.assertIsNotNone(self.store.reserve_usage(0.3, 5, 1.0, 1.0))
+            self.assertIsNone(self.store.reserve_usage(0.2, 5, 1.0, 1.0))
+        with patch.object(self.store, "today", return_value="2027-01-01"):
+            self.assertIsNotNone(self.store.reserve_usage(0.2, 5, 1.0, 1.0))
 
     def test_queue_lifecycle(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "hello"})
@@ -151,13 +168,14 @@ class RuntimeTests(unittest.TestCase):
             urlopen.assert_not_called()
         self.assertEqual(self.reservation_count(), 0)
 
-    def test_failed_network_request_releases_reservation(self):
+    def test_failed_network_request_counts_uncertain_cost(self):
         client = OpenAICompatibleClient(self.settings(), self.store)
         with patch("urllib.request.urlopen", side_effect=OSError("network down")):
             with self.assertRaises(RuntimeError):
                 client.complete("system", "user")
         self.assertEqual(self.reservation_count(), 0)
-        self.assertEqual(self.store.usage_today(), (0, 0.0))
+        self.assertEqual(self.store.usage_today()[0], 1)
+        self.assertGreater(self.store.usage_today()[1], 0)
 
     def test_successful_call_converts_reservation_to_actual_usage(self):
         payload = {
@@ -174,20 +192,20 @@ class RuntimeTests(unittest.TestCase):
         self.assertAlmostEqual(cost, 0.00002)
 
     def test_budget_reservation_counts_pending_calls_atomically(self):
-        first = self.store.reserve_usage(0.4, 2, 1.0)
+        first = self.store.reserve_usage(0.4, 2, 1.0, 10.0)
         self.assertIsNotNone(first)
-        second = self.store.reserve_usage(0.4, 2, 1.0)
+        second = self.store.reserve_usage(0.4, 2, 1.0, 10.0)
         self.assertIsNotNone(second)
-        self.assertIsNone(self.store.reserve_usage(0.1, 2, 1.0))
+        self.assertIsNone(self.store.reserve_usage(0.1, 2, 1.0, 10.0))
         self.store.release_usage_reservation(first)
-        third = self.store.reserve_usage(0.4, 2, 1.0)
+        third = self.store.reserve_usage(0.4, 2, 1.0, 10.0)
         self.assertIsNotNone(third)
 
     def test_budget_reservation_becomes_actual_usage(self):
-        reservation = self.store.reserve_usage(0.2, 2, 1.0)
+        reservation = self.store.reserve_usage(0.2, 2, 1.0, 10.0)
         self.store.complete_usage_reservation(reservation, "test-model", 100, 50, 0.001)
         self.assertEqual(self.store.usage_today(), (1, 0.001))
-        self.assertIsNone(self.store.reserve_usage(0.1, 1, 1.0))
+        self.assertIsNone(self.store.reserve_usage(0.1, 1, 1.0, 10.0))
 
 
 if __name__ == "__main__":

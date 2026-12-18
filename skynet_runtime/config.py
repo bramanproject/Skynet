@@ -32,6 +32,7 @@ class Settings:
     log_level: str
     fetch_allowed_hosts: frozenset
     commercial_sources: tuple = ()
+    monthly_budget_usd: float = 0.0
 
     @classmethod
     def from_env(cls):
@@ -43,14 +44,14 @@ class Settings:
                    _int("OPENAI_MAX_OUTPUT_TOKENS", 1200, 100, 8000), _int("OPENAI_MAX_CALLS_PER_DAY", 8, 0, 1000),
                    os.getenv("TELEGRAM_BOT_TOKEN", "").strip(), frozenset(ids), _int("SKYNET_DAILY_HOUR_UTC", 9, 0, 23),
                    os.getenv("SKYNET_DB_PATH", "/data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper(),
-                   frozenset(hosts), tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_COMMERCIAL_SOURCES", "").splitlines() if x.strip()))[:3])
+                   frozenset(hosts), tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_COMMERCIAL_SOURCES", "").splitlines() if x.strip()))[:3], _float("OPENAI_MONTHLY_BUDGET_USD", 0))
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
 
     @property
     def funded_model_ready(self):
-        return (self.model_ready and self.daily_budget_usd > 0
+        return (self.model_ready and self.daily_budget_usd > 0 and self.monthly_budget_usd > 0
                 and self.max_calls_per_day > 0 and self.input_usd_per_1m > 0
                 and self.output_usd_per_1m > 0)
 

@@ -11,7 +11,7 @@ def schedule_commercial_reviews(store, settings, now):
         raise ValueError("Scheduler requires timezone-aware time.")
     now = now.astimezone(timezone.utc)
     if (now.hour < settings.daily_hour_utc or not settings.model_ready
-            or settings.daily_budget_usd <= 0 or settings.max_calls_per_day <= 0
+            or settings.daily_budget_usd <= 0 or settings.monthly_budget_usd <= 0 or settings.max_calls_per_day <= 0
             or settings.input_usd_per_1m <= 0 or settings.output_usd_per_1m <= 0
             or store.is_paused()):
         return []
