@@ -36,7 +36,7 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - Commits `68bbe21` and `37e0237` subsequently hardened malformed assistant/function payload handling and added tests. A fresh CI run for these latest commits is still required.
 - Draft PR #1 remains unmerged. Branch ancestry is diverged from main (five main-side documentation commits behind); do not merge until ancestry is reconciled.
 
-- Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 132 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
+- Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 146 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
 
 - Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
 - Run 92 on intermediate commit `2b7e8d5`: all six new agent tool-loop tests passed, but the overall 27-test suite had one failure in a pre-existing wrapper test because the wrapper exposed `SafeFetchError` while that test expected `RuntimeError`. The wrapper was corrected in `2a2ab3a`.
@@ -81,7 +81,7 @@ Latest checkpoint: 6547cb83a73f528a5d57d5843009d83e70b260ac. No GitHub Actions r
 - [x] Handoff expiry input is now required to be timezone-aware ISO-8601 and normalized to UTC; added regression tests for malformed/naive timestamps.
 - [ ] CI still not observed for the latest handoff code and expiry tests.
 
-Latest verified branch comparison: working branch is 132 commits ahead of main and 5 commits behind; five main-side commits are documentation-only. No Actions run is currently returned for HEAD 6547cb83a73f528a5d57d5843009d83e70b260ac; CI remains unobserved.
+Latest verified branch comparison: working branch is 146 commits ahead of main and 5 commits behind; five main-side commits are documentation-only. No Actions run is currently returned for HEAD 6547cb83a73f528a5d57d5843009d83e70b260ac; CI remains unobserved.
 
 
 ## Owner-facing AI control interface — 18.12.2026
