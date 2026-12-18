@@ -36,7 +36,7 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - Commits `68bbe21` and `37e0237` subsequently hardened malformed assistant/function payload handling and added tests. A fresh CI run for these latest commits is still required.
 - Draft PR #1 remains unmerged. Branch ancestry is diverged from main (five main-side documentation commits behind); do not merge until ancestry is reconciled.
 
-- Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 123 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
+- Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 132 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
 
 - Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
 - Run 92 on intermediate commit `2b7e8d5`: all six new agent tool-loop tests passed, but the overall 27-test suite had one failure in a pre-existing wrapper test because the wrapper exposed `SafeFetchError` while that test expected `RuntimeError`. The wrapper was corrected in `2a2ab3a`.
@@ -77,6 +77,8 @@ Main is unchanged. PR #1 is draft and unmerged. No Railway service is deployed. 
 - [ ] No CAPTCHA detector, Telegram notification/resume handler, browser integration or provider verification adapter exists yet. This is persistence foundation only.
 
 
-Latest checkpoint: 72d2fac00f31550691bd22779d1338aef6229303. No GitHub Actions run was returned for the latest handoff persistence/test commits at the time of this check; CI remains pending/unobserved.
+Latest checkpoint: 6547cb83a73f528a5d57d5843009d83e70b260ac. No GitHub Actions run was returned for the latest handoff persistence/test commits at the time of this check; CI remains pending/unobserved.
 - [x] Handoff expiry input is now required to be timezone-aware ISO-8601 and normalized to UTC; added regression tests for malformed/naive timestamps.
 - [ ] CI still not observed for the latest handoff code and expiry tests.
+
+Latest verified branch comparison: working branch is 132 commits ahead of main and 5 commits behind; five main-side commits are documentation-only. No Actions run is currently returned for HEAD 6547cb83a73f528a5d57d5843009d83e70b260ac; CI remains unobserved.
