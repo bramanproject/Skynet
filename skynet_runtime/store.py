@@ -18,10 +18,147 @@ class Store:
         CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,model TEXT NOT NULL,day TEXT NOT NULL,input_tokens INTEGER NOT NULL,output_tokens INTEGER NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_reservations(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT NOT NULL,estimated_usd REAL NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS capabilities(
+            capability_id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
+            version TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('proposed','sandboxed','reviewed','approved','active','deprecated','disabled')),
+            permissions TEXT NOT NULL, dependencies TEXT NOT NULL, docs_url TEXT, test_evidence TEXT,
+            last_verified_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS capability_proposals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, capability_id TEXT NOT NULL, title TEXT NOT NULL,
+            problem TEXT NOT NULL, source_refs TEXT NOT NULL, recurrence_count INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'proposed', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_capability_proposals_status ON capability_proposals(status,id);
+        CREATE TABLE IF NOT EXISTS knowledge_items(
+            knowledge_key TEXT PRIMARY KEY, title TEXT NOT NULL, category TEXT NOT NULL,
+            content TEXT NOT NULL, source_refs TEXT NOT NULL, confidence REAL NOT NULL,
+            expires_at TEXT, last_used_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at);
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status,id);
         CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
         CREATE INDEX IF NOT EXISTS idx_reservations_day ON model_reservations(day);
         """); self.db.commit()
+
+
+    @staticmethod
+    def _bounded_text(value, field, limit):
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError(f"{field} must be a non-empty string of at most {limit} characters.")
+        return value
+
+    def register_capability(self, capability_id, name, description, version, status="proposed",
+                            permissions=None, dependencies=None, docs_url=None, test_evidence=None,
+                            last_verified_at=None):
+        """Record a capability version; this never activates executable code."""
+        capability_id = self._bounded_text(capability_id, "capability_id", 128)
+        name = self._bounded_text(name, "name", 200)
+        description = self._bounded_text(description, "description", 4000)
+        version = self._bounded_text(version, "version", 64)
+        allowed = {"proposed", "sandboxed", "reviewed", "approved", "active", "deprecated", "disabled"}
+        if status not in allowed:
+            raise ValueError("Unsupported capability lifecycle status.")
+        permissions, dependencies = permissions or [], dependencies or []
+        if not isinstance(permissions, list) or not all(isinstance(x, str) and len(x) <= 128 for x in permissions):
+            raise ValueError("permissions must be a list of bounded strings.")
+        if not isinstance(dependencies, list) or not all(isinstance(x, str) and len(x) <= 128 for x in dependencies):
+            raise ValueError("dependencies must be a list of bounded strings.")
+        if docs_url is not None:
+            docs_url = self._bounded_text(docs_url, "docs_url", 2048)
+        if test_evidence is not None:
+            test_evidence = self._bounded_text(test_evidence, "test_evidence", 4000)
+        now = self.now()
+        with self._db_lock:
+            self.db.execute("""
+                INSERT INTO capabilities(capability_id,name,description,version,status,permissions,dependencies,docs_url,test_evidence,last_verified_at,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(capability_id) DO UPDATE SET name=excluded.name,description=excluded.description,
+                    version=excluded.version,status=excluded.status,permissions=excluded.permissions,
+                    dependencies=excluded.dependencies,docs_url=excluded.docs_url,test_evidence=excluded.test_evidence,
+                    last_verified_at=excluded.last_verified_at,updated_at=excluded.updated_at
+            """, (capability_id,name,description,version,status,json.dumps(permissions),json.dumps(dependencies),
+                  docs_url,test_evidence,last_verified_at,now,now))
+            self.db.commit()
+
+    def find_capabilities(self, query, status=None, limit=50):
+        query = self._bounded_text(query, "query", 200)
+        limit = max(1, min(int(limit), 100))
+        pattern = "%" + query.lower() + "%"
+        sql = "SELECT * FROM capabilities WHERE (lower(capability_id) LIKE ? OR lower(name) LIKE ? OR lower(description) LIKE ?)"
+        args = [pattern,pattern,pattern]
+        if status is not None:
+            if status not in {"proposed","sandboxed","reviewed","approved","active","deprecated","disabled"}:
+                raise ValueError("Unsupported capability status.")
+            sql += " AND status=?"; args.append(status)
+        sql += " ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,name LIMIT ?"
+        args.append(limit)
+        with self._db_lock:
+            return [dict(row) for row in self.db.execute(sql,args).fetchall()]
+
+    def propose_capability(self, capability_id, title, problem, source_refs=None, recurrence_count=1):
+        capability_id = self._bounded_text(capability_id, "capability_id", 128)
+        title = self._bounded_text(title, "title", 200)
+        problem = self._bounded_text(problem, "problem", 4000)
+        if not isinstance(recurrence_count, int) or not 1 <= recurrence_count <= 1000000:
+            raise ValueError("recurrence_count must be an integer from 1 to 1000000.")
+        refs = source_refs or []
+        if not isinstance(refs, list) or not all(isinstance(x, str) and len(x) <= 2048 for x in refs):
+            raise ValueError("source_refs must be a list of bounded strings.")
+        now = self.now()
+        with self._db_lock:
+            cur = self.db.execute("INSERT INTO capability_proposals(capability_id,title,problem,source_refs,recurrence_count,status,created_at,updated_at) VALUES(?,?,?,?,?,'proposed',?,?)",
+                                  (capability_id,title,problem,json.dumps(refs),recurrence_count,now,now))
+            self.db.commit()
+            return cur.lastrowid
+
+    def list_capability_proposals(self, status="proposed", limit=50):
+        limit = max(1, min(int(limit), 100))
+        with self._db_lock:
+            rows = self.db.execute("SELECT * FROM capability_proposals WHERE status=? ORDER BY recurrence_count DESC,id LIMIT ?",(status,limit)).fetchall()
+            return [dict(row) for row in rows]
+
+    def record_knowledge(self, knowledge_key, title, category, content, source_refs=None, confidence=0.5, expires_at=None):
+        knowledge_key = self._bounded_text(knowledge_key, "knowledge_key", 200)
+        title = self._bounded_text(title, "title", 300)
+        category = self._bounded_text(category, "category", 64)
+        content = self._bounded_text(content, "content", 200000)
+        if not isinstance(confidence, (int,float)) or not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1.")
+        refs = source_refs or []
+        if not isinstance(refs, list) or not all(isinstance(x, str) and len(x) <= 2048 for x in refs):
+            raise ValueError("source_refs must be a list of bounded strings.")
+        if expires_at is not None:
+            expires_at = self._bounded_text(expires_at, "expires_at", 64)
+        now = self.now()
+        with self._db_lock:
+            self.db.execute("""
+                INSERT INTO knowledge_items(knowledge_key,title,category,content,source_refs,confidence,expires_at,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(knowledge_key) DO UPDATE SET title=excluded.title,category=excluded.category,
+                    content=excluded.content,source_refs=excluded.source_refs,confidence=excluded.confidence,
+                    expires_at=excluded.expires_at,updated_at=excluded.updated_at
+            """,(knowledge_key,title,category,content,json.dumps(refs),float(confidence),expires_at,now,now))
+            self.db.commit()
+
+    def search_knowledge(self, query, include_expired=False, limit=50):
+        query = self._bounded_text(query, "query", 200)
+        limit = max(1, min(int(limit), 100))
+        pattern = "%" + query.lower() + "%"
+        sql = "SELECT * FROM knowledge_items WHERE (lower(knowledge_key) LIKE ? OR lower(title) LIKE ? OR lower(content) LIKE ?)"
+        args = [pattern,pattern,pattern]
+        if not include_expired:
+            sql += " AND (expires_at IS NULL OR expires_at > ?)"; args.append(self.now())
+        sql += " ORDER BY updated_at DESC LIMIT ?"; args.append(limit)
+        with self._db_lock:
+            return [dict(row) for row in self.db.execute(sql,args).fetchall()]
+
+    def prune_expired_knowledge(self, now=None):
+        now = now or self.now()
+        with self._db_lock:
+            cur = self.db.execute("DELETE FROM knowledge_items WHERE expires_at IS NOT NULL AND expires_at <= ?",(now,))
+            self.db.commit()
+            return cur.rowcount
 
     @staticmethod
     def now(): return datetime.now(timezone.utc).isoformat()
