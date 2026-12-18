@@ -134,3 +134,16 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - Owner should not purchase a server/GPU now. ChatGPT Plus may expose GPT-6.3 Astra as rollout permits, but owner should verify model picker availability before paying solely for Astra. ChatGPT subscription and API billing are separate. Existing combined Railway + API ceiling remains USD 15/month.
 - When deployment is ready, owner assistance should be limited to one-time Railway setup and entering secrets directly in Railway Variables; never send secrets in chat.
 - See CHAT_LOG/2026-12-18-finance-ledger-and-owner-support.md.
+
+## Latest engineering checkpoint — company portfolios and worker lanes (18.12.2026)
+- Latest code commits on branch reconcile/0.4.0-security-hardening-current:
+  - 0d0a8bd: additive SQLite schema for company workstreams and investment proposals, plus legacy jobs-table column migration.
+  - ab063e3: lane/priority/workstream/idempotency-aware enqueue and atomic lane-capacity claim.
+  - c83052f: four-worker runtime pool with bounded per-lane concurrency and two reserved commercial slots when commercial work is queued.
+  - 99aaac6: regression tests for portfolios, explicit owner investment decisions and lane scheduling.
+- CI run 206 for 99aaac6 was queued/in progress at checkpoint time: https://github.com/bramanproject/Skynet/actions/runs/50226298307. Verify before treating code as green.
+- The scheduler supports revenue, delivery, operations, engineering, research and core lanes. Global active cap 4; lane caps 2/2/1/1/1/1; commercial reserve 2.
+- Workstream records distinguish commercial, technology and core portfolios. Investment proposals require explicit owner decision; there is no payment or deployment action.
+- Important: this is source-code implementation only. No Railway runtime, persistent volume, API key, Telegram bot or live autonomous departments.
+- Immediate next step: inspect CI 206, correct any failures, then test migration and concurrent claims. Do not merge/deploy; branch ancestry/security gates remain unresolved.
+
