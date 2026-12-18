@@ -71,3 +71,10 @@
 - Added Store methods and regression tests; pending entries are excluded from realized cash summaries until evidence-backed confirmation.
 - CI run 192 passed for the Store implementation and run 193 passed with ledger tests. Run 194 passed for the additional ASCII currency validation change: https://github.com/bramanproject/Skynet/actions/runs/50225726078.
 - No live bank/payment connection or revenue collection is implemented; no spending authority or GPU/server purchase is approved.
+
+## 2026-12-18 — parallel company scheduler and investment gates
+- Added persistent commercial/technology/core workstream records and investment proposal lifecycle with explicit owner decision.
+- Extended jobs with work lanes, priorities, workstream references and idempotency keys; added additive migration for existing SQLite databases.
+- Added atomic lane-capacity scheduling and a four-worker runtime pool, reserving two slots for commercial work while commercial tasks are queued.
+- Added tests for portfolio persistence, proposal approval boundaries and commercial queue protection. CI run 206 was in progress at checkpoint; verification pending.
+
