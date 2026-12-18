@@ -16,7 +16,7 @@ The owner may simply say “Продолжай”; the executor should take the 
 - Automatic continuous capture is NOT implemented yet. Until server deployment, checkpoints are committed explicitly at the end of meaningful work sessions.
 
 ## Current branch and review
-- Current branch is 132 commits ahead and 5 behind `main`; the five main-side commits are documentation-only and their relevant content has been copied into the branch, but Git ancestry remains diverged. PR #1 reports mergeable=false. Do not merge; reconcile ancestry before any merge.
+- Current branch is 146 commits ahead and 5 behind `main`; the five main-side commits are documentation-only and their relevant content has been copied into the branch, but Git ancestry remains diverged. PR #1 reports mergeable=false. Do not merge; reconcile ancestry before any merge.
 
 Repository: private `bramanproject/Skynet`.
 Working branch: `reconcile/0.4.0-security-hardening-current`.
@@ -101,7 +101,7 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 
 - Follow-up hardening validates handoff expiry as timezone-aware ISO-8601 and normalizes it to UTC; regression tests cover malformed and timezone-naive timestamps. Latest code/test commits: 308c3dca5d9ea8025842db6edceb34f0775e492e and bd13cdb122c7bbaaf2c4d51b5873761ed609a1e6. CI remains unobserved.
 
-Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch comparison: 132 commits ahead and 5 behind main; the five main-side commits are documentation-only. No CI run is currently returned for this exact HEAD.
+Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch comparison: 146 commits ahead and 5 behind main; the five main-side commits are documentation-only. No CI run is currently returned for this exact HEAD.
 
 
 ## Owner-facing conversational control plane — 18.12.2026
