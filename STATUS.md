@@ -78,3 +78,5 @@ Main is unchanged. PR #1 is draft and unmerged. No Railway service is deployed. 
 
 
 Latest checkpoint: 72d2fac00f31550691bd22779d1338aef6229303. No GitHub Actions run was returned for the latest handoff persistence/test commits at the time of this check; CI remains pending/unobserved.
+- [x] Handoff expiry input is now required to be timezone-aware ISO-8601 and normalized to UTC; added regression tests for malformed/naive timestamps.
+- [ ] CI still not observed for the latest handoff code and expiry tests.
