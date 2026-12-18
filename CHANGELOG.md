@@ -13,6 +13,7 @@
 
 ## 18.12.2026 — capability evolution and service operations policy
 - Added `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md` defining a governed self-improvement lifecycle, capability registry, durable engineering knowledge vs expiring research/news, isolated code changes, review/deploy gates and rollback.
+- Added SQLite capability registry, proposal backlog and expiring knowledge store APIs in `skynet_runtime/store.py`; added regression tests for registry lifecycle, reuse, proposal recurrence and knowledge expiry. CI run 128 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50220021616.
 - Documented future external service/account operations with lawful phone-number use, no KYC/region/anti-abuse evasion, secrets-manager/OAuth requirements, and action-specific owner approval for every payment or subscription.
 - Corrected README runtime docs to describe the LLM fetch tool loop rather than the obsolete owner-trigger-only state.
 - Hardened malformed model assistant/function response handling and added regression tests after run 114; latest changes await fresh CI.
