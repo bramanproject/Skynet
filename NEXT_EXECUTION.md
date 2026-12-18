@@ -68,3 +68,18 @@ At session start read `CONTEXT_PROTOCOL.md`, `STATUS.md`, `HANDOFF.md`, `DECISIO
 - Verify the nested snapshot ZIP manifest/version (70,812 bytes; 33 entries; 32 manifest files) before any archive merge.
 - Preserve the documented model-routing policy: deterministic first; optional free provider only after validation; GPT-6 Luna low-cost fallback; Terra/Sol medium; Astra selective hard-task escalation. Do not silently route to a paid provider.
 - The current security branch was created from merge-base `c6ca797`; main has five later documentation-only commits. Sync/reconcile those changes before any merge. No code differences were identified in those five main-side commits.
+
+
+## New owner direction — Telegram control center and CAPTCHA handoff (18.12.2026)
+The owner wants Telegram to act as the temporary Jarvis-like control panel, with voice support, structured service/subscription inventory and commands such as listing connected services or detaching a card from recurring payments. CAPTCHA handling must not dead-end permitted tasks.
+
+Architecture and safety requirements are captured in CONTROL_CENTER_AND_HUMAN_VERIFICATION.md. Continue in this order:
+1. Re-run and verify CI on the latest branch checkpoint; inspect current PR/branch ancestry. Do not merge.
+2. Add typed command/job contracts, idempotency keys, source-chat/message correlation, task listing and safe cancellation. Keep all existing owner-ID checks.
+3. Add a persistent human-handoff record and owner notification/resume path. CAPTCHA detection itself must be integrated only into approved browser/provider flows; no anti-bot evasion.
+4. Add Telegram voice-note ingestion and a separately budgeted transcription adapter, with strict media limits and transcript/intent confirmation before consequential actions.
+5. Add read-only service/account/subscription catalog with provenance, confidence and explicit source-coverage labels.
+6. Add action-specific one-time approval ledger and secrets-manager adapter before payment-method changes, cancellations or account mutations.
+7. Later add forum-topic routing as optional Telegram presentation and build a private web dashboard on the same backend services.
+
+Do not expose /services, /approvals or other commands until their backend functions exist. No account changes, card detachment, cancellations, payment execution, or external account registration until exact approval and provider integration are implemented and tested.
