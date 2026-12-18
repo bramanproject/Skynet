@@ -1,6 +1,16 @@
 # NEXT EXECUTION — security hardening and autonomous data acquisition
 
-> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Latest next action: verify continued online pilot, secure Telegram setup, approve API sub-budget and verify integration; no paid model use yet.
+## Current checkpoint · 2026-12-18, 11:12 UTC
+
+Engineering branch `reconcile/0.4.0-security-hardening-current`. Runtime commit `80da9c36cef164da5389f712bae850aa133e9343` passed [CI #396](https://github.com/bramanproject/Skynet/actions/runs/50282916890) with 133 Python tests and container startup/restart. Railway deployment `7fedcd67-637c-4961-9258-ae9aa2090120` reported SUCCESS and one online replica. Production metadata and the configured pin both match this commit. PR #2 is merged into engineering, PR #1 remains a draft against main. Later documentation commits do not change the pin. Recheck the latest GitHub HEAD and deployment before working.
+
+1. Next, prepare a useful no-model source pilot. Identify a small set of relevant public demand sources, check terms and technical access, test parsing against representative records, and document what constitutes an actual buyer signal. Do not add arbitrary URLs to production. Verify initial collection and a durable deduplicated result once allowed sources are configured.
+2. Prepare private owner Telegram onboarding. Keep bot token and owner allowlist in Railway Variables only. Confirm private `/status`, `/sources` and pause/resume with owner authorization. No token in chat, GitHub or logs.
+3. Keep paid API disabled until explicit sub-budget approval, actual provider-side controls and live verification. No outreach, sales, subscriptions or customer action. Prepare an independent backup and restore drill. Review stderr labelling before the next release. A future deployment needs separate authorization.
+
+Older plans below are historical. Do not repeat the completed migration or replace the live database.
+
+> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Current action is in the dated checkpoint at the top.
 
 ## Completed and verified foundation
 - Historical archive 0.3.0 ZIP integrity, SHA-256, 47/47 manifest hashes, 25/25 isolated tests.
@@ -16,7 +26,7 @@
 - Draft PR #1 opened; no merge.
 - Archived autonomy security audit documents arbitrary model-authored Python execution and SSRF/API/filesystem issues.
 
-## Immediate next task — do not skip
+## Historical hardening backlog
 1. Obtain fresh green CI for latest code, including the corrected malformed-function test and capability-registry tests. Run 116 failed due to a fixture omission; corrected in `97b67cf`.
 2. Review and harden registry methods/migrations and test retention behavior; do not call the new registry verified before CI passes.
 3. Connect capability search to agent workflow: search registry/engineering notes before proposing work; create a proposal for recurring missing capabilities rather than rebuilding immediately.

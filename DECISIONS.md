@@ -66,3 +66,7 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 - Owner explicitly clarified that an "idea" is not automatically an approved requirement. Ideas/hypotheses must first be captured as candidates, checked against existing code/decisions/capabilities, researched, compared with alternatives, and assessed for benefit, cost, effort, risk and maintenance. Then present a recommendation to accept, experiment, defer or reject.
 - Only an explicit owner decision promotes a candidate into the durable approved decision/requirements record. Questions and brainstorms must not silently become requirements. Bounded low-risk reversible experiments may run only under delegated limits and must not be treated as approval for full implementation.
 - The process and proposed organization are documented in VIRTUAL_COMPANY_AND_IDEA_INTAKE.md. This records the owner's request for evaluation and a proposed operating model; it does not approve creating all departments or deploying multi-agent features immediately.
+
+## 2026-12-18 — Scope of the second Railway pilot
+
+The owner explicitly chose option 1 to install the tested update on Railway with restart and database backup. This covers the existing service with no paid API, no plan or budget change. The application takes verified local SQLite copies on the mounted volume. This decision does not enable later automatic deployments, paid synthesis, external messages, or customer actions. The ChatGPT Work model choice is independent of the server's API configuration.

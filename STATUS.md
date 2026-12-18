@@ -1,6 +1,14 @@
 # SKYNET 0.4.0 — live status
 
-> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Latest next action: verify continued online pilot, secure Telegram setup, approve API sub-budget and verify integration; no paid model use yet.
+## Current checkpoint · 2026-12-18, 11:12 UTC
+
+Engineering branch `reconcile/0.4.0-security-hardening-current`. Runtime commit `80da9c36cef164da5389f712bae850aa133e9343` passed [CI #396](https://github.com/bramanproject/Skynet/actions/runs/50282916890) with 133 Python tests and container startup/restart. Railway deployment `7fedcd67-637c-4961-9258-ae9aa2090120` reported SUCCESS and one online replica. Production metadata and the configured pin both match this commit. PR #2 is merged into engineering, PR #1 remains a draft against main. Later documentation commits do not change the pin. Recheck the latest GitHub HEAD and deployment before working.
+
+- [x] Verified the existing mounted SQLite database backup at version 0 before migration, schema 3 startup, and a daily snapshot in production logs. These are local copies. A separate offline exercise used a synthetic database created with the prior deployed Store (50493e4) and verified both old and upgraded restores. No live restore or offsite copy.
+- [x] Added deterministic host rotation, rejection of stale collection and late settlement, pre-request redirect checks, mixed-failure batch handling, private Telegram `/sources` and opt-in guarded cached synthesis. Model and Telegram interactions tested with doubles.
+- [ ] Startup reported funded_model=False, telegram=False and configured_sources=0. No real evidence collection, paid model call, outreach or confirmed revenue. The trial account showed $0 bill and $5 balance when checked. Provider spending controls are still required. The logging stream is stderr, so Railway classified three Python INFO startup lines as error. Their messages confirmed successful checks.
+
+> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Current action is in the dated checkpoint at the top.
 
 Updated 2026-12-18.
 

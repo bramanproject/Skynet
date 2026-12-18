@@ -1,6 +1,14 @@
 # SKYNET — HANDOFF — 18.12.2026
 
-> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Latest next action: verify continued online pilot, secure Telegram setup, approve API sub-budget and verify integration; no paid model use yet.
+## Current checkpoint · 2026-12-18, 11:12 UTC
+
+Engineering branch `reconcile/0.4.0-security-hardening-current`. Runtime commit `80da9c36cef164da5389f712bae850aa133e9343` passed [CI #396](https://github.com/bramanproject/Skynet/actions/runs/50282916890) with 133 Python tests and container startup/restart. Railway deployment `7fedcd67-637c-4961-9258-ae9aa2090120` reported SUCCESS and one online replica. Production metadata and the configured pin both match this commit. PR #2 is merged into engineering, PR #1 remains a draft against main. Later documentation commits do not change the pin. Recheck the latest GitHub HEAD and deployment before working.
+
+Latest session summary in `CHAT_LOG/2026-12-18.md`. The owner approved this restart with database backup and no paid API. Combined pilot ceiling stays at $15/month. The Work tab selection does not configure the server. No new paid services, external messages, or automatic future deployments were approved.
+
+Daily source tasks rotate within exact host quotas. After collection, optional `SKYNET_CACHED_DIGEST=1` replaces scheduled live model research and URL reviews. The guarded client receives only new text excerpts with no tools. Version 3 records dispatch claims before inference. Uncertain failures remain blocked to prevent repeat billing. The default is off. The deployed service has no Telegram, source, or model settings. All three INFO lines in Railway stderr are normal startup messages. Route informational logs to stdout in a future reviewed release.
+
+> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Current action is in the dated checkpoint at the top.
 
 ## First action for any new chat/model
 Read `CONTEXT_PROTOCOL.md`, `STATUS.md`, this file, `NEXT_EXECUTION.md`, `DECISIONS.md`, and the latest `CHAT_LOG/` entry. Then inspect the current branch HEAD, PR #1 and latest Actions result. GitHub is the canonical source of truth; do not rely on partial chat history or ask the owner to restate requirements.
