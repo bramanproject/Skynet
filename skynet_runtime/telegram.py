@@ -4,6 +4,7 @@ import logging
 import time
 import urllib.parse
 import urllib.request
+from .owner_control import OwnerControl
 
 log = logging.getLogger(__name__)
 MAX_OWNER_MESSAGE_CHARS = 12000
@@ -14,6 +15,7 @@ class TelegramBot:
         self.s = settings
         self.store = store
         self.offset = 0
+        self.owner_control = OwnerControl(store, settings.telegram_allowed_user_ids)
 
     def _api(self, method, payload=None, timeout=40):
         req = urllib.request.Request(
@@ -33,13 +35,10 @@ class TelegramBot:
             self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 3900]})
 
     def _enqueue_owner_text(self, chat_id, user_id, message_id, text):
-        job_id = self.store.enqueue("owner_prompt", {
-            "text": text[:MAX_OWNER_MESSAGE_CHARS],
-            "telegram_user_id": user_id,
-            "telegram_chat_id": chat_id,
-            "telegram_message_id": message_id,
-            "channel": "telegram",
-        }, lane="core", priority=10, idempotency_key=f"telegram:{chat_id}:{message_id}")
+        job_id = self.owner_control.submit_message(
+            user_id, text[:MAX_OWNER_MESSAGE_CHARS], channel="telegram",
+            request_id=str(message_id), telegram_chat_id=chat_id,
+        )
         self.store.event("info", "owner_message_queued", {
             "job_id": job_id,
             "telegram_user_id": user_id,
@@ -79,7 +78,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
+                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
@@ -131,6 +130,18 @@ class TelegramBot:
                         f"#{task['id']} · {task['status']} · {task['lane']} · {task['kind']}"
                     )
                 self.send(chat_id, "\n".join(lines))
+        elif command == "/result":
+            try:
+                job_id = int(arg.strip())
+                task = self.owner_control.get_result(user_id, job_id)
+            except ValueError:
+                self.send(chat_id, "Укажи номер задачи: /result 123")
+                return
+            if task is None:
+                self.send(chat_id, "Задача не найдена для этого аккаунта.")
+            else:
+                detail = task["result"] if task["status"] == "done" else task["error"]
+                self.send(chat_id, f"Задача #{job_id}: {task['status']}\n{detail}".strip())
         elif command == "/cancel" and arg:
             try:
                 job_id = int(arg.strip())
