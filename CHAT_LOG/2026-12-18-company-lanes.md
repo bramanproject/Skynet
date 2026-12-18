@@ -56,5 +56,5 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 - Added owner-only task listing and queued-only cancellation in Store.
 - Added /tasks and /cancel <id> commands for the private Telegram control chat.
 - Added tests for user isolation, non-cancellable running jobs and Telegram command behavior.
-- CI run 215 failed because the test claimed the job it intended to cancel. Test setup order corrected in a1d24e0; CI run 216 queued: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
+- CI run 215 failed because the test claimed the job it intended to cancel. Test setup order corrected in a1d24e0; CI run 216 SUCCESS on commit a1d24e0: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 
