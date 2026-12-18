@@ -44,3 +44,9 @@ No assumption of unlimited free requests. Current safe-fetch tool is a restricte
 
 ## Cross-chat continuity
 At session start read `CONTEXT_PROTOCOL.md`, `STATUS.md`, `HANDOFF.md`, `DECISIONS.md`, this file, and newest `CHAT_LOG/` entry. At session end commit updated status/handoff/next execution and dated log. Continuous automatic capture is not active until deployed server-side runtime implements it.
+
+
+## Additional reconciliation backlog
+- Verify the nested snapshot ZIP manifest/version (70,812 bytes; 33 entries; 32 manifest files) before any archive merge.
+- Preserve the documented model-routing policy: deterministic first; optional free provider only after validation; GPT-6 Luna low-cost fallback; Terra/Sol medium; Astra selective hard-task escalation. Do not silently route to a paid provider.
+- The current security branch was created from merge-base `c6ca797`; main has five later documentation-only commits. Sync/reconcile those changes before any merge. No code differences were identified in those five main-side commits.
