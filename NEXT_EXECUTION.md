@@ -93,3 +93,14 @@ Do not expose /services, /approvals or other commands until their backend functi
 5. Add task listing and per-chat idempotency before voice transcription.
 
 - Before Telegram handoff notifications, verify timezone-aware expiry validation and all human_handoffs tests in CI; then add owner notification/report-completed flow without marking verification complete until a trusted provider adapter confirms it.
+
+
+## Owner AI control interface — next implementation
+1. Verify latest branch CI after all current code changes; run 171, 169 and 172 are green for their respective commits.
+2. Add task listing and cancellation with owner-scoped access and durable statuses; include idempotency for repeated Telegram updates.
+3. Add typed intent classification and clarification behavior so ambiguous owner requests are not guessed.
+4. Connect capability registry and engineering knowledge search to manager planning before any new tool is proposed.
+5. Implement a deterministic model gateway with per-task routing, per-provider pricing/budget reservations and explicit no-silent-paid-fallback behavior. Current runtime uses one configured OpenAI-compatible model only.
+6. Add human-handoff notification/resume, then voice-note transcription through a separately budgeted adapter.
+7. Build service inventory and exact action approval ledger before any account/payment operation.
+8. Deploy only after branch reconciliation and security gates. User should not need GitHub/terminal operations for normal Skynet use.
