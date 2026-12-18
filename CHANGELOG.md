@@ -48,3 +48,5 @@
 - Added a persistent SQLite human_handoffs table and owner-scoped lifecycle methods.
 - Handoff records retain only a sanitized HTTPS origin; owner-reported completion is distinct from trusted provider verification.
 - Added regression tests for owner isolation, URL sanitization, expiry and provider-confirmed completion. CI pending.
+
+- Hardened human-handoff expiry validation: timezone-aware ISO-8601 only, normalized to UTC, with malformed/naive timestamp regression tests. CI pending.
