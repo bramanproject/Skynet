@@ -64,6 +64,6 @@ Main is unchanged. PR #1 is draft and unmerged. No Railway service is deployed. 
 
 ## 2026-12-18 — control-center architecture checkpoint
 - [x] Added CONTROL_CENTER_AND_HUMAN_VERIFICATION.md defining Telegram as the initial owner control plane, channel-independent backend contracts, voice transcription guardrails, CAPTCHA/human-verification handoff, service inventory semantics, exact payment approvals and future private web app.
-- [x] Checked working-branch CI before this documentation checkpoint: GitHub Actions run 137 SUCCESS on commit 8567fd22d59adad8d4b23e4c4c? (run URL: https://github.com/bramanproject/Skynet/actions/runs/50220135764). This run is the latest verified baseline observed before the new documentation commits.
+- [x] Checked working-branch CI before this documentation checkpoint: GitHub Actions run 137 SUCCESS on commit 8567fd22d59adad8d4b23b867690d0b81170c1b4 (run URL: https://github.com/bramanproject/Skynet/actions/runs/50220135764). This run is the latest verified baseline observed before the new documentation commits.
 - [ ] Runtime implementation still has only the existing text-command Telegram bot. Voice notes, topics, CAPTCHA detection/handoff, services inventory, subscription management, approval ledger, payment-method detachment and web dashboard are not implemented.
 - [ ] Do not merge or deploy. The branch remains separate from main; reconcile ancestry and run CI on the final checkpoint before any release.
