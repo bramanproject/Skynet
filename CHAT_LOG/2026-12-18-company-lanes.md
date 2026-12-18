@@ -37,3 +37,9 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 3. Add typed task-intent routing into lanes only after safe classification.
 4. Add owner-scoped task/portfolio status reporting and cancellation.
 5. Continue the commercial opportunity/delivery pipeline without allowing R&D to consume reserved delivery capacity.
+
+
+## CI follow-up
+- Run 206 failed on one test assertion: the test expected empty owner-decision text to return false, while the implementation correctly rejects it with ValueError. Test corrected in commit fd217e7.
+- Run 212 SUCCESS on fd217e7: https://github.com/bramanproject/Skynet/actions/runs/50226404654.
+- Added legacy jobs-schema migration and concurrent lane-claim tests in commit e0e89c9. CI run 213 was queued at the time of this update.
