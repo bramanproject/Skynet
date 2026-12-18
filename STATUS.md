@@ -1,5 +1,16 @@
 # SKYNET 0.4.0 — live status
 
+## 2026-12-18 · Private intake and CRM experiment
+
+Active development branch `reconcile/0.4.0-security-hardening-current`, runtime commit efce5f779c83fac9d6ffc71394f1e64034a9d225. [CI 50287219458](https://github.com/bramanproject/Skynet/actions/runs/50287219458) passed 145 tests and the container restart check. Only GitHub changed. Last known live pin 80da9c3 remains a separate release. No paid calls, deployment, applications, or new billing authorization.
+
+[FL.ru describes notifications](https://blog.fl.ru/howtostart3) by Telegram and email. The new private inbox accepts an owner-forwarded notice or an explicit /lead with one full project link. It does not receive the platform feed automatically. No site access, prompt submission or reply to customers. /inbox and /demand remain separate. Shortened links and actual notification formatting need a live check.
+
+A separate offline client sample Skynet-CRM.html was delivered privately with eight synthetic records. Four initially flagged, all passed after sample corrections. Logic and redacted CSV tested in Node with a simulated DOM. Mobile rendering not verified. No connection to real CRM data.
+
+Next, validate one anonymized official notification, including its Telegram link entity shape. Verify eligibility for automatic delivery before enabling it. Plan private onboarding with owner credentials only in Railway Variables, explicit deploy consent and zero API budget. Keep outreach disabled. Older notes below are historical.
+
+
 ## 2026-12-18 · First demand screen
 
 Engineering commit 3355c1bcfdc92e7f96d7e47628d8697380af3b6b passed [CI](https://github.com/bramanproject/Skynet/actions/runs/50284086847) and 139 local tests. See [pilot and unsent draft](research/DEMAND_PILOT_2026-12-18.md). Seven FL project pages screened from extracted web text, three assigned, one vacancy, two manual holds, one amoCRM candidate with negotiable budget. No actual payment or confirmed engagement. The private /demand command only reads same-day approved cached cards. Test data persisted across a local SQLite restart.
