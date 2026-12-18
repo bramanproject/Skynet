@@ -36,7 +36,7 @@ class SourceRegistryTests(unittest.TestCase):
         with patch("skynet_runtime.source_registry.fetch_https",return_value=self.response()) as fetch:
             result=agent.run_job({"kind":"source_collect","payload":{"url":"https://example.org/a"}})
             self.assertIn("Модель не вызывалась",result)
-            fetch.assert_called_once_with("https://example.org/a",{"example.org"},max_bytes=200000,timeout=15,max_redirects=2)
+            fetch.assert_called_once_with("https://example.org/a",{"example.org"},max_bytes=200000,timeout=15,max_redirects=2,public_source=True)
             agent.run_job({"kind":"source_collect","payload":{"url":"https://example.org/a"}})
             self.assertEqual(fetch.call_count,1)
         self.assertEqual(model.mock_calls,[])

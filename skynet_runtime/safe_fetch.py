@@ -91,6 +91,7 @@ def fetch_https(
     max_bytes: int = DEFAULT_MAX_BYTES,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
+    *, public_source: bool = False,
 ) -> dict:
     """Fetch a public allowlisted HTTPS URL, validating and pinning every hop."""
     if max_bytes < 1 or timeout < 1 or max_redirects < 0:
@@ -99,6 +100,9 @@ def fetch_https(
     redirects = 0
     while True:
         parsed = _validate_url(current_url, allowed_hosts)
+        if public_source and (len(current_url) > 2048 or parsed.query or parsed.fragment
+                              or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in current_url)):
+            raise SafeFetchError("Invalid public source redirect")
         host = _canonical_host(parsed.hostname)
         pinned_ip = _resolve_public_ip(host)
         target = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))
@@ -117,6 +121,9 @@ def fetch_https(
                     raise SafeFetchError("Redirect response did not include a Location header")
                 if redirects >= max_redirects:
                     raise SafeFetchError("Redirect limit exceeded")
+                if public_source and (len(location) > 2048 or any(
+                        c.isspace() or ord(c) < 32 or ord(c) == 127 for c in location)):
+                    raise SafeFetchError("Invalid public source redirect")
                 current_url = urllib.parse.urljoin(current_url, location)
                 redirects += 1
                 continue
@@ -130,6 +137,9 @@ def fetch_https(
                 if declared_size < 0 or declared_size > max_bytes:
                     raise SafeFetchError("Response exceeds the configured size limit")
 
+            if public_source and (response.status != 200 or
+                                  response.getheader("Content-Encoding") not in (None, "identity")):
+                raise SafeFetchError("Expected a complete, uncompressed public source")
             chunks = []
             total = 0
             while True:
@@ -142,6 +152,8 @@ def fetch_https(
                 chunks.append(chunk)
             if response.status < 200 or response.status >= 300:
                 raise SafeFetchError(f"Upstream returned HTTP {response.status}")
+            if public_source and content_length is not None and total != declared_size:
+                raise SafeFetchError("Incomplete public source")
             raw = b"".join(chunks)
             return {
                 "status": response.status,

@@ -6,6 +6,7 @@ from .agent import Agent
 from .config import Settings
 from .commercial_scheduler import schedule_commercial_reviews
 from .source_registry import schedule_evidence
+from .evidence_digest import schedule_digest
 from .model_guarded import OpenAICompatibleClient
 from .store import Store
 from .telegram import TelegramBot
@@ -115,7 +116,9 @@ def main():
     next_backup_attempt = 0.0
     last_daily_date = None
     last_commercial_date = None
+    collection_ids = []
     last_evidence_date = None
+    next_digest_attempt = 0.0
     next_evidence_attempt = 0.0
     while True:
         now = datetime.now(timezone.utc)
@@ -129,7 +132,7 @@ def main():
                 store.event("error", "local_backup_failed", {"error_type": type(exc).__name__})
                 next_backup_attempt = time.monotonic() + 300
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
-                and s.funded_model_ready and not store.is_paused()):
+                and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(
                 "daily_research", {"date": now.date().isoformat()},
                 lane="research", priority=200,
@@ -139,13 +142,22 @@ def main():
             last_daily_date = now.date().isoformat()
         if now.hour >= s.daily_hour_utc and last_evidence_date != now.date().isoformat() and time.monotonic() >= next_evidence_attempt and not store.is_paused():
             try:
-                jobs = schedule_evidence(store, s, now)
-                if jobs:
-                    store.event("info", "source_collection_scheduled", {"job_ids":jobs})
+                collection_ids = schedule_evidence(store, s, now)
+                if collection_ids:
+                    store.event("info", "source_collection_scheduled", {"job_ids": collection_ids})
                 last_evidence_date = now.date().isoformat()
             except Exception as exc:
                 log.warning("Source scheduler failed: %s", type(exc).__name__)
                 next_evidence_attempt = time.monotonic()+300
+        if (s.cached_digest and last_evidence_date == now.date().isoformat()
+                and last_daily_date != last_evidence_date and time.monotonic() >= next_digest_attempt):
+            try:
+                if schedule_digest(store, s, now, collection_ids):
+                    last_daily_date = last_evidence_date
+                next_digest_attempt = time.monotonic() + 15
+            except Exception as exc:
+                log.warning("Digest scheduling failed: %s", type(exc).__name__)
+                next_digest_attempt = time.monotonic() + 300
         if now.hour >= s.daily_hour_utc and last_commercial_date != now.date().isoformat() and not store.is_paused():
             try:
                 jobs = schedule_commercial_reviews(store, s, now)

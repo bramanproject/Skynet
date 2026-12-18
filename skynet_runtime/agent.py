@@ -161,7 +161,14 @@ class Agent:
             from .source_registry import collect_source
             if self.settings is None:
                 raise RuntimeError("Source configuration not available")
-            return collect_source(self.store, self.settings, job["payload"].get("url",""))
+            return collect_source(self.store, self.settings, job["payload"].get("url",""), job["payload"].get("date"))
+        if job["kind"] == "evidence_digest":
+            from .evidence_digest import run_digest
+            return run_digest(self.store, self.settings, self.model, job)
+        if getattr(self.settings, "cached_digest", False) and (
+                job["kind"] == "daily_research" or
+                (job["kind"] == "opportunity_review" and job["payload"].get("scheduled") is True)):
+            return "Плановая проверка пропущена. Включена сводка по сохранённым источникам."
         if job["kind"] == "opportunity_review":
             return self.review_opportunity(job["payload"].get("url", ""))
         if job["kind"] == "daily_research":

@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from .backup import snapshot, verify_database
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class Store:
@@ -36,6 +36,13 @@ class Store:
                 if current < 2:
                     self._migrate_v2()
                     self.db.execute("PRAGMA user_version=2")
+                if current < 3:
+                    self.db.execute("""CREATE TABLE evidence_submissions(
+                        text_sha256 TEXT PRIMARY KEY, day TEXT NOT NULL,
+                        job_id INTEGER NOT NULL REFERENCES jobs(id), url TEXT NOT NULL,
+                        final_url TEXT NOT NULL, fetched_at TEXT NOT NULL, raw_sha256 TEXT NOT NULL)""")
+                    self.db.execute("CREATE INDEX idx_evidence_day ON evidence_submissions(day)")
+                    self.db.execute("PRAGMA user_version=3")
                 verify_database(self.db)
                 self.db.commit()
         except Exception:
@@ -181,15 +188,18 @@ class Store:
                 self.db.rollback()
                 raise
 
-    def reserve_source_fetch(self, url, host):
-        day = self.today()
+    def reserve_source_fetch(self, url, host, scheduled_day=None):
         with self._db_lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
+                day = self.today()
+                if scheduled_day is not None and scheduled_day != day:
+                    self.db.commit()
+                    return None
                 row = self.db.execute("SELECT active,host FROM research_sources WHERE url=?", (url,)).fetchone()
                 if row is None or not row["active"] or row["host"] != host:
                     raise ValueError("Source is not approved in the active registry")
-                self.db.execute("DELETE FROM source_fetch_attempts WHERE day<?", ((datetime.now(timezone.utc)-timedelta(days=30)).date().isoformat(),))
+                self.db.execute("DELETE FROM source_fetch_attempts WHERE day<?", ((datetime.fromisoformat(day)-timedelta(days=30)).date().isoformat(),))
                 existing = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=? AND url=?", (day,url)).fetchone()[0]
                 total = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=?", (day,)).fetchone()[0]
                 domain = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=? AND host=?", (day,host)).fetchone()[0]
@@ -209,8 +219,9 @@ class Store:
         with self._db_lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                row = self.db.execute("SELECT active,text_sha256,changed_at FROM research_sources WHERE url=?", (url,)).fetchone()
-                success = evidence is not None and row is not None and row["active"]
+                row = self.db.execute("SELECT active,text_sha256,changed_at,last_attempt_day FROM research_sources WHERE url=?", (url,)).fetchone()
+                success = (evidence is not None and row is not None and row["active"]
+                           and row["last_attempt_day"] == day and self.today() == day)
                 cur = self.db.execute("UPDATE source_fetch_attempts SET status=? WHERE day=? AND url=? AND status='reserved'",
                                       ("collected" if success else "failed",day,url))
                 if cur.rowcount != 1:
@@ -227,6 +238,65 @@ class Store:
             except Exception:
                 self.db.rollback()
                 raise
+
+    def sources_pending(self, job_ids):
+        with self._db_lock:
+            return any(self.db.execute(
+                "SELECT 1 FROM jobs WHERE id=? AND kind='source_collect' AND status IN ('queued','running')",
+                (job_id,)).fetchone() for job_id in job_ids)
+
+    def fresh_evidence(self, day):
+        """Only completed, current-day, still active sources with unsubmitted text."""
+        with self._db_lock:
+            return [dict(row) for row in self.db.execute("""
+                SELECT s.url, s.host, s.final_url, s.fetched_at, s.evidence_text, s.text_sha256, s.raw_sha256
+                FROM research_sources s JOIN source_fetch_attempts a ON s.url=a.url AND s.host=a.host
+                WHERE a.day=? AND a.status='collected' AND s.active=1 AND s.last_attempt_day=a.day
+                AND substr(s.fetched_at,1,10)=a.day AND NOT EXISTS (
+                    SELECT 1 FROM evidence_submissions e WHERE e.text_sha256=s.text_sha256)
+                ORDER BY s.url LIMIT 5""", (day,))]
+
+    def claim_evidence(self, day, job, rows):
+        """Commit the dispatch fence before network I/O. Never replay an uncertain call."""
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                current = self.db.execute(
+                    "SELECT 1 FROM jobs WHERE id=? AND kind='evidence_digest' AND status='running' "
+                    "AND lease_generation=? AND idempotency_key=?",
+                    (job["id"], job["lease_generation"], "daily-research:" + day)).fetchone()
+                if (not current or self.is_paused() or self.today() != day or not rows or
+                        self.db.execute("SELECT 1 FROM evidence_submissions WHERE day=?", (day,)).fetchone()):
+                    self.db.rollback()
+                    return False
+                fresh = self.fresh_evidence(day)
+                if any(row not in fresh for row in rows):
+                    self.db.rollback()
+                    return False
+                self.db.executemany("INSERT INTO evidence_submissions VALUES(?,?,?,?,?,?,?)", [
+                    (r["text_sha256"], day, job["id"], r["url"], r["final_url"], r["fetched_at"],
+                     r["raw_sha256"]) for r in rows])
+                self.db.commit()
+                return True
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def release_unsent_evidence(self, job_id):
+        with self._db_lock, self.db:
+            self.db.execute("DELETE FROM evidence_submissions WHERE job_id=?", (job_id,))
+
+    def source_report(self):
+        with self._db_lock:
+            day = self.today()
+            stats = self.db.execute("""
+                SELECT count(*) AS attempts, count(CASE WHEN status='collected' THEN 1 END) AS ok,
+                       count(CASE WHEN status='failed' THEN 1 END) AS failed
+                FROM source_fetch_attempts WHERE day=?""", (day,)).fetchone()
+            active = self.research_source_summary()["active"]
+            digest = self.db.execute("SELECT status FROM jobs WHERE kind='evidence_digest' AND idempotency_key=?",
+                                     ("daily-research:" + day,)).fetchone()
+            return {"day": day, "active": active, **dict(stats), "digest": digest[0] if digest else None}
 
     def research_source_summary(self):
         with self._db_lock:
@@ -870,7 +940,7 @@ class Store:
         chat = payload.get("telegram_chat_id")
         if type(owner) is int and owner in allowed and type(chat) is int and chat == owner:
             recipients = [owner]
-        elif owner is None and (job["kind"] == "daily_research" or
+        elif owner is None and (job["kind"] in ("daily_research", "evidence_digest") or
                                 (job["kind"] == "opportunity_review" and payload.get("scheduled") is True)):
             recipients = sorted(allowed)
         else:

@@ -94,11 +94,19 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
+                "Команды: /status, /sources, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
             self.send(chat_id, json.dumps(self.store.status(), ensure_ascii=False, indent=2))
+        elif command == "/sources":
+            report = self.store.source_report()
+            states = {"queued": "в очереди", "running": "в работе", "done": "задача завершена",
+                      "failed": "ошибка", "dead_letter": "остановлена после сбоя", "cancelled": "отменена"}
+            self.send(chat_id, f"Источники за {report['day']} UTC\n"
+                      f"Активных в реестре — {report['active']}. Попыток — {report['attempts']}.\n"
+                      f"Сохранено — {report['ok']}. Ошибок — {report['failed']}.\n"
+                      f"Сводка по новым данным — {states.get(report['digest'], 'нет задачи')}.")
         elif command == "/company":
             data = self.store.company_overview()
             lines = ["Skynet — состояние компании (внутренний учёт)"]

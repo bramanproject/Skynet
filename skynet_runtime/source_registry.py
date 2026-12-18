@@ -24,7 +24,8 @@ def configured_sources(settings):
             if parts.query or parts.fragment:
                 raise ValueError("No query or fragment")
             url = urlunsplit(("https",host,parts.path or "/","",""))
-            result[url] = host
+            if len(url) <= 2048 and tool.validate_request(url) == host:
+                result[url] = host
         except (ValueError, RuntimeError):
             continue
     return list(result.items())
@@ -40,13 +41,17 @@ def schedule_evidence(store, settings, now):
         return []
     day = now.date().isoformat()
     ids = []
-    host_counts = {}
-    for url,host in sources:
-        if host_counts.get(host,0)>=2:
-            continue
-        host_counts[host] = host_counts.get(host,0)+1
+    # Rotate within each host deterministically. Restarts select the same URLs.
+    groups = {}
+    for url, host in sources:
+        groups.setdefault(host, []).append(url)
+    selected = []
+    for urls in groups.values():
+        start = now.date().toordinal() % len(urls) if len(urls) > 2 else 0
+        selected.extend((urls[start:] + urls[:start])[:2])
+    for url in selected:
         digest = hashlib.sha256(url.encode()).hexdigest()[:32]
-        ids.append(store.enqueue("source_collect",{"url":url},lane="revenue",priority=110,
+        ids.append(store.enqueue("source_collect",{"url":url, "date":day},lane="revenue",priority=110,
                                  idempotency_key=f"source:{day}:{digest}"))
     return ids
 
@@ -74,17 +79,17 @@ class TextExtractor(HTMLParser):
                 self.size += len(value)+1
 
 
-def collect_source(store, settings, url):
+def collect_source(store, settings, url, scheduled_day=None):
     approved = dict(configured_sources(settings))
     if url not in approved:
         raise ValueError("Source is not present in trusted configuration")
     host = approved[url]
-    day = store.reserve_source_fetch(url,host)
+    day = store.reserve_source_fetch(url,host,scheduled_day)
     if day is None:
         return "Сбор пропущен: дневная квота или источник уже обработан."
     try:
         # Redirects for scheduled ingestion stay within the exact source host.
-        result = fetch_https(url,{host},max_bytes=200000,timeout=15,max_redirects=2)
+        result = fetch_https(url,{host},max_bytes=200000,timeout=15,max_redirects=2,public_source=True)
         final = result["final_url"]
         parts = urlsplit(final)
         content_type = (result.get("content_type") or "").split(";",1)[0].strip().lower()

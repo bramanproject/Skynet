@@ -128,5 +128,26 @@ class SafeFetchTests(unittest.TestCase):
             )
 
 
+    @patch("skynet_runtime.safe_fetch._PinnedHTTPSConnection", FakeConnection)
+    @patch("skynet_runtime.safe_fetch._resolve_public_ip", return_value="93.184.216.34")
+    def test_source_redirect_rejected_before_second_request(self, resolve):
+        for location in ("/tracker?session=1", "/redirect#id", "/a b", "/" + "x"*2050):
+            with self.subTest(location=location[:32]):
+                FakeConnection.created.clear()
+                FakeConnection.responses = [FakeResponse(302, {"Location": location})]
+                with self.assertRaises(SafeFetchError):
+                    fetch_https("https://example.org/", {"example.org"}, public_source=True)
+                self.assertEqual(len(FakeConnection.created), 1)
+
+    @patch("skynet_runtime.safe_fetch._PinnedHTTPSConnection", FakeConnection)
+    @patch("skynet_runtime.safe_fetch._resolve_public_ip", return_value="93.184.216.34")
+    def test_partial_or_encoded_source_cannot_replace_cache(self, resolve):
+        for response in (FakeResponse(206), FakeResponse(200, {"Content-Length":"100"}),
+                         FakeResponse(200, {"Content-Encoding":"gzip"})):
+            FakeConnection.responses = [response]
+            with self.assertRaises(SafeFetchError):
+                fetch_https("https://example.org/", {"example.org"}, public_source=True)
+
+
 if __name__ == "__main__":
     unittest.main()
