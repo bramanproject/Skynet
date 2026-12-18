@@ -43,7 +43,13 @@ Main remains unchanged; do not merge before fresh green CI and security gates pa
 ## Data acquisition strategy
 Owner direction: maximize useful data from free/public sources and minimize paid model calls. Do not equate “free” with unlimited. Before high-volume collection, build per-source quota/rate/concurrency controls, caching/conditional requests, deduplication, source provenance and backoff. Use paid models primarily for synthesis and complex reasoning. Current fetch tool is deliberately limited and is not yet a bulk ingestion engine.
 
-## Archived autonomy security audit
+## Capability evolution and external service operations
+- Owner wants Skynet to detect recurring capability gaps, search existing tools/knowledge, implement reusable modules, test/version them, and retain prior solutions rather than repeatedly rediscovering them.
+- Policy/design is documented in `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`: capability registry, engineering knowledge base, separate expiring research store, opportunity backlog, sandboxed code changes, tests/security review, PR/deploy gates and rollback.
+- Owner also wants Skynet eventually to discover/configure legitimate external services and accounts. This must use permitted provider flows, lawful phone/SIM services, least-privilege OAuth/secrets storage and no KYC/region/anti-abuse evasion.
+- Payments are deny-by-default: every purchase/subscription requires a fresh action-specific approval with merchant, purpose, exact amount/currency, recurrence, expiry and payment reference. No raw card/CVV/bank passwords in system storage or chat.
+- These capabilities are architecture only; no live account creation, SIM provisioning, credential vault or payment approval ledger exists.
+
 See `reconciliation/ARCHIVE_TOOL_SECURITY_AUDIT_2026-12-18.md`.
 Critical blocker: archived `run_tests` executes unittest discovery in a workspace where the agent can write Python files. Do not enable it until a genuine isolated sandbox exists. Other blockers include redirect/DNS-rebinding gap, unbounded API request body and model/search responses, and filesystem TOCTOU risks.
 
