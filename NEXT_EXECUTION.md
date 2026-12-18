@@ -15,6 +15,8 @@
 - Archived autonomy security audit documents arbitrary model-authored Python execution and SSRF/API/filesystem issues.
 
 ## Immediate next task — do not skip
+0. Reconcile the branch's five documentation-only commits behind `main`+" before any merge; relevant text was copied, but ancestry remains diverged and PR #1 is currently not mergeable.
+
 1. Obtain a fresh green CI run for PR #1/current HEAD. Run 92 failed on an intermediate commit due to an exception-type expectation; fix is committed, but current-head green status is not yet confirmed.
 2. Inspect any new failures; do not call this implementation verified until CI is green.
 3. Review tool loop for provider compatibility, malformed provider responses, call IDs, prompt injection boundaries and audit completeness.
