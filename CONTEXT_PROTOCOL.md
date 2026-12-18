@@ -4,7 +4,7 @@
 The private GitHub repository `bramanproject/Skynet` is the source of truth. The active engineering branch is `reconcile/0.4.0-security-hardening-current`. Do not assume the chat transcript is complete or authoritative.
 
 ## Start of every work session / new chat
-1. Open this file.
+1. Open `REVIEW_START_HERE.md` for the latest concise snapshot, then this file.
 2. Read `STATUS.md`, `HANDOFF.md`, `NEXT_EXECUTION.md`, and the latest `CHAT_LOG/` entry.
 3. Read `DECISIONS.md` before proposing a change that affects scope, budget, model routing, security, or owner effort.
 4. Inspect the current branch HEAD and latest GitHub Actions result. Do not trust old commit SHAs or old status claims without checking.
@@ -34,3 +34,9 @@ The owner can start a new chat and write: “Продолжай Skynet. Снач
 
 ## Future automation
 After the runtime is deployed, implement append-only event capture and scheduled checkpoints from the server to Git (or a durable database plus Git export). Use atomic writes, commit signing or authenticated Git credentials, retention, backup verification, and failure alerts. Until that is implemented and tested, repository updates are performed explicitly by the executor at the end of each meaningful session; there is no continuous background transcript capture.
+
+
+## 2026-12-18 — source attachment and independent review
+- Owner completed Railway GitHub authorization; staged attachment succeeded and readback confirms repo bramanproject/Skynet, active engineering branch, pinned tested SHA 8090d61d1dfd71fda2f10440a0d5bb3eb43e75d5, /data volume 500 MB, patch 8 changes, non-destructive. No deployment accepted, no live service, no API/Telegram keys verified. Explicit owner confirmation required for apply/deploy.
+- Owner asks for independent Astra review via Sintx AI. Added REVIEW_START_HERE.md as concise current snapshot and audit brief. Read-only access or sanitized selected export only; never publish private repo or share secrets. External model's advice is a proposal until verified and approved. Continuous full-chat capture is not implemented; repository retains curated checkpoints.
+- Next: ask owner for explicit consent to initial no-API Railway pilot, verify live startup and volume, then guide secure model/Telegram setup and spend limits. Keep main and pinned source unchanged until review/testing gates.
