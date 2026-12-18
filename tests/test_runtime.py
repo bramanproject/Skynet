@@ -44,7 +44,7 @@ class RuntimeTests(unittest.TestCase):
         job_id = self.store.enqueue("owner_prompt", {"text": "hello"})
         job = self.store.next_job()
         self.assertEqual(job["id"], job_id)
-        self.store.finish_job(job_id, "ok")
+        self.assertTrue(self.store.finish_job(job_id, "ok", job["lease_generation"]))
         self.assertEqual(self.store.status()["jobs"]["done"], 1)
 
     def test_claimed_job_payload_is_decoded(self):
@@ -75,13 +75,13 @@ class RuntimeTests(unittest.TestCase):
 
     def test_active_job_lease_renewal_prevents_false_recovery(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "long task"})
-        self.store.next_job()
+        job = self.store.next_job()
         self.store.db.execute(
             "UPDATE jobs SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?",
             (job_id,),
         )
         self.store.db.commit()
-        self.assertTrue(self.store.renew_job_lease(job_id))
+        self.assertTrue(self.store.renew_job_lease(job_id, job["lease_generation"]))
         self.assertIsNone(self.store.next_job())
         started_at = self.store.db.execute(
             "SELECT started_at FROM jobs WHERE id=?", (job_id,)
@@ -90,9 +90,23 @@ class RuntimeTests(unittest.TestCase):
 
     def test_completed_job_lease_cannot_be_renewed(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "done"})
-        self.store.next_job()
-        self.store.finish_job(job_id, "done")
+        job = self.store.next_job()
+        self.store.finish_job(job_id, "done", job["lease_generation"])
         self.assertFalse(self.store.renew_job_lease(job_id))
+
+    def test_expired_worker_cannot_overwrite_reclaimed_job(self):
+        job_id = self.store.enqueue("owner_prompt", {"text": "recover"})
+        stale = self.store.next_job()
+        self.store.db.execute("UPDATE jobs SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?", (job_id,))
+        self.store.db.commit()
+        recovered = self.store.next_job()
+        self.assertGreater(recovered["lease_generation"], stale["lease_generation"])
+        self.assertFalse(self.store.renew_job_lease(job_id, stale["lease_generation"]))
+        self.assertFalse(self.store.finish_job(job_id, "stale", stale["lease_generation"]))
+        self.assertFalse(self.store.fail_job(job_id, "stale error", stale["lease_generation"]))
+        self.assertTrue(self.store.finish_job(job_id, "current", recovered["lease_generation"]))
+        row = self.store.db.execute("SELECT status,result FROM jobs WHERE id=?", (job_id,)).fetchone()
+        self.assertEqual((row["status"], row["result"]), ("done", "current"))
 
     def test_pause_state(self):
         self.assertFalse(self.store.is_paused())
