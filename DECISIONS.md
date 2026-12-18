@@ -57,3 +57,12 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 - Service inventory must distinguish public discovery from owner-confirmed accounts and connected services, with provenance and coverage/confidence labels. Never claim completeness based on one source.
 - Payment-method detachment, subscription cancellation and cancellation of service are distinct operations. Every consequential mutation requires an exact, expiring, single-use approval; no raw card/CVV or bank credentials are stored.
 - The detailed architecture and implementation sequence are in CONTROL_CENTER_AND_HUMAN_VERIFICATION.md. These are approved design requirements, not implemented runtime features.
+
+
+## 2026-12-18 — Virtual company and idea intake (process policy; not a feature approval)
+- Owner wants to interact with Skynet as with a company: a Director/default point of contact and specialist departments such as Marketing, with optional human-readable names for roles/tools.
+- Distinguish the language model (reasoning engine), agent (model + role/context + bounded tools + task loop), department (responsibility boundary), tool/capability (concrete operation), and deterministic runtime (queue, persistence, permissions, budget, audit and execution).
+- Prefer one Director/manager as the default interface and selectively invoke specialist agents/workflows when separate context, expertise, permissions or independent review provides measurable value. Do not instantiate a large number of agents merely for role-play. Names are presentation labels and must map to real charters, routing, permissions and evidence.
+- Owner explicitly clarified that an "idea" is not automatically an approved requirement. Ideas/hypotheses must first be captured as candidates, checked against existing code/decisions/capabilities, researched, compared with alternatives, and assessed for benefit, cost, effort, risk and maintenance. Then present a recommendation to accept, experiment, defer or reject.
+- Only an explicit owner decision promotes a candidate into the durable approved decision/requirements record. Questions and brainstorms must not silently become requirements. Bounded low-risk reversible experiments may run only under delegated limits and must not be treated as approval for full implementation.
+- The process and proposed organization are documented in VIRTUAL_COMPANY_AND_IDEA_INTAKE.md. This records the owner's request for evaluation and a proposed operating model; it does not approve creating all departments or deploying multi-agent features immediately.
