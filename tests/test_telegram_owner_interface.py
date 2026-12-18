@@ -106,6 +106,16 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
         self.assertIsNone(self.store.next_job())
         self.assertIn("HTTPS", self.sent[-1][1])
 
+    def test_result_can_be_retrieved_after_delivery_failure(self):
+        self.bot._handle(self.update(text="Привет"))
+        job = self.store.next_job()
+        self.store.finish_job(job["id"], "Сохранённый результат", job["lease_generation"])
+        self.bot._handle(self.update(text=f"/result {job['id']}"))
+        self.assertIn("Сохранённый результат", self.sent[-1][1])
+        other_id = self.store.enqueue("owner_prompt", {"telegram_user_id": 999, "text": "secret"})
+        self.bot._handle(self.update(text=f"/result {other_id}"))
+        self.assertIn("не найдена", self.sent[-1][1])
+
     def test_non_allowlisted_user_is_ignored(self):
         self.bot._handle(self.update(user_id=999, chat_id=999))
         self.assertIsNone(self.store.next_job())
