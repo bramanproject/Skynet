@@ -45,7 +45,8 @@ class CompanyPortfolioTests(unittest.TestCase):
         self.assertEqual(proposal["id"], proposal_id)
         self.assertEqual(proposal["status"], "proposed")
         self.assertIsNone(proposal["owner_decision"])
-        self.assertFalse(self.store.decide_investment_proposal(proposal_id, "approved", ""))
+        with self.assertRaises(ValueError):
+            self.store.decide_investment_proposal(proposal_id, "approved", "")
         self.assertTrue(self.store.decide_investment_proposal(proposal_id, "deferred", "Wait for benchmark evidence"))
         self.assertEqual(self.store.list_investment_proposals()[0]["status"], "deferred")
         self.assertFalse(self.store.decide_investment_proposal(proposal_id, "approved", "Later approval cannot overwrite"))
