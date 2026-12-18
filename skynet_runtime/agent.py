@@ -46,9 +46,15 @@ class Agent:
         used_calls = 0
         for _round in range(MAX_MODEL_ROUNDS):
             assistant = self.model.complete_messages(SYSTEM_PROMPT, messages, tools=tools)
+            if not isinstance(assistant, dict):
+                self.store.event("warning", "model_tool_malformed_response", {"reason": "assistant_not_object"})
+                raise RuntimeError("Model returned a malformed assistant message.")
             calls = assistant.get("tool_calls") or []
             if not calls:
-                return (assistant.get("content") or "")[:MAX_TOOL_RESULT_CHARS]
+                content = assistant.get("content")
+                if content is not None and not isinstance(content, str):
+                    raise RuntimeError("Model returned non-text assistant content.")
+                return (content or "")[:MAX_TOOL_RESULT_CHARS]
             if not isinstance(calls, list) or len(calls) > MAX_TOOL_CALLS_PER_JOB - used_calls:
                 self.store.event("warning", "model_tool_limit_rejected", {"tool": "fetch_url"})
                 raise RuntimeError("Model requested more safe-fetch calls than the per-job limit.")
@@ -66,11 +72,13 @@ class Agent:
                 if len(raw_call_id) > 128:
                     raise RuntimeError("Model returned an oversized tool call ID.")
                 call_id = raw_call_id
-                function = call.get("function") or {}
-                name = function.get("name")
-                raw_args = function.get("arguments")
                 host = None
                 try:
+                    function = call.get("function")
+                    if not isinstance(function, dict):
+                        raise ValueError("Tool function payload must be an object.")
+                    name = function.get("name")
+                    raw_args = function.get("arguments")
                     if name != "fetch_url":
                         raise ValueError("Unsupported tool name.")
                     if not isinstance(call_id, str) or not call_id:
