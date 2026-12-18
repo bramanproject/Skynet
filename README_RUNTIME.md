@@ -30,3 +30,10 @@ No arbitrary shell execution or model-authored Python execution. No customer out
 ## Capability evolution and external services
 
 See [`CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`](CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md) for the planned controlled self-improvement lifecycle, durable capability registry, knowledge retention/expiry rules, account and service operations, phone verification boundaries, and action-specific payment approvals. This is an architecture policy, not yet implemented in runtime.
+
+
+## Owner control center roadmap
+
+Telegram is intended to become the first owner control plane, with a future private Skynet web/mobile app reusing the same backend command, job, approval and audit services. The detailed design is in CONTROL_CENTER_AND_HUMAN_VERIFICATION.md.
+
+The current Telegram adapter is text-only and supports /status, /pause, /resume, /run and /fetch. Voice transcription, forum-topic routing, CAPTCHA/human-verification handoff, service/subscription inventory, approval ledger, payment-method changes and the web dashboard are not implemented. Do not assume a listed future feature is available.
