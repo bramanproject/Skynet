@@ -36,6 +36,16 @@ class Store:
             expires_at TEXT, last_used_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at);
+        CREATE TABLE IF NOT EXISTS human_handoffs(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL,
+            owner_telegram_user_id INTEGER NOT NULL, provider TEXT NOT NULL,
+            safe_origin TEXT NOT NULL, challenge_type TEXT, status TEXT NOT NULL
+                CHECK(status IN ('pending','owner_reported','verified','expired','cancelled')),
+            expires_at TEXT NOT NULL, verification_evidence_ref TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, verified_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_human_handoffs_owner_status
+            ON human_handoffs(owner_telegram_user_id,status,id);
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status,id);
         CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
         CREATE INDEX IF NOT EXISTS idx_reservations_day ON model_reservations(day);
@@ -157,6 +167,98 @@ class Store:
         now = now or self.now()
         with self._db_lock:
             cur = self.db.execute("DELETE FROM knowledge_items WHERE expires_at IS NOT NULL AND expires_at <= ?",(now,))
+            self.db.commit()
+            return cur.rowcount
+
+
+    def create_human_handoff(self, job_id, owner_telegram_user_id, provider, url,
+                             challenge_type=None, expires_at=None):
+        """Persist a CAPTCHA/verification handoff without storing session secrets or page paths."""
+        from urllib.parse import urlsplit
+        if not isinstance(job_id, int) or job_id <= 0:
+            raise ValueError("job_id must be a positive integer.")
+        if not isinstance(owner_telegram_user_id, int) or owner_telegram_user_id <= 0:
+            raise ValueError("owner_telegram_user_id must be a positive integer.")
+        provider = self._bounded_text(provider, "provider", 200)
+        parsed = urlsplit(url if isinstance(url, str) else "")
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("handoff URL must be an HTTPS URL without embedded credentials.")
+        try:
+            host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+            port = parsed.port
+        except (UnicodeError, ValueError):
+            raise ValueError("handoff URL has an invalid host or port.")
+        if port not in (None, 443):
+            raise ValueError("handoff URL must use the standard HTTPS port.")
+        safe_origin = "https://" + host
+        if expires_at is None:
+            from datetime import timedelta
+            expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        else:
+            expires_at = self._bounded_text(expires_at, "expires_at", 64)
+        if challenge_type is not None:
+            challenge_type = self._bounded_text(challenge_type, "challenge_type", 100)
+        now = self.now()
+        with self._db_lock:
+            cur = self.db.execute(
+                "INSERT INTO human_handoffs(job_id,owner_telegram_user_id,provider,safe_origin,challenge_type,status,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',?,?,?)",
+                (job_id, owner_telegram_user_id, provider, safe_origin, challenge_type, expires_at, now, now),
+            )
+            self.db.commit()
+            return cur.lastrowid
+
+    def get_human_handoff(self, handoff_id, owner_telegram_user_id):
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT * FROM human_handoffs WHERE id=? AND owner_telegram_user_id=?",
+                (handoff_id, owner_telegram_user_id),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_pending_human_handoffs(self, owner_telegram_user_id, limit=50):
+        limit = max(1, min(int(limit), 100))
+        with self._db_lock:
+            rows = self.db.execute(
+                "SELECT * FROM human_handoffs WHERE owner_telegram_user_id=? AND status IN ('pending','owner_reported') ORDER BY id DESC LIMIT ?",
+                (owner_telegram_user_id, limit),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def report_human_verification(self, handoff_id, owner_telegram_user_id):
+        """Record the owner's report only; this does not prove verification or resume a job."""
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT expires_at,status FROM human_handoffs WHERE id=? AND owner_telegram_user_id=?",
+                (handoff_id, owner_telegram_user_id),
+            ).fetchone()
+            if row is None or row["status"] != "pending" or row["expires_at"] <= self.now():
+                return False
+            cur = self.db.execute(
+                "UPDATE human_handoffs SET status='owner_reported',updated_at=? WHERE id=? AND status='pending'",
+                (self.now(), handoff_id),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def confirm_human_verification(self, handoff_id, verification_evidence_ref):
+        """Only a trusted provider adapter may confirm verification; owner report is insufficient."""
+        evidence = self._bounded_text(verification_evidence_ref, "verification_evidence_ref", 512)
+        now = self.now()
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE human_handoffs SET status='verified',verification_evidence_ref=?,verified_at=?,updated_at=? WHERE id=? AND status='owner_reported' AND expires_at>?",
+                (evidence, now, now, handoff_id, now),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def expire_human_handoffs(self, now=None):
+        now = now or self.now()
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE human_handoffs SET status='expired',updated_at=? WHERE status IN ('pending','owner_reported') AND expires_at<=?",
+                (now, now),
+            )
             self.db.commit()
             return cur.rowcount
 
