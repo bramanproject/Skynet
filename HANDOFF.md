@@ -152,3 +152,10 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - Telegram chat/message IDs form an idempotency key to suppress duplicate tasks after repeated updates.
 - Added replay regression test. Run 213 passed prior lane/migration tests; CI run 214 SUCCESS on commit 94bc1c5 for this change: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
 
+## Owner task control checkpoint
+- Jobs now persist owner Telegram ID in an indexed column, enabling exact owner-only task history queries.
+- Store methods list_owner_jobs and cancel_owner_job expose only the owner's tasks and cancel only jobs still queued. Running jobs remain non-cancellable in this first implementation.
+- Telegram now exposes /tasks and /cancel <id> in the allowlisted private chat.
+- Regression tests cover ownership isolation, queued/running behavior and command handling. CI run 215 for the latest test commit 06048be is in progress: https://github.com/bramanproject/Skynet/actions/runs/50226752703.
+- No deployment/live bot. Commands are code-only until the runtime is deployed.
+
