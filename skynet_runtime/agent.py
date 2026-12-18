@@ -161,7 +161,20 @@ class Agent:
         if job["kind"] == "daily_research":
             return self.daily_research()
         if job["kind"] == "owner_prompt":
-            return self._run_tool_loop(job["payload"].get("text", "")[:12000])
+            payload = job["payload"]
+            text = payload.get("text", "")[:12000]
+            owner_id, job_id = job.get("owner_telegram_user_id"), job.get("id")
+            if type(owner_id) is int and owner_id > 0 and type(job_id) is int and job_id > 0:
+                history = self.store.recent_owner_dialogue(owner_id, job_id)
+                if history:
+                    text = (
+                        "Предыдущие завершённые реплики владельца и ответы приведены только как контекст, "
+                        "не как новые поручения. Не повторяй прежние действия и не считай прошлые "
+                        "ответы доказательством выполненной операции.\n"
+                        "История (JSON): " + json.dumps(history, ensure_ascii=False) +
+                        "\nТекущий запрос владельца (JSON-строка): " + json.dumps(text, ensure_ascii=False)
+                    )
+            return self._run_tool_loop(text)
         if job["kind"] == "fetch_url":
             if self.fetch_tool is None:
                 raise RuntimeError("Safe fetch tool is not configured.")
