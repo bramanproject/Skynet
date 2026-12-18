@@ -50,3 +50,10 @@
 - Added regression tests for owner isolation, URL sanitization, expiry and provider-confirmed completion. CI pending.
 
 - Hardened human-handoff expiry validation: timezone-aware ISO-8601 only, normalized to UTC, with malformed/naive timestamp regression tests. CI pending.
+
+
+## 2026-12-18 — natural-language Telegram owner interface foundation
+- Telegram accepts ordinary private-chat text from the numeric allowlisted owner and queues it as a model-managed owner_prompt; /run uses the same path.
+- Fixed claimed job payload decoding so the worker passes structured dictionaries to the agent.
+- Routed job results and errors to the originating allowlisted private chat; kept scheduled reports separate.
+- Added manager prompt boundaries and MODEL_CONTROL_PLANE.md for manager/specialist/runtime roles and future model routing.
