@@ -92,7 +92,7 @@ class RuntimeTests(unittest.TestCase):
         job_id = self.store.enqueue("owner_prompt", {"text": "done"})
         job = self.store.next_job()
         self.store.finish_job(job_id, "done", job["lease_generation"])
-        self.assertFalse(self.store.renew_job_lease(job_id))
+        self.assertFalse(self.store.renew_job_lease(job_id, job["lease_generation"]))
 
     def test_expired_worker_cannot_overwrite_reclaimed_job(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "recover"})
