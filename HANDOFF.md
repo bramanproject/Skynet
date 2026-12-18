@@ -114,3 +114,13 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - CI: run 171 SUCCESS (Telegram ingress/payload tests) https://github.com/bramanproject/Skynet/actions/runs/50221853527; run 169 SUCCESS (originating chat routing) https://github.com/bramanproject/Skynet/actions/runs/50221821536; run 172 SUCCESS (manager prompt boundaries) https://github.com/bramanproject/Skynet/actions/runs/50221888988.
 - Voice, multi-model routing, task listing/cancel, capability registry in agent planning, service/account/payment tools, code sandbox and web dashboard are not yet implemented.
 - No Railway deployment or live Telegram bot connection exists yet.
+
+
+## Parallel company operations and reinvestment — 18.12.2026
+- Owner requirement: commercial/revenue work and internal technology development must run concurrently; R&D must not stop unrelated revenue/customer work.
+- Added `PARALLEL_COMPANY_OPERATING_MODEL.md`: separate commercial and capability portfolios; functional departments; one Director/CEO manager; isolated queues, priorities, concurrency and resource budgets; research/investment gates; finance cash waterfall; daily/weekly/monthly reporting.
+- Department names are accountability boundaries, not a requirement to run a separate paid model per department. Start with one manager plus deterministic workflows and bounded specialists.
+- Current combined Railway + model API ceiling remains USD 15/month. No GPU/server purchase, budget increase or recurring spend approved. No reinvestment percentage approved; calculate only from realized cash and propose an owner-approved rate after actual margin/reserve data exists.
+- No revenue, live departments, multi-lane scheduler, finance ledger, reinvestment controls or deployed runtime are currently verified. This is architecture and owner direction only.
+- Research references: NVIDIA full-stack platform/ecosystem strategy; Alphabet centralized AI research and AI infrastructure investment with explicit efficiency/cost considerations; Amazon customer-first, ownership, invention and measured investment principles. Adapt principles to Skynet's much smaller scale; do not copy large-company spending.
+- New log: `CHAT_LOG/2026-12-18-parallel-company.md`.
