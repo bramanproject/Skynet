@@ -43,6 +43,17 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
         self.assertEqual(job["payload"]["telegram_message_id"], 77)
         self.assertEqual(self.sent[0][0], 12345)
 
+    def test_replayed_telegram_update_is_idempotent(self):
+        update = self.update()
+        self.bot._handle(update)
+        self.bot._handle(update)
+        first = self.store.next_job()
+        self.assertEqual(first["kind"], "owner_prompt")
+        self.assertEqual(first["lane"], "core")
+        self.assertIsNone(self.store.next_job())
+        count = self.store.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        self.assertEqual(count, 1)
+
     def test_non_allowlisted_user_is_ignored(self):
         self.bot._handle(self.update(user_id=999, chat_id=999))
         self.assertIsNone(self.store.next_job())
