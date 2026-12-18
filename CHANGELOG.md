@@ -85,3 +85,7 @@
 - Added queued-only owner cancellation; running tasks cannot be cancelled yet.
 - Added private Telegram /tasks and /cancel <id> commands plus ownership and command tests. CI run 215 exposed a test setup-order issue; corrected in a1d24e0. CI run 216 SUCCESS on commit a1d24e0.
 
+
+
+## Commercial reserve correction and owner reporting — 2026-12-18
+Owner requests a consolidated checklist after each substantial checkpoint. Distinguish implemented, tested and live capabilities; no invented completion percentage. Fixed scheduler so two of four slots remain available to commercial jobs even before they arrive, rather than only when commercial jobs are already queued. This deliberately leaves capacity idle if only noncommercial work exists. Added regression test in 796fdb5; CI not yet verified. Next: verify CI, then read-only portfolio reporting and restart/cancellation race tests. No deployment or budget change.
