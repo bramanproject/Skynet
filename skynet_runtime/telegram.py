@@ -20,6 +20,7 @@ _LOCAL = {
     "что с источниками": "/sources", "источники": "/sources",
     "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
     "подходящие заказы": "/demand", "что подходит": "/demand",
+    "инструменты": "/tools", "находки": "/tools",
     "план": "/plan", "что делать дальше": "/plan", "какой план": "/plan",
     "прогресс": "/progress", "что в работе": "/progress",
     "отчет": "/progress", "что готово": "/progress",
@@ -59,7 +60,7 @@ class TelegramBot:
     def send(self, chat_id, text):
         text = str(text)
         for i in range(0, len(text), 1800):
-            self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800]})
+            self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800], "disable_web_page_preview":"true"})
 
     def _enqueue_owner_text(self, chat_id, user_id, message_id, text):
         job_id = self.owner_control.submit_message(
@@ -133,6 +134,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/ai — подключение личного диалога с DeepSeek\n"
                 "/progress — готово, в работе, в очереди и сбои\n"
@@ -147,6 +149,9 @@ class TelegramBot:
                 "/fetch и ссылка — чтение разрешённой страницы\n"
                 + ("DeepSeek включён. Напиши вопрос обычным текстом." if direct else "ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
                    if funded else "Платный ИИ выключен. Доступны команды пульта."))
+        elif command == "/tools":
+            from .community import report
+            self.send(chat_id, report(self.store, self.s))
         elif command == "/plan":
             from datetime import datetime, timezone
             from .director import review

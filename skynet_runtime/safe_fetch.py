@@ -91,7 +91,7 @@ def fetch_https(
     max_bytes: int = DEFAULT_MAX_BYTES,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    *, public_source: bool = False,
+    *, public_source: bool = False, text_limit: int = 30000,
 ) -> dict:
     """Fetch a public allowlisted HTTPS URL, validating and pinning every hop."""
     if max_bytes < 1 or timeout < 1 or max_redirects < 0:
@@ -160,7 +160,7 @@ def fetch_https(
                 "raw_sha256": hashlib.sha256(raw).hexdigest(),
                 "content_type": response.getheader("Content-Type"),
                 "final_url": current_url,
-                "text": raw.decode("utf-8", errors="replace")[:30000],
+                "text": raw.decode("utf-8", errors="replace")[:min(200000, text_limit)],
             }
         except (OSError, http.client.HTTPException) as exc:
             raise SafeFetchError(f"HTTPS fetch failed: {exc}") from exc

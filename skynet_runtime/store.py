@@ -276,6 +276,12 @@ class Store:
                 "SELECT url,status FROM owner_notices WHERE owner=? ORDER BY received DESC,rowid DESC LIMIT 5",
                 (owner,))]
 
+    def feed_snapshot(self, url):
+        with self._db_lock:
+            return self.db.execute("""SELECT fetched_at,evidence_text FROM research_sources
+                WHERE url=? AND active=1 AND final_url=url AND content_type='application/x-skynet-headlines'
+                AND fetched_at IS NOT NULL""", (url,)).fetchone()
+
     def current_cards(self, day):
         """Current successful cache only, independent of model submission history."""
         with self._db_lock:
@@ -292,7 +298,7 @@ class Store:
             return [dict(row) for row in self.db.execute("""
                 SELECT s.url, s.host, s.final_url, s.fetched_at, s.evidence_text, s.text_sha256, s.raw_sha256
                 FROM research_sources s JOIN source_fetch_attempts a ON s.url=a.url AND s.host=a.host
-                WHERE a.day=? AND a.status='collected' AND s.active=1 AND s.last_attempt_day=a.day
+                WHERE a.day=? AND a.status='collected' AND s.active=1 AND s.last_attempt_day=a.day AND s.content_type!='application/x-skynet-headlines'
                 AND substr(s.fetched_at,1,10)=a.day AND NOT EXISTS (
                     SELECT 1 FROM evidence_submissions e WHERE e.text_sha256=s.text_sha256)
                 ORDER BY s.url LIMIT 5""", (day,))]

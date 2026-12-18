@@ -25,6 +25,9 @@ def review(store, settings, owner, now):
         action = "Сверить пересланные заказы с площадкой. Уточнить бюджет и доступность отклика."
     elif activity["source_failed"] or activity["failed"]:
         action = "Разобрать сбои за сутки до повторного запуска. Проверить, не было ли списания."
+    elif getattr(settings, "community_feeds", False) and not settings.evidence_sources:
+        action = ("На сервере подключены только ленты инструментов. Оцени находки в /tools. "
+                  "Заказы ищутся отдельно в ChatGPT.")
     elif not active:
         action = ("На сервере нет активных источников. Проверить результаты отдельного поиска "
                   "в ChatGPT и отобрать один заказ с понятным первым этапом.")

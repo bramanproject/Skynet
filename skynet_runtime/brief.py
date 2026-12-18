@@ -23,7 +23,7 @@ def summary(store, owner, end):
     elif stats["review"]:
         lines.append("Проверь статус заказа и цену отклика на площадке.")
     elif stats["collected"]:
-        lines.append("Посмотреть отбор карточек FL.ru — /demand")
+        lines.append("Инструменты — /tools · отбор заказов FL.ru — /demand")
     return "\n".join(lines)
 
 

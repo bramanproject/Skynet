@@ -7,7 +7,7 @@ from .brief import schedule_briefs
 from .director import daily_review
 from .config import Settings
 from .commercial_scheduler import schedule_commercial_reviews
-from .source_registry import schedule_evidence
+from .source_registry import schedule_evidence, configured_sources
 from .evidence_digest import schedule_digest
 from .model_guarded import OpenAICompatibleClient
 from .store import SCHEMA_VERSION, Store
@@ -90,7 +90,7 @@ def main():
     log = logging.getLogger("skynet")
     store = Store(s.db_path)
     log.info("SQLite ready schema=%d funded_model=%s telegram=%s configured_sources=%d",
-             SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(s.evidence_sources))
+             SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(configured_sources(s)))
     if s.telegram_bot_token and not s.telegram_ready:
         log.info("Telegram self-ID only. Owner commands and outbox disabled.")
     model = OpenAICompatibleClient(s, store)
