@@ -1,5 +1,11 @@
 # SKYNET 0.4.0 — live status
 
+## 2026-12-18 · Live Russian shortcuts and private draft release
+
+Railway production beecb577-73aa-4198-b860-75a06168381f SUCCESS at bc112a094cc575c5defa064c5d992001add1b9b0 after CI 50361197528. Startup logs verified schema 4, local daily SQLite backup on the same volume, Telegram enabled, funded model disabled, configured sources zero. Previous deployment 7cbcbf04-890d-4155-b06c-d376423e2768. No post-update owner round trip verified. See DECISIONS.md for ongoing Railway delegation. Keep paid actions and client outreach subject to owner approval.
+
+Separate offline CRM prototype and offer in pilots/CRM_PILOT.md. 166 local tests passed. No real records, client contact, payment or automated discovery. Next check a permitted acquisition channel and verify demand before expanding the product. The prototype is offline only and outside this deployment.
+
 ## 2026-12-18 · Private draft pilot
 
 162 local tests passed. /demand ranks eligible cached cards by matched automation topics. /draft NUMBER rechecks today's approved cache. A qualifying forwarded brief can produce a one-time template reply to the owner. No paid API, outreach, dynamic discovery or deployment in this commit. The seven-card sample yields one draft. Verify current platform access and reply terms before any client contact. Prior release approvals do not authorize automatic deployments.

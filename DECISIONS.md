@@ -74,3 +74,7 @@ The owner explicitly chose option 1 to install the tested update on Railway with
 ## 2026-12-18 · Private control boundary and release approval
 
 The owner authorized the tested private Telegram panel upgrade on Railway. Keep the privileged control bot isolated from both customer conversations and channel publishing. Keep customer intake and publishing independent of each other. Evaluate one first-person channel initially, with copying and privacy safeguards. This is a concept evaluation only. No additional infrastructure, SIM purchase, public posting or paid API activation was approved.
+
+## 2026-12-18 · Railway operational delegation
+
+Owner delegated routine Railway operations for Skynet without repeated permission, including tested updates, restarts, monitoring and recovery. This supersedes earlier per-release approval for routine operations. Keep existing budget and configuration limits. Obtain explicit approval for payments, purchases, paid features and new spending commitments. No change to platform roles, automatic deployment policy, client outreach, publication or destructive data handling. Focus on testing income hypotheses with bounded experiments.
