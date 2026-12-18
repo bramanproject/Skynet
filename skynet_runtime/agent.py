@@ -157,6 +157,9 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "owner_brief":
+            from .brief import run_brief
+            return run_brief(self.store, self.settings, job)
         if job["kind"] == "source_collect":
             from .source_registry import collect_source
             if self.settings is None:

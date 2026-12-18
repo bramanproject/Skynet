@@ -20,6 +20,7 @@ _LOCAL = {
     "что с источниками": "/sources", "источники": "/sources",
     "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
     "подходящие заказы": "/demand", "что подходит": "/demand",
+    "сводка": "/brief", "что сделано": "/brief", "что ты сделал": "/brief",
     "меню": "/panel", "помощь": "/panel",
 }
 
@@ -122,6 +123,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
@@ -132,6 +134,20 @@ class TelegramBot:
                 "/fetch и ссылка — чтение разрешённой страницы\n"
                 + ("ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
                    if funded else "Платный ИИ выключен. Доступны команды пульта."))
+        elif command == "/brief":
+            from datetime import datetime, timezone
+            from .brief import summary
+            if arg.strip() in ("on", "off"):
+                self.store.set_brief(user_id, arg.strip() == "on")
+            elif arg.strip():
+                self.send(chat_id, "Используй /brief, /brief off или /brief on.")
+                return
+            state = ("Вечерняя сводка включена · 20:00 МСК, если есть события."
+                     if self.store.brief_enabled(user_id) else "Вечерняя сводка выключена.")
+            body = summary(self.store, user_id, datetime.now(timezone.utc)) if not arg.strip() else ""
+            if not body and not arg.strip():
+                body = "За 24 часа новых пересылок, завершённых задач и проверок источников нет."
+            self.send(chat_id, (body + "\n" + state).strip())
         elif command == "/status":
             status = self.store.status()
             jobs = status["jobs"]

@@ -3,6 +3,7 @@ import threading
 import time
 from datetime import datetime,timezone
 from .agent import Agent
+from .brief import schedule_briefs
 from .config import Settings
 from .commercial_scheduler import schedule_commercial_reviews
 from .source_registry import schedule_evidence
@@ -117,6 +118,7 @@ def main():
             name=f"skynet-worker-{worker_id + 1}",
             daemon=True,
         ).start()
+    next_brief_check = 0.0
     last_backup_date = None
     next_backup_attempt = 0.0
     last_daily_date = None
@@ -127,6 +129,12 @@ def main():
     next_evidence_attempt = 0.0
     while True:
         now = datetime.now(timezone.utc)
+        if time.monotonic() >= next_brief_check:
+            next_brief_check = time.monotonic() + 300
+            try:
+                schedule_briefs(store, s, now)
+            except Exception as exc:
+                log.warning("Brief scheduler failed: %s", type(exc).__name__)
         if last_backup_date != now.date().isoformat() and time.monotonic() >= next_backup_attempt:
             try:
                 store.create_backup(now)

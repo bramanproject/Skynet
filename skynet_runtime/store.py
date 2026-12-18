@@ -970,6 +970,8 @@ class Store:
             return cur.rowcount == 1
 
     def _queue_job_notifications(self, job, status, result, allowed_owners, now):
+        if job["kind"] == "owner_brief" and not result:
+            return
         allowed = {x for x in allowed_owners if type(x) is int and x > 0}
         try:
             payload = json.loads(job["payload"])
@@ -1157,6 +1159,33 @@ class Store:
             jobs={r['status']:r['n'] for r in self.db.execute("SELECT status,COUNT(*) n FROM jobs GROUP BY status")}; calls,cost=self.usage_today(); p=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); last=self.db.execute("SELECT created_at,event,level FROM events ORDER BY id DESC LIMIT 1").fetchone()
             outbox={r["status"]:r["n"] for r in self.db.execute("SELECT status,COUNT(*) n FROM notification_outbox GROUP BY status")}
             return {"jobs":jobs,"notifications":outbox,"research_sources":self.research_source_summary(),"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
+    def brief_enabled(self, owner):
+        with self._db_lock:
+            return not self.db.execute("SELECT 1 FROM settings WHERE key=? AND value='off'",
+                                       (f"brief:{owner}",)).fetchone()
+
+    def set_brief(self, owner, enabled):
+        with self._db_lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                            (f"brief:{owner}", "on" if enabled else "off"))
+
+    def activity_counts(self, owner, start, end):
+        with self._db_lock:
+            notices = self.db.execute("""
+                SELECT count(*) received, count(CASE WHEN status IN ('manual','unverified') THEN 1 END) review
+                FROM owner_notices WHERE owner=? AND received>=? AND received<?""", (owner,start,end)).fetchone()
+            jobs = self.db.execute("""
+                SELECT count(CASE WHEN status='done' THEN 1 END) done,
+                       count(CASE WHEN status IN ('failed','dead_letter') THEN 1 END) failed
+                FROM jobs WHERE owner_telegram_user_id=? AND kind!='owner_brief'
+                AND finished_at>=? AND finished_at<?""", (owner,start,end)).fetchone()
+            sources = self.db.execute("""
+                SELECT count(CASE WHEN status='done' AND result LIKE 'Сохранён публичный источник:%' THEN 1 END) collected,
+                       count(CASE WHEN status IN ('failed','dead_letter') THEN 1 END) source_failed
+                FROM jobs WHERE kind='source_collect' AND owner_telegram_user_id IS NULL
+                AND finished_at>=? AND finished_at<?""", (start,end)).fetchone()
+            return {**notices, **jobs, **sources}
+
     def reserve_free_probe(self):
         # One durable reservation per UTC day, including failed attempts.
         with self._db_lock, self.db:
