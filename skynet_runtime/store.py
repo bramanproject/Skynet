@@ -196,6 +196,13 @@ class Store:
             expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
         else:
             expires_at = self._bounded_text(expires_at, "expires_at", 64)
+        try:
+            parsed_expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("expires_at must be an ISO-8601 timestamp.")
+        if parsed_expiry.tzinfo is None:
+            raise ValueError("expires_at must include a timezone.")
+        expires_at = parsed_expiry.astimezone(timezone.utc).isoformat()
         if challenge_type is not None:
             challenge_type = self._bounded_text(challenge_type, "challenge_type", 100)
         now = self.now()
