@@ -509,10 +509,27 @@ class Store:
     def event(self, level, event, details=None):
         with self._db_lock:
             self.db.execute("INSERT INTO events(level,event,details,created_at) VALUES(?,?,?,?)",(level,event,json.dumps(details or {},ensure_ascii=False),self.now())); self.db.commit()
-    def enqueue(self, kind, payload):
+    def enqueue(self, kind, payload, lane="operations", priority=100, workstream_id=None, idempotency_key=None):
+        lane = self._job_lane(lane)
+        if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 1000:
+            raise ValueError("priority must be an integer from 0 to 1000.")
+        if workstream_id is not None:
+            workstream_id = self._bounded_text(workstream_id, "workstream_id", 128)
+        if idempotency_key is not None:
+            idempotency_key = self._bounded_text(idempotency_key, "idempotency_key", 200)
         with self._db_lock:
-            cur=self.db.execute("INSERT INTO jobs(kind,payload,created_at) VALUES(?,?,?)",(kind,json.dumps(payload,ensure_ascii=False),self.now())); self.db.commit(); return cur.lastrowid
-    def next_job(self, lease_hours=2):
+            if idempotency_key:
+                existing = self.db.execute("SELECT id FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
+                if existing:
+                    return existing["id"]
+            cur = self.db.execute(
+                "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key) VALUES(?,?,?,?,?,?,?)",
+                (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key))
+            self.db.commit()
+            return cur.lastrowid
+
+    def next_job(self, lease_hours=2, max_active=4, commercial_reserve=2,
+                 lane_limits=None):
         # Recover only tasks whose two-hour lease expired; active workers renew periodically.
         from datetime import timedelta
         now = datetime.now(timezone.utc); cutoff = (now - timedelta(hours=lease_hours)).isoformat(); started = now.isoformat()
@@ -520,9 +537,30 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 self.db.execute("UPDATE jobs SET status='queued',started_at=NULL WHERE status='running' AND started_at IS NOT NULL AND started_at<?", (cutoff,))
-                row = self.db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
+                active_rows = self.db.execute("SELECT lane,COUNT(*) AS n FROM jobs WHERE status='running' GROUP BY lane").fetchall()
+                active_by_lane = {r["lane"]: int(r["n"]) for r in active_rows}
+                active_total = sum(active_by_lane.values())
+                if active_total >= max_active:
+                    self.db.commit()
+                    return None
+                limits = lane_limits or {"revenue":2,"delivery":2,"operations":1,"engineering":1,"research":1,"core":1}
+                commercial_pending = self.db.execute(
+                    "SELECT 1 FROM jobs WHERE status='queued' AND lane IN ('revenue','delivery') LIMIT 1").fetchone() is not None
+                noncommercial_active = sum(n for lane,n in active_by_lane.items() if lane not in {"revenue","delivery"})
+                candidates = self.db.execute(
+                    "SELECT * FROM jobs WHERE status='queued' ORDER BY priority ASC,id ASC LIMIT 100").fetchall()
+                row = None
+                for candidate in candidates:
+                    lane = candidate["lane"]
+                    if active_by_lane.get(lane, 0) >= limits.get(lane, 1):
+                        continue
+                    if lane not in {"revenue","delivery"} and commercial_pending and noncommercial_active >= max(0, max_active-commercial_reserve):
+                        continue
+                    row = candidate
+                    break
                 if row is None:
-                    self.db.commit(); return None
+                    self.db.commit()
+                    return None
                 changed = self.db.execute("UPDATE jobs SET status='running',started_at=? WHERE id=? AND status='queued'", (started, row['id'])).rowcount
                 if changed != 1:
                     self.db.rollback(); return None
