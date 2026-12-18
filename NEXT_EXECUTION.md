@@ -15,6 +15,14 @@
 - Archived autonomy security audit documents arbitrary model-authored Python execution and SSRF/API/filesystem issues.
 
 ## Immediate next task — do not skip
+1. Obtain fresh green CI for latest code, including the corrected malformed-function test and capability-registry tests. Run 116 failed due to a fixture omission; corrected in `97b67cf`.
+2. Review and harden registry methods/migrations and test retention behavior; do not call the new registry verified before CI passes.
+3. Connect capability search to agent workflow: search registry/engineering notes before proposing work; create a proposal for recurring missing capabilities rather than rebuilding immediately.
+4. Add a controlled capability-gap detector and recurring-need counter. It may draft a capability proposal, but code generation must remain isolated and deployment gated.
+5. Implement memory promotion/expiry policy and source provenance.
+6. Continue self-improvement pipeline: isolated branch/workspace → tests/security review → PR → explicit deployment gate → rollback.
+7. Implement service catalog/account plans and payment approval ledger only after the above foundation; account/payment operations remain design-only.
+
 0. Reconcile the branch's five documentation-only commits behind `main`+" before any merge; relevant text was copied, but ancestry remains diverged and PR #1 is currently not mergeable.
 
 1. Obtain a fresh green CI run for PR #1/current HEAD. Run 92 failed on an intermediate commit due to an exception-type expectation; fix is committed, but current-head green status is not yet confirmed.
