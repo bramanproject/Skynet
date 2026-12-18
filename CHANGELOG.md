@@ -76,5 +76,5 @@
 - Added persistent commercial/technology/core workstream records and investment proposal lifecycle with explicit owner decision.
 - Extended jobs with work lanes, priorities, workstream references and idempotency keys; added additive migration for existing SQLite databases.
 - Added atomic lane-capacity scheduling and a four-worker runtime pool, reserving two slots for commercial work while commercial tasks are queued.
-- Added tests for portfolio persistence, proposal approval boundaries and commercial queue protection. CI run 206 was in progress at checkpoint; verification pending.
+- Added tests for portfolio persistence, proposal approval boundaries and commercial queue protection. Run 206 exposed an incorrect test expectation; corrected in fd217e7, with CI run 212 SUCCESS. Additional migration/concurrent-claim tests were added in e0e89c9; CI run 213 pending.
 
