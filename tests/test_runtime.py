@@ -47,6 +47,18 @@ class RuntimeTests(unittest.TestCase):
         self.store.finish_job(job_id, "ok")
         self.assertEqual(self.store.status()["jobs"]["done"], 1)
 
+    def test_claimed_job_payload_is_decoded(self):
+        job_id = self.store.enqueue("owner_prompt", {
+            "text": "hello",
+            "telegram_chat_id": 123,
+            "telegram_user_id": 123,
+        })
+        job = self.store.next_job()
+        self.assertEqual(job["id"], job_id)
+        self.assertIsInstance(job["payload"], dict)
+        self.assertEqual(job["payload"]["text"], "hello")
+        self.assertEqual(job["payload"]["telegram_chat_id"], 123)
+
     def test_stale_running_job_is_requeued_and_reclaimed(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "recover me"})
         job = self.store.next_job()
