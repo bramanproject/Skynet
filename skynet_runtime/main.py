@@ -4,6 +4,7 @@ import time
 from datetime import datetime,timezone
 from .agent import Agent
 from .config import Settings
+from .commercial_scheduler import schedule_commercial_reviews
 from .model_guarded import OpenAICompatibleClient
 from .store import Store
 from .telegram import TelegramBot
@@ -64,7 +65,7 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                     target_user = payload.get("telegram_user_id")
                     if target_chat and target_user in settings.telegram_allowed_user_ids and target_chat == target_user:
                         recipients = [target_chat]
-                    elif job.get("kind") == "daily_research":
+                    elif job.get("kind") == "daily_research" or (job.get("kind") == "opportunity_review" and payload.get("scheduled") is True):
                         recipients = list(settings.telegram_allowed_user_ids)
                     else:
                         recipients = []
@@ -132,6 +133,7 @@ def main():
             daemon=True,
         ).start()
     last_daily_date = None
+    last_commercial_date = None
     while True:
         now = datetime.now(timezone.utc)
         if now.hour == s.daily_hour_utc and last_daily_date != now.date().isoformat():
@@ -142,6 +144,15 @@ def main():
             )
             store.event("info", "daily_job_scheduled", {"job_id": jid})
             last_daily_date = now.date().isoformat()
+        if now.hour >= s.daily_hour_utc and last_commercial_date != now.date().isoformat() and not store.is_paused():
+            try:
+                jobs = schedule_commercial_reviews(store, s, now)
+                if jobs:
+                    store.event("info", "commercial_reviews_scheduled", {"job_ids": jobs})
+                last_commercial_date = now.date().isoformat()
+            except Exception:
+                log.exception("Commercial scheduling failed")
+                time.sleep(30)
         time.sleep(2)
 
 
