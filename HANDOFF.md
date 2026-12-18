@@ -48,7 +48,7 @@ Owner direction: maximize useful data from free/public sources and minimize paid
 - Registry records include lifecycle status, permissions, dependencies, docs/test evidence and last verification timestamp. Search returns active/approved capabilities first.
 - Proposal backlog stores recurrence count and source references.
 - Knowledge items store category, provenance, confidence and expiry; expired items are excluded from normal search and can be pruned.
-- Added `tests/test_capability_registry.py`; current registry/test commits are `5a79d08` and `19c6510`, awaiting fresh CI.
+- Added `tests/test_capability_registry.py`; current registry/test commits are `5a79d08` and `19c6510`; CI run 128 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50220021616.
 - Still not connected to the LLM's decision loop; it cannot yet detect capability gaps and propose/implement tools automatically.
 
 - Owner wants Skynet to detect recurring capability gaps, search existing tools/knowledge, implement reusable modules, test/version them, and retain prior solutions rather than repeatedly rediscovering them.
