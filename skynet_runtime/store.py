@@ -570,6 +570,57 @@ class Store:
                 self.db.commit(); return result
             except Exception:
                 self.db.rollback(); raise
+    def list_owner_jobs(self, telegram_user_id, limit=30):
+        if not isinstance(telegram_user_id, int) or isinstance(telegram_user_id, bool) or telegram_user_id <= 0:
+            raise ValueError("telegram_user_id must be a positive integer.")
+        limit = max(1, min(int(limit), 100))
+        with self._db_lock:
+            rows = self.db.execute(
+                "SELECT id,kind,payload,status,lane,priority,created_at,started_at,finished_at,result,error FROM jobs ORDER BY id DESC LIMIT ?",
+                (limit * 4,),
+            ).fetchall()
+        owned = []
+        for row in rows:
+            payload = json.loads(row["payload"])
+            if payload.get("telegram_user_id") != telegram_user_id:
+                continue
+            item = dict(row)
+            item.pop("payload", None)
+            item["result"] = (item.get("result") or "")[:2000]
+            item["error"] = (item.get("error") or "")[:1000]
+            owned.append(item)
+            if len(owned) >= limit:
+                break
+        return owned
+
+    def cancel_owner_job(self, job_id, telegram_user_id):
+        if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
+            raise ValueError("job_id must be a positive integer.")
+        if not isinstance(telegram_user_id, int) or isinstance(telegram_user_id, bool) or telegram_user_id <= 0:
+            raise ValueError("telegram_user_id must be a positive integer.")
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute(
+                    "SELECT payload,status FROM jobs WHERE id=?", (job_id,)
+                ).fetchone()
+                if row is None or row["status"] != "queued":
+                    self.db.commit()
+                    return False
+                payload = json.loads(row["payload"])
+                if payload.get("telegram_user_id") != telegram_user_id:
+                    self.db.commit()
+                    return False
+                cur = self.db.execute(
+                    "UPDATE jobs SET status='cancelled',finished_at=?,error='Cancelled by owner' WHERE id=? AND status='queued'",
+                    (self.now(), job_id),
+                )
+                self.db.commit()
+                return cur.rowcount == 1
+            except Exception:
+                self.db.rollback()
+                raise
+
     def renew_job_lease(self, job_id):
         """Extend a running job's lease; return False if it is no longer owned."""
         with self._db_lock:
