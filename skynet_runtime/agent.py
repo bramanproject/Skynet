@@ -29,7 +29,7 @@ class Agent:
                 "strict": True,
                 "parameters": {
                     "type": "object",
-                    "properties": {"url": {"type": "string", "maxLength": MAX_TOOL_URL_CHARS}},
+                    "properties": {"url": {"type": "string"}},
                     "required": ["url"],
                     "additionalProperties": False,
                 },
