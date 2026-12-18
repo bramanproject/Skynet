@@ -54,6 +54,17 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
         count = self.store.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
         self.assertEqual(count, 1)
 
+    def test_tasks_and_cancel_commands_use_owner_scoped_store_methods(self):
+        self.bot._handle(self.update(text="/run Сделай исследование"))
+        queued = self.store.list_owner_jobs(12345)
+        self.assertEqual(len(queued), 1)
+        job_id = queued[0]["id"]
+        self.bot._handle(self.update(text="/tasks"))
+        self.assertIn(f"#{job_id}", self.sent[-1][1])
+        self.bot._handle(self.update(text=f"/cancel {job_id}"))
+        self.assertIn("отменена", self.sent[-1][1])
+        self.assertEqual(self.store.list_owner_jobs(12345)[0]["status"], "cancelled")
+
     def test_non_allowlisted_user_is_ignored(self):
         self.bot._handle(self.update(user_id=999, chat_id=999))
         self.assertIsNone(self.store.next_job())
