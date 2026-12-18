@@ -46,6 +46,22 @@ class Store:
         );
         CREATE INDEX IF NOT EXISTS idx_human_handoffs_owner_status
             ON human_handoffs(owner_telegram_user_id,status,id);
+        CREATE TABLE IF NOT EXISTS financial_entries(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            direction TEXT NOT NULL CHECK(direction IN ('inflow','outflow')),
+            amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+            currency TEXT NOT NULL CHECK(length(currency)=3),
+            category TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','confirmed','voided')),
+            occurred_at TEXT NOT NULL,
+            source TEXT NOT NULL,
+            external_ref TEXT,
+            evidence_ref TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_financial_entries_status_currency
+            ON financial_entries(status,currency,occurred_at);
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status,id);
         CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
         CREATE INDEX IF NOT EXISTS idx_reservations_day ON model_reservations(day);
@@ -268,6 +284,84 @@ class Store:
             )
             self.db.commit()
             return cur.rowcount
+
+    def record_financial_entry(self, direction, amount_minor, currency, category,
+                               occurred_at, source, external_ref=None, notes=None):
+        """Record a pending cash-ledger item. It is excluded from actuals until confirmed."""
+        if direction not in {"inflow", "outflow"}:
+            raise ValueError("direction must be inflow or outflow.")
+        if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
+            raise ValueError("amount_minor must be a positive integer in the currency's minor unit.")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
+            raise ValueError("currency must be a three-letter ISO-style code.")
+        currency = currency.upper()
+        category = self._bounded_text(category, "category", 100)
+        source = self._bounded_text(source, "source", 200)
+        if external_ref is not None:
+            external_ref = self._bounded_text(external_ref, "external_ref", 512)
+        if notes is not None and (not isinstance(notes, str) or len(notes) > 4000):
+            raise ValueError("notes must be a string of at most 4000 characters.")
+        if not isinstance(occurred_at, str) or len(occurred_at) > 64:
+            raise ValueError("occurred_at must be a timezone-aware ISO-8601 timestamp.")
+        try:
+            parsed = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("occurred_at must be a timezone-aware ISO-8601 timestamp.")
+        if parsed.tzinfo is None:
+            raise ValueError("occurred_at must include a timezone.")
+        occurred_at = parsed.astimezone(timezone.utc).isoformat()
+        with self._db_lock:
+            cur = self.db.execute(
+                "INSERT INTO financial_entries(direction,amount_minor,currency,category,status,occurred_at,source,external_ref,notes,created_at) VALUES(?,?,?,?, 'pending',?,?,?,?,?)",
+                (direction, amount_minor, currency, category, occurred_at, source, external_ref, notes, self.now()),
+            )
+            self.db.commit()
+            return cur.lastrowid
+
+    def confirm_financial_entry(self, entry_id, evidence_ref):
+        """Promote a pending entry to a cash actual only with an evidence reference."""
+        evidence_ref = self._bounded_text(evidence_ref, "evidence_ref", 512)
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE financial_entries SET status='confirmed',evidence_ref=? WHERE id=? AND status='pending'",
+                (evidence_ref, entry_id),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def void_financial_entry(self, entry_id, reason):
+        reason = self._bounded_text(reason, "reason", 1000)
+        with self._db_lock:
+            cur = self.db.execute(
+                "UPDATE financial_entries SET status='voided',notes=COALESCE(notes || char(10),'') || ? WHERE id=? AND status='pending'",
+                (reason, entry_id),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def financial_summary(self, currency):
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
+            raise ValueError("currency must be a three-letter code.")
+        currency = currency.upper()
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT COALESCE(SUM(CASE WHEN direction='inflow' THEN amount_minor ELSE 0 END),0) inflows_minor, "
+                "COALESCE(SUM(CASE WHEN direction='outflow' THEN amount_minor ELSE 0 END),0) outflows_minor "
+                "FROM financial_entries WHERE status='confirmed' AND currency=?",
+                (currency,),
+            ).fetchone()
+            pending = self.db.execute(
+                "SELECT COUNT(*) FROM financial_entries WHERE status='pending' AND currency=?",
+                (currency,),
+            ).fetchone()[0]
+            return {
+                "currency": currency,
+                "confirmed_inflows_minor": int(row["inflows_minor"]),
+                "confirmed_outflows_minor": int(row["outflows_minor"]),
+                "net_cash_minor": int(row["inflows_minor"]) - int(row["outflows_minor"]),
+                "pending_entries": int(pending),
+                "basis": "confirmed_entries_only",
+            }
 
     @staticmethod
     def now(): return datetime.now(timezone.utc).isoformat()
