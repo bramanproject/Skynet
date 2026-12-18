@@ -46,3 +46,14 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 - Spending is deny-by-default. Each purchase/payment/paid subscription requires a fresh, scoped approval naming merchant, purpose, exact amount/currency, one-time or recurring terms, expiry and payment instrument reference. Any material change requires new approval.
 - Never store raw card number/CVV or banking passwords. Prefer hosted checkout or appropriately limited virtual/single-use payment instruments where permitted.
 - This is future architecture policy; account creation, phone provisioning, credential vault and payment approval ledger are not implemented in current runtime.
+
+
+## 2026-12-18 — Telegram control center, voice and human verification
+- Telegram is the first owner-facing control plane for Skynet, but it must remain a replaceable interface adapter over a channel-independent backend. A future private Skynet web app/mobile app must reuse the same command, job, authorization, approval and audit services.
+- The owner should be able to type or speak commands, inspect tasks/services/subscriptions/approvals, receive reports and resume work after human verification. The interface should minimize routine owner effort.
+- Start with a private bot chat and numeric Telegram user-ID allowlist. Forum topics in a dedicated private supergroup are an optional later presentation layer, not a reason to weaken private-chat security.
+- Voice notes require bounded download, a separately budgeted transcription adapter, transcript/intent confirmation for consequential actions, and no raw-audio retention by default. Voice is not authentication.
+- CAPTCHA support means detect/classify, pause the affected task, securely hand off official verification to the owner, then revalidate and resume. Do not bypass anti-bot controls or use stealth/proxy/solver-farm evasion. Provider-approved accessibility/verification flows are allowed.
+- Service inventory must distinguish public discovery from owner-confirmed accounts and connected services, with provenance and coverage/confidence labels. Never claim completeness based on one source.
+- Payment-method detachment, subscription cancellation and cancellation of service are distinct operations. Every consequential mutation requires an exact, expiring, single-use approval; no raw card/CVV or bank credentials are stored.
+- The detailed architecture and implementation sequence are in CONTROL_CENTER_AND_HUMAN_VERIFICATION.md. These are approved design requirements, not implemented runtime features.
