@@ -49,6 +49,15 @@ class HumanHandoffTests(unittest.TestCase):
         self.assertEqual(self.store.expire_human_handoffs(now="2026-12-18T00:00:00+00:00"), 1)
         self.assertEqual(self.store.get_human_handoff(handoff_id, 12345)["status"], "expired")
 
+    def test_expiry_must_be_timezone_aware_iso8601(self):
+        for value in ("tomorrow", "2099-01-01T00:00:00"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.store.create_human_handoff(
+                        1, 12345, "Example", "https://example.com/verify",
+                        expires_at=value,
+                    )
+
     def test_invalid_handoff_urls_are_rejected(self):
         for url in (
             "http://example.com/verify",
