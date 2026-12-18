@@ -91,6 +91,21 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
             self.bot._handle(self.update(text=cmd, user_id=999, chat_id=999))
         self.assertEqual(self.sent, [])
 
+    def test_commercial_review_routes_to_revenue_lane(self):
+        update = self.update(text="/opportunity https://example.org/request")
+        self.bot._handle(update)
+        self.bot._handle(update)
+        job = self.store.next_job()
+        self.assertEqual(job["kind"], "opportunity_review")
+        self.assertEqual(job["lane"], "revenue")
+        self.assertEqual(job["payload"]["url"], "https://example.org/request")
+        self.assertIsNone(self.store.next_job())
+
+    def test_commercial_review_rejects_insecure_url(self):
+        self.bot._handle(self.update(text="/opportunity http://example.org/request"))
+        self.assertIsNone(self.store.next_job())
+        self.assertIn("HTTPS", self.sent[-1][1])
+
     def test_non_allowlisted_user_is_ignored(self):
         self.bot._handle(self.update(user_id=999, chat_id=999))
         self.assertIsNone(self.store.next_job())
