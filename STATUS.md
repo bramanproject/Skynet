@@ -21,10 +21,9 @@ Legend: [x] verified; [~] partial; [ ] not done.
 
 ## CI evidence and current verification state
 - Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
-- Run 92 on an intermediate tool-loop commit failed one pre-existing assertion because the wrapper's fail-closed exception type changed. The wrapper was corrected afterward.
-- Additional model-request tests and the exception correction are committed after run 92. A fresh green CI result for the current HEAD has NOT yet been observed; do not treat the new tool loop as CI-verified yet.
-- Draft PR #1 opened for review/testing: https://github.com/bramanproject/Skynet/pull/1
-- Current branch HEAD at this checkpoint: `64f753658faebbbd661512d1681eca3d475cb1b6` (the PR head; subsequent doc commits may advance it).
+- Run 92 on intermediate commit `2b7e8d5`: all six new agent tool-loop tests passed, but the overall 27-test suite had one failure in a pre-existing wrapper test because the wrapper exposed `SafeFetchError` while that test expected `RuntimeError`. The wrapper was corrected in `2a2ab3a`.
+- Added a separate guarded-model-request test after run 92. A fresh green CI result for the corrected code/current PR head has NOT yet been observed; do not treat the full implementation as CI-verified.
+- Draft PR #1 opened for review/testing: https://github.com/bramanproject/Skynet/pull/1. Current code implementation was at `64f7536`; subsequent docs/decision commits are on the same branch.
 
 ## Remaining blockers
 - [ ] Obtain a fresh green CI run for the current branch/PR and fix any failures.
