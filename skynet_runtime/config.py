@@ -29,16 +29,19 @@ class Settings:
     daily_hour_utc: int
     db_path: str
     log_level: str
+    fetch_allowed_hosts: frozenset
 
     @classmethod
     def from_env(cls):
         ids = {int(x.strip()) for x in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if x.strip().isdigit()}
+        hosts = {x.strip().encode("idna").decode("ascii").lower().rstrip(".") for x in os.getenv("SKYNET_FETCH_ALLOWED_HOSTS", "").split(",") if x.strip()}
         return cls(os.getenv("OPENAI_API_KEY", "").strip(), os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
                    os.getenv("OPENAI_MODEL", "").strip(), _float("OPENAI_DAILY_BUDGET_USD", 0),
                    _float("OPENAI_INPUT_USD_PER_1M", 0), _float("OPENAI_OUTPUT_USD_PER_1M", 0),
                    _int("OPENAI_MAX_OUTPUT_TOKENS", 1200, 100, 8000), _int("OPENAI_MAX_CALLS_PER_DAY", 8, 0, 1000),
                    os.getenv("TELEGRAM_BOT_TOKEN", "").strip(), frozenset(ids), _int("SKYNET_DAILY_HOUR_UTC", 9, 0, 23),
-                   os.getenv("SKYNET_DB_PATH", "/data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper())
+                   os.getenv("SKYNET_DB_PATH", "/data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper(),
+                   frozenset(hosts))
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
