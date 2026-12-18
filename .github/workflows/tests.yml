@@ -25,22 +25,22 @@ jobs:
           docker run --rm --network none --entrypoint sh -v skynet-ci-data:/data skynet-ci -c 'chown 0:0 /data && chmod 700 /data'
           docker run -d --name skynet-ci --network none -v skynet-ci-data:/data skynet-ci
           for i in $(seq 1 20); do
-            if docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1'; then
+            if docker exec --user skynet skynet-ci python -c 'import sqlite3; c=sqlite3.connect("file:/data/skynet.sqlite3?mode=ro", uri=True); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1'; then
               break
             fi
             sleep 1
           done
-          docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
-          docker exec skynet-ci python -c 'assert open("/proc/1/status").read().split("Uid:")[1].splitlines()[0].split()[0] == "10001"'
+          docker exec --user skynet skynet-ci python -c 'import sqlite3; c=sqlite3.connect("file:/data/skynet.sqlite3?mode=ro", uri=True); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 1; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
+          docker exec --user skynet skynet-ci python -c 'assert open("/proc/1/status").read().split("Uid:")[1].splitlines()[0].split()[0] == "10001"'
           docker rm -f skynet-ci
           docker run -d --name skynet-ci --network none -v skynet-ci-data:/data skynet-ci
           for i in $(seq 1 20); do
-            if docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2'; then
+            if docker exec --user skynet skynet-ci python -c 'import sqlite3; c=sqlite3.connect("file:/data/skynet.sqlite3?mode=ro", uri=True); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2'; then
               break
             fi
             sleep 1
           done
-          docker exec skynet-ci python -c 'import sqlite3; c=sqlite3.connect("/data/skynet.sqlite3"); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
+          docker exec --user skynet skynet-ci python -c 'import sqlite3; c=sqlite3.connect("file:/data/skynet.sqlite3?mode=ro", uri=True); assert c.execute("SELECT count(*) FROM events WHERE event=?", ("runtime_started",)).fetchone()[0] >= 2; assert c.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0'
       - name: Container cleanup
         if: always()
         run: |
