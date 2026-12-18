@@ -82,3 +82,15 @@ Latest checkpoint: 6547cb83a73f528a5d57d5843009d83e70b260ac. No GitHub Actions r
 - [ ] CI still not observed for the latest handoff code and expiry tests.
 
 Latest verified branch comparison: working branch is 132 commits ahead of main and 5 commits behind; five main-side commits are documentation-only. No Actions run is currently returned for HEAD 6547cb83a73f528a5d57d5843009d83e70b260ac; CI remains unobserved.
+
+
+## Owner-facing AI control interface — 18.12.2026
+- [x] Telegram accepts ordinary natural-language text from the allowlisted owner in a private chat and queues it as an owner_prompt job; /run shares the same path.
+- [x] Fixed worker job claim to decode the persisted JSON payload into a dictionary before Agent.run_job uses it. Added a regression test.
+- [x] Job results/failures now route to the originating allowlisted private chat; scheduled daily research remains a report to configured owner IDs. This avoids broadcasting private task results to every configured recipient.
+- [x] First-release Telegram rejects group/supergroup messages; topic routing is deferred until private-chat security and job correlation are stable.
+- [x] Agent system prompt now explicitly defines its conversational manager role and discloses actual tool boundaries; it must not pretend account, payment, GitHub or Railway tools are available.
+- [x] Added MODEL_CONTROL_PLANE.md defining owner, manager model, specialist workers, deterministic runtime, model routing, permissions and deployment sequence.
+- [x] CI run 171 SUCCESS for Telegram ingress and payload decoding tests: https://github.com/bramanproject/Skynet/actions/runs/50221853527. CI run 169 SUCCESS for originating-chat delivery: https://github.com/bramanproject/Skynet/actions/runs/50221821536. CI run 172 SUCCESS for manager prompt boundaries: https://github.com/bramanproject/Skynet/actions/runs/50221888988.
+- [ ] Multi-model routing, voice, task listing/cancellation, service/account tools, payment approvals, code sandbox and web dashboard remain unimplemented.
+- [ ] Runtime remains undeployed. Telegram is not yet connected to a live Skynet server.
