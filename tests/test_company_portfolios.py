@@ -140,6 +140,34 @@ class CompanyPortfolioTests(unittest.TestCase):
         sales = self.store.enqueue("sales", {}, lane="revenue")
         self.assertEqual(self.store.next_job()["id"], sales)
 
+    def test_saturated_lane_cannot_hide_eligible_job(self):
+        self.store.enqueue("research", {}, lane="research", priority=0)
+        self.store.next_job()
+        for _ in range(130):
+            self.store.enqueue("research", {}, lane="research", priority=1)
+        sales = self.store.enqueue("sales", {}, lane="revenue", priority=900)
+        self.assertEqual(self.store.next_job()["id"], sales)
+
+    def test_paused_workstream_blocks_claim_until_resumed(self):
+        self.store.create_workstream("sales", "commercial", "Sales", "Pilot", "Find opportunities")
+        self.store.set_workstream_status("sales", "paused")
+        sales = self.store.enqueue("sales", {}, lane="revenue", workstream_id="sales")
+        self.assertIsNone(self.store.next_job())
+        self.store.set_workstream_status("sales", "active")
+        self.assertEqual(self.store.next_job()["id"], sales)
+        with self.assertRaises(ValueError):
+            self.store.enqueue("missing", {}, workstream_id="unknown")
+
+    def test_idempotency_across_independent_connections(self):
+        other = Store(self.store.path)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                ids = list(pool.map(lambda store: store.enqueue("task", {}, idempotency_key="same"), [self.store, other]))
+            self.assertEqual(ids[0], ids[1])
+            self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 1)
+        finally:
+            other.close()
+
     def test_enqueue_idempotency_and_lane_validation(self):
         first = self.store.enqueue("owner_prompt", {"text": "hello"}, lane="core", idempotency_key="tg:123:456")
         duplicate = self.store.enqueue("owner_prompt", {"text": "duplicate"}, lane="core", idempotency_key="tg:123:456")
