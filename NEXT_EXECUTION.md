@@ -145,6 +145,6 @@ Do not expose /services, /approvals or other commands until their backend functi
 - Added an indexed owner_telegram_user_id column to jobs, populated from Telegram task payloads at enqueue time.
 - Added owner-scoped task history and queued-only cancellation. Running/completed jobs cannot be cancelled through this interface; another owner's task IDs are rejected.
 - Added private Telegram /tasks and /cancel <id> commands. They use backend ownership checks; no cross-user task disclosure.
-- Added tests for owner isolation, queued-vs-running cancellation and Telegram commands. CI for commits 80d55ec through 06048be is in progress; verify the latest run before claiming this feature is green.
+- Added tests for owner isolation, queued-vs-running cancellation and Telegram commands. CI run 215 failed because the cancellation test accidentally claimed the job it intended to cancel. The test setup order was corrected in a1d24e0; CI run 216 is queued: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - Next: test restart recovery and cancellation race behavior; add read-only company portfolio and investment-proposal review commands; do not expose investment approval through a generic command until exact proposal review and owner decision wording are implemented.
 
