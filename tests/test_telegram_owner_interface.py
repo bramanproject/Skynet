@@ -65,6 +65,32 @@ class TelegramOwnerInterfaceTests(unittest.TestCase):
         self.assertIn("отменена", self.sent[-1][1])
         self.assertEqual(self.store.list_owner_jobs(12345)[0]["status"], "cancelled")
 
+    def test_company_report_read_only_and_aggregate(self):
+        self.store.create_workstream("sales", "commercial", "Sales", "Pilot", "Find opportunities")
+        self.store.enqueue("sales", {"secret": "private-payload"}, lane="revenue", workstream_id="sales")
+        self.bot._handle(self.update(text="/company"))
+        self.assertIn("commercial active: 1", self.sent[-1][1])
+        self.assertIn("revenue queued: 1", self.sent[-1][1])
+        self.assertNotIn("private-payload", self.sent[-1][1])
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 1)
+
+    def test_finance_report_and_investment_read_only(self):
+        self.bot._handle(self.update(text="/finance RUB"))
+        self.assertIn("0.00 RUB", self.sent[-1][1])
+        self.assertIn("не банковский баланс", self.sent[-1][1])
+        self.bot._handle(self.update(text="/investments"))
+        self.assertIn("Нет предложений", self.sent[-1][1])
+        self.bot._handle(self.update(text="/finance XXX"))
+        self.assertIn("Доступные валюты", self.sent[-1][1])
+        self.bot._handle(self.update(text="/cancel -1"))
+        self.assertIn("Укажи номер", self.sent[-1][1])
+        self.assertIsNone(self.store.next_job())
+
+    def test_company_reports_require_owner_private_chat(self):
+        for cmd in ("/company", "/finance USD", "/investments"):
+            self.bot._handle(self.update(text=cmd, user_id=999, chat_id=999))
+        self.assertEqual(self.sent, [])
+
     def test_non_allowlisted_user_is_ignored(self):
         self.bot._handle(self.update(user_id=999, chat_id=999))
         self.assertIsNone(self.store.next_job())
