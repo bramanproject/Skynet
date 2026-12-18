@@ -64,3 +64,10 @@
 - Captured owner direction to operate commercial/revenue and technology/R&D portfolios concurrently, with separate work lanes and resource ceilings.
 - Defined a realized-cash finance waterfall and gated, staged reinvestment proposals. Existing combined Railway + model API ceiling remains USD 15/month; no new spend or GPU/server purchase approved.
 - Architecture only; no live scheduler, finance ledger, sales pipeline, autonomous departments or revenue implemented/verified.
+
+
+## 2026-12-18 — finance ledger foundation
+- Added evidence-gated SQLite cash ledger with integer minor-unit amounts, currency, inflow/outflow direction and pending/confirmed/voided lifecycle.
+- Added Store methods and regression tests; pending entries are excluded from realized cash summaries until evidence-backed confirmation.
+- CI run 192 passed for the Store implementation and run 193 passed with ledger tests. Run 194 for an additional ASCII currency validation change was pending at checkpoint.
+- No live bank/payment connection or revenue collection is implemented; no spending authority or GPU/server purchase is approved.
