@@ -80,3 +80,13 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 - The nested historical snapshot inside the uploaded ZIP is 70,812 bytes, ZIP integrity OK, 33 entries and 32 manifest files. Its exact historical release version remains unresolved; verify before any future archive merge.
 - Intended model routing remains deterministic Python first; optional free inference only after quality/privacy/uptime checks; GPT-6 Luna as low-cost paid fallback; Terra/Sol for medium tasks; Astra selectively for hard tasks/review. No silent paid fallback.
 - The owner's USD 15/month combined ceiling applies to Railway + model API; the previously discussed $5/$10 split was not approved as separate hard sublimits.
+
+
+## Telegram control center / human-verification direction — 18.12.2026
+- New architecture specification: CONTROL_CENTER_AND_HUMAN_VERIFICATION.md. Telegram is the initial control plane, while a future private web/mobile app will reuse a channel-independent backend API.
+- The intended owner experience includes natural-language text and voice, tasks, services/subscriptions, approvals, research and security. Start with a private bot chat; forum topics in a private supergroup are optional later, not a required first step.
+- Voice requires a separately budgeted transcription adapter, bounded media handling, transcript/intent confirmation for consequential commands, and no raw audio retention by default. Voice is not authentication.
+- CAPTCHA handling is a human-verification handoff: detect, pause only the affected job, notify the owner with an official continuation path, then resume only after verification/session revalidation. No anti-bot evasion or solver-farm approach.
+- Service inventory must label source coverage and distinguish public discovery from owner-confirmed accounts. Cancellation, payment detachment and account closure are separate actions with exact one-time approvals.
+- None of these new Telegram/service/voice/CAPTCHA features are implemented in runtime yet. Current bot remains text-only with /status, /pause, /resume, /run and /fetch.
+- Latest previously observed CI baseline before this docs checkpoint: run 137 SUCCESS, https://github.com/bramanproject/Skynet/actions/runs/50220135764. Re-run CI after all checkpoint commits.
