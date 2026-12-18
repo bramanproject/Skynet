@@ -51,3 +51,10 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 - Added regression coverage for repeated Telegram updates.
 - CI run 214 SUCCESS on commit 94bc1c5: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
 
+## Owner task controls
+- Added owner_telegram_user_id to jobs with an index; new Telegram tasks are attributable to their owner without scanning other users' payloads.
+- Added owner-only task listing and queued-only cancellation in Store.
+- Added /tasks and /cancel <id> commands for the private Telegram control chat.
+- Added tests for user isolation, non-cancellable running jobs and Telegram command behavior.
+- CI run 215 for latest test commit 06048be was in progress at checkpoint: https://github.com/bramanproject/Skynet/actions/runs/50226752703.
+
