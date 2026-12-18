@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from .backup import snapshot, verify_database
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class Store:
@@ -45,6 +45,11 @@ class Store:
                         final_url TEXT NOT NULL, fetched_at TEXT NOT NULL, raw_sha256 TEXT NOT NULL)""")
                     self.db.execute("CREATE INDEX idx_evidence_day ON evidence_submissions(day)")
                     self.db.execute("PRAGMA user_version=3")
+                if current < 4:
+                    self.db.execute("""CREATE TABLE owner_notices(
+                        owner INTEGER NOT NULL, number TEXT NOT NULL, url TEXT NOT NULL,
+                        status TEXT NOT NULL, received TEXT NOT NULL, PRIMARY KEY(owner,number))""")
+                    self.db.execute("PRAGMA user_version=4")
                 verify_database(self.db)
                 self.db.commit()
         except Exception:
@@ -246,6 +251,30 @@ class Store:
             return any(self.db.execute(
                 "SELECT 1 FROM jobs WHERE id=? AND kind='source_collect' AND status IN ('queued','running')",
                 (job_id,)).fetchone() for job_id in job_ids)
+
+    def save_notice(self, owner, number, url, status):
+        now = self.now()
+        cutoff = (datetime.fromisoformat(now) - timedelta(days=7)).isoformat()
+        with self._db_lock, self.db:
+            self.db.execute("DELETE FROM owner_notices WHERE received<=?", (cutoff,))
+            # Replays cannot extend the retention window or reopen exclusions.
+            self.db.execute("""INSERT INTO owner_notices VALUES(?,?,?,?,?)
+                ON CONFLICT(owner,number) DO UPDATE SET status=excluded.status
+                WHERE owner_notices.status='unverified' OR excluded.status IN ('assigned','closed')""",
+                (owner, number, url, status, now))
+            self.db.execute("""DELETE FROM owner_notices WHERE owner=? AND rowid IN
+                (SELECT rowid FROM owner_notices WHERE owner=? ORDER BY received DESC,rowid DESC LIMIT -1 OFFSET 100)""",
+                (owner, owner))
+            return self.db.execute("SELECT status FROM owner_notices WHERE owner=? AND number=?",
+                                   (owner, number)).fetchone()[0]
+
+    def recent_notices(self, owner):
+        cutoff = (datetime.fromisoformat(self.now()) - timedelta(days=7)).isoformat()
+        with self._db_lock, self.db:
+            self.db.execute("DELETE FROM owner_notices WHERE received<=?", (cutoff,))
+            return [dict(r) for r in self.db.execute(
+                "SELECT url,status FROM owner_notices WHERE owner=? ORDER BY received DESC,rowid DESC LIMIT 5",
+                (owner,))]
 
     def current_cards(self, day):
         """Current successful cache only, independent of model submission history."""

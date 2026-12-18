@@ -83,6 +83,13 @@ class TelegramBot:
         if chat.get("type") != "private" or chat_id != user_id:
             self.send(chat_id, "Для безопасности Skynet пока принимает команды только в личном чате с ботом.")
             return
+        if "forward_origin" in msg or "forward_date" in msg:
+            from .demand import import_notice
+            body = text or msg.get("caption", "")
+            entities = msg.get("entities" if text else "caption_entities", [])
+            if isinstance(body, str):
+                self.send(chat_id, import_notice(self.store, user_id, body, entities))
+            return
         if not text:
             if msg.get("voice") or msg.get("audio"):
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
@@ -94,11 +101,17 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /sources, /demand, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
+                "Команды: /status, /sources, /demand, /lead <ссылка FL.ru>, /inbox, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /result <id>, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
             self.send(chat_id, json.dumps(self.store.status(), ensure_ascii=False, indent=2))
+        elif command == "/lead":
+            from .demand import import_notice
+            self.send(chat_id, import_notice(self.store, user_id, arg, msg.get("entities", [])))
+        elif command == "/inbox":
+            from .demand import inbox
+            self.send(chat_id, inbox(self.store, user_id))
         elif command == "/demand":
             from .demand import report
             self.send(chat_id, report(self.store, self.s))

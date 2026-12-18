@@ -73,3 +73,37 @@ def report(store, settings):
             lines.append(f"{label} — {count}")
     lines.append("Сверь статус на площадке. Отклики не отправлялись.")
     return "\n".join(lines)
+
+
+def import_notice(store, owner, text, entities):
+    """Never follow links or trust a forwarded command, title or quoted price."""
+    if len(text) > 12000 or not isinstance(entities, list) or len(entities) > 100:
+        return "Слишком большое уведомление."
+    links = text.split()
+    links.extend(e.get("url") for e in entities if isinstance(e, dict) and e.get("type") == "text_link")
+    cards = {}
+    for url in links:
+        if isinstance(url, str) and len(url) <= 300:
+            match = CARD.fullmatch(url)
+            if match:
+                cards[match[1]] = url
+    if len(cards) != 1:
+        return "Нужна одна прямая ссылка на заказ www.fl.ru/projects/… в каждом сообщении."
+    number, url = cards.popitem()
+    status = screen(url, text, datetime.fromisoformat(store.today()).date())["status"]
+    if status in ("unknown", "candidate"):
+        status = "manual" if REVIEW.search(text.casefold()) else "unverified"
+    saved = store.save_notice(owner, number, url, status)
+    return f"Заказ №{number} · {notice_label(saved)}. Сайт не открывался."
+
+
+def notice_label(status):
+    return LABELS.get(status, "Проверить на площадке")
+
+
+def inbox(store, owner):
+    rows = store.recent_notices(owner)
+    if not rows:
+        return "За последние 7 дней пересланных заказов нет."
+    return "\n".join(["Последние пересылки · до 5 заказов за 7 дней"] +
+                     [f"{notice_label(r['status'])} · {r['url']}" for r in rows])

@@ -234,6 +234,7 @@ class DigestTests(unittest.TestCase):
         self.store.close()
         with sqlite3.connect(self.path) as db:
             db.execute("DROP TABLE evidence_submissions")
+            db.execute("DROP TABLE owner_notices")
             db.execute("PRAGMA user_version=2")
         self.store = Store(self.path)
         self.assertEqual(len(self.store.fresh_evidence(self.store.today())), 2)
