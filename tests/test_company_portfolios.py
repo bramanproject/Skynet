@@ -131,6 +131,15 @@ class CompanyPortfolioTests(unittest.TestCase):
         self.assertEqual(len({job["id"] for job in jobs}), 2)
         self.assertTrue(all(job["lane"] == "revenue" for job in jobs))
 
+    def test_commercial_capacity_reserved_before_arrival(self):
+        for lane in ("research", "engineering", "operations", "core"):
+            self.store.enqueue("task", {}, lane=lane)
+        self.assertIsNotNone(self.store.next_job())
+        self.assertIsNotNone(self.store.next_job())
+        self.assertIsNone(self.store.next_job())
+        sales = self.store.enqueue("sales", {}, lane="revenue")
+        self.assertEqual(self.store.next_job()["id"], sales)
+
     def test_enqueue_idempotency_and_lane_validation(self):
         first = self.store.enqueue("owner_prompt", {"text": "hello"}, lane="core", idempotency_key="tg:123:456")
         duplicate = self.store.enqueue("owner_prompt", {"text": "duplicate"}, lane="core", idempotency_key="tg:123:456")
