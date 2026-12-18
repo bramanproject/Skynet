@@ -53,12 +53,19 @@ class Agent:
                 self.store.event("warning", "model_tool_limit_rejected", {"tool": "fetch_url"})
                 raise RuntimeError("Model requested more safe-fetch calls than the per-job limit.")
 
-            messages.append(assistant)
+            messages.append({
+                "role": "assistant",
+                "content": assistant.get("content"),
+                "tool_calls": calls,
+            })
             for call in calls:
                 if not isinstance(call, dict) or not call.get("id"):
                     self.store.event("warning", "model_tool_malformed_call", {"tool": "fetch_url"})
                     raise RuntimeError("Model returned a tool call without a valid call ID.")
-                call_id = str(call.get("id"))[:128]
+                raw_call_id = str(call.get("id"))
+                if len(raw_call_id) > 128:
+                    raise RuntimeError("Model returned an oversized tool call ID.")
+                call_id = raw_call_id
                 function = call.get("function") or {}
                 name = function.get("name")
                 raw_args = function.get("arguments")
