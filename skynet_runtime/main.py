@@ -11,10 +11,10 @@ from .telegram import TelegramBot
 LEASE_HEARTBEAT_SECONDS = 30 * 60
 
 
-def _renew_lease_while_running(store, job_id, stop_event, log):
+def _renew_lease_while_running(store, job_id, lease_generation, stop_event, log):
     while not stop_event.wait(LEASE_HEARTBEAT_SECONDS):
         try:
-            if not store.renew_job_lease(job_id):
+            if not store.renew_job_lease(job_id, lease_generation):
                 log.warning("Job lease no longer owned; heartbeat stopped for job %s", job_id)
                 return
         except Exception:
@@ -43,14 +43,16 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
             stop_heartbeat = threading.Event()
             heartbeat = threading.Thread(
                 target=_renew_lease_while_running,
-                args=(store, job["id"], stop_heartbeat, log),
+                args=(store, job["id"], job["lease_generation"], stop_heartbeat, log),
                 name=f"lease-heartbeat-{job['id']}",
                 daemon=True,
             )
             heartbeat.start()
             try:
                 result = agent.run_job(job)
-                store.finish_job(job["id"], result)
+                if not store.finish_job(job["id"], result, job["lease_generation"]):
+                    log.warning("Discarded stale result for job %s", job["id"])
+                    continue
                 store.event("info", "job_completed", {
                     "job_id": job["id"], "kind": job["kind"],
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
@@ -71,7 +73,9 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                         except Exception:
                             log.exception("Telegram result delivery failed")
             except Exception as exc:
-                store.fail_job(job["id"], str(exc))
+                if not store.fail_job(job["id"], str(exc), job["lease_generation"]):
+                    log.warning("Discarded stale failure for job %s", job["id"])
+                    continue
                 store.event("error", "job_failed", {
                     "job_id": job["id"], "error": str(exc),
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
