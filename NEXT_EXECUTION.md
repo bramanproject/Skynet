@@ -104,3 +104,14 @@ Do not expose /services, /approvals or other commands until their backend functi
 6. Add human-handoff notification/resume, then voice-note transcription through a separately budgeted adapter.
 7. Build service inventory and exact action approval ledger before any account/payment operation.
 8. Deploy only after branch reconciliation and security gates. User should not need GitHub/terminal operations for normal Skynet use.
+
+
+## Parallel company execution — new owner priority
+1. Implement persistent company portfolio and department/task records so revenue, delivery, operations and R&D are visible simultaneously.
+2. Implement independent queues/lanes with per-lane concurrency, priority, retry/backoff, cancellation and resource ceilings. Reserve capacity for customer delivery/revenue-critical work and core reliability; optional R&D must not starve them.
+3. Build a real commercial opportunity pipeline and repeatable product/delivery workflow; measure verified receipts and contribution margin rather than treating leads as income.
+4. Add finance ledger for realized receipts, refunds, fees, taxes/obligations, direct delivery costs, API/model costs and infrastructure costs.
+5. Add experiment/investment proposal records with baseline, alternatives, full recurring/one-time costs, success criteria, deadline, stop-loss and owner approval.
+6. Connect AI Model Lab to benchmark and time-boxed experiment workflow. Compare rented/API compute with self-hosted GPUs using utilization and cost per successful task before any purchase proposal.
+7. Only after actual cashflow and reserve data exist, propose a reinvestment percentage and runway policy for explicit owner approval. Until then keep the existing USD 15/month combined Railway + model API ceiling; no GPU/server purchase is authorized.
+8. Preserve independent security/release gates and current branch reconciliation requirement; no deployment or revenue claims without evidence.
