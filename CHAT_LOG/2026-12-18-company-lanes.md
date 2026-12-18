@@ -58,3 +58,7 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 - Added tests for user isolation, non-cancellable running jobs and Telegram command behavior.
 - CI run 215 failed because the test claimed the job it intended to cancel. Test setup order corrected in a1d24e0; CI run 216 SUCCESS on commit a1d24e0: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 
+
+
+## Commercial reserve correction and owner reporting — 2026-12-18
+Owner requests a consolidated checklist after each substantial checkpoint. Distinguish implemented, tested and live capabilities; no invented completion percentage. Fixed scheduler so two of four slots remain available to commercial jobs even before they arrive, rather than only when commercial jobs are already queued. This deliberately leaves capacity idle if only noncommercial work exists. Added regression test in 796fdb5; CI not yet verified. Next: verify CI, then read-only portfolio reporting and restart/cancellation race tests. No deployment or budget change.
