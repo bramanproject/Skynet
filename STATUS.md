@@ -20,6 +20,8 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - [x] Archived autonomy security audit documented; archived `run_tests` remains prohibited because it can execute model-authored Python.
 
 ## CI evidence and current verification state
+- Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 75 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
+
 - Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
 - Run 92 on intermediate commit `2b7e8d5`: all six new agent tool-loop tests passed, but the overall 27-test suite had one failure in a pre-existing wrapper test because the wrapper exposed `SafeFetchError` while that test expected `RuntimeError`. The wrapper was corrected in `2a2ab3a`.
 - Added a separate guarded-model-request test after run 92. A fresh green CI result for the corrected code/current PR head has NOT yet been observed; do not treat the full implementation as CI-verified.
