@@ -20,6 +20,10 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - [x] Archived autonomy security audit documented; archived `run_tests` remains prohibited because it can execute model-authored Python.
 
 ## CI evidence and current verification state
+- GitHub Actions run 114 SUCCESS on commit `45d67a464b7e27d62889d468bee58b0cfc332e10`: https://github.com/bramanproject/Skynet/actions/runs/50218523873. This run includes the safe-fetch tool loop and earlier tests, but predates the latest malformed-provider-response hardening and new tests.
+- Commits `68bbe21` and `37e0237` subsequently hardened malformed assistant/function payload handling and added tests. A fresh CI run for these latest commits is still required.
+- Draft PR #1 remains unmerged. Branch ancestry is diverged from main (five main-side documentation commits behind); do not merge until ancestry is reconciled.
+
 - Main has advanced five commits beyond the branch's merge base; comparison shows those five commits touch documentation only. Their relevant content has been carried into this branch, but commit ancestry is still diverged (branch ahead 75 / behind 5). PR #1 currently reports mergeable=false. Do not merge; reconcile branch ancestry with current main before merge.
 
 - Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
