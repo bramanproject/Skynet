@@ -35,6 +35,7 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
             job = store.next_job(
                 max_active=WORKER_COUNT,
                 commercial_reserve=2,
+                owner_reserve=1,
                 lane_limits=LANE_LIMITS,
             )
             if not job:
@@ -117,6 +118,8 @@ def main():
         "worker_count": WORKER_COUNT,
         "lane_limits": LANE_LIMITS,
         "commercial_reserved_slots": 2,
+        "owner_reserved_slots": 1,
+        "background_reserved_slots": 1,
     })
     if s.telegram_ready:
         threading.Thread(target=bot.poll_forever, name="telegram-poll", daemon=True).start()
