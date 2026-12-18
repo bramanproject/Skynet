@@ -1,6 +1,8 @@
 import os
 import tempfile
 import unittest
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 from skynet_runtime.store import Store
 
@@ -78,6 +80,35 @@ class CompanyPortfolioTests(unittest.TestCase):
         self.assertEqual(second["lane"], "engineering")
         self.assertEqual(third["id"], revenue_id)
         self.assertEqual(third["lane"], "revenue")
+
+
+    def test_legacy_jobs_schema_is_migrated_additively(self):
+        legacy_path = os.path.join(self.tmp.name, "legacy.sqlite3")
+        legacy = sqlite3.connect(legacy_path)
+        legacy.execute("CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued',created_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,result TEXT,error TEXT)")
+        legacy.commit()
+        legacy.close()
+        migrated = Store(legacy_path)
+        try:
+            columns = {row["name"] for row in migrated.db.execute("PRAGMA table_info(jobs)").fetchall()}
+            self.assertTrue({"lane", "priority", "workstream_id", "idempotency_key"}.issubset(columns))
+            job_id = migrated.enqueue("legacy-safe", {}, lane="core")
+            self.assertEqual(migrated.next_job()["id"], job_id)
+        finally:
+            migrated.close()
+
+    def test_concurrent_claims_respect_lane_capacity(self):
+        for index in range(8):
+            self.store.enqueue("sales", {"n": index}, lane="revenue")
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            claimed = list(pool.map(
+                lambda _: self.store.next_job(max_active=8, commercial_reserve=0),
+                range(8),
+            ))
+        jobs = [job for job in claimed if job is not None]
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(len({job["id"] for job in jobs}), 2)
+        self.assertTrue(all(job["lane"] == "revenue" for job in jobs))
 
     def test_enqueue_idempotency_and_lane_validation(self):
         first = self.store.enqueue("owner_prompt", {"text": "hello"}, lane="core", idempotency_key="tg:123:456")
