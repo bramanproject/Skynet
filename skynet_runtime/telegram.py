@@ -38,7 +38,7 @@ class TelegramBot:
             "telegram_chat_id": chat_id,
             "telegram_message_id": message_id,
             "channel": "telegram",
-        })
+        }, lane="core", priority=10, idempotency_key=f"telegram:{chat_id}:{message_id}")
         self.store.event("info", "owner_message_queued", {
             "job_id": job_id,
             "telegram_user_id": user_id,
@@ -100,7 +100,7 @@ class TelegramBot:
                 "telegram_chat_id": chat_id,
                 "telegram_message_id": message_id,
                 "channel": "telegram",
-            })
+            }, lane="research", priority=100, idempotency_key=f"telegram:{chat_id}:{message_id}")
             self.store.event("info", "safe_fetch_queued", {"job_id": job_id, "telegram_user_id": user_id})
             self.send(chat_id, f"Безопасная загрузка #{job_id} поставлена в очередь. Домен должен быть разрешён в SKYNET_FETCH_ALLOWED_HOSTS.")
         elif text.startswith("/"):
