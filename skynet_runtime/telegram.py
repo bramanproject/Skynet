@@ -20,6 +20,7 @@ _LOCAL = {
     "что с источниками": "/sources", "источники": "/sources",
     "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
     "подходящие заказы": "/demand", "что подходит": "/demand",
+    "план": "/plan", "что делать дальше": "/plan", "какой план": "/plan",
     "прогресс": "/progress", "что в работе": "/progress",
     "отчет": "/progress", "что готово": "/progress",
     "сводка": "/brief", "что сделано": "/brief", "что ты сделал": "/brief",
@@ -119,12 +120,21 @@ class TelegramBot:
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
         funded = getattr(self.s, "funded_model_ready", True)
-        if command == "/id":
+        from .direct_chat import ready, control, SECRET
+        direct = ready(self.s) and self.store.chat_access(user_id)
+        if command == "/ai":
+            if arg.strip() not in ("", "on", "off"):
+                self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
+            else:
+                self.send(chat_id, control(self.store, self.s, user_id, arg.strip()))
+        elif command == "/id":
             self.send(chat_id, f"Ваш Telegram ID\n{user_id}")
-        elif command in ("/start", "/help", "/panel") or (not funded and text.casefold() == "привет"):
+        elif command in ("/start", "/help", "/panel") or (not funded and not direct and text.casefold() == "привет"):
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/ai — подключение личного диалога с DeepSeek\n"
                 "/progress — готово, в работе, в очереди и сбои\n"
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
@@ -135,8 +145,16 @@ class TelegramBot:
                 "/lead и ссылка FL.ru — сохранить заказ · /inbox — пересылки\n"
                 "/company — направления · /investments — предложения · /finance RUB — учёт\n"
                 "/fetch и ссылка — чтение разрешённой страницы\n"
-                + ("ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
+                + ("DeepSeek включён. Напиши вопрос обычным текстом." if direct else "ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
                    if funded else "Платный ИИ выключен. Доступны команды пульта."))
+        elif command == "/plan":
+            from datetime import datetime, timezone
+            from .director import review
+            if arg.strip() == "saved":
+                saved = self.store.latest_review(user_id)
+                self.send(chat_id, f"{saved['day']} UTC\n{saved['report']}" if saved else "План ещё не сохранён.")
+            else:
+                self.send(chat_id, review(self.store, self.s, user_id, datetime.now(timezone.utc)))
         elif command == "/progress":
             from .brief import progress
             self.send(chat_id, progress(self.store, self.s, user_id))
@@ -161,11 +179,21 @@ class TelegramBot:
                 "Skynet · Сервер отвечает\n"
                 + ("Новые задачи на паузе" if status["paused"] else "Запуск задач разрешён")
                 + f"\nВ очереди — {jobs.get('queued',0)} · Выполняются — {jobs.get('running',0)}"
-                + ("\nИИ настроен" if funded else "\nПлатный ИИ выключен")
+                + ("\nДиалог DeepSeek разрешён · /ai" if direct else "\nИИ настроен" if funded else "\nПлатный ИИ выключен")
                 + f"\nВызовы модели сегодня (UTC) — {status['calls_today']}"
                 + "\nАвтопубликации выключены.")
+        elif direct and not text.startswith("/"):
+            if self.store.is_paused():
+                self.send(chat_id, "Пауза. Вопрос не отправлен. Для запуска — /resume.")
+                return
+            if len(text) > 4000 or SECRET.search(text):
+                self.send(chat_id, "Вопрос не отправлен. Убери ключи и пароли, оставь до 4000 символов.")
+                return
+            self.store.enqueue("deepseek_chat", {"telegram_chat_id":chat_id,
+                "telegram_user_id":user_id, "text":text}, lane="core", priority=10,
+                idempotency_key=f"telegram:{chat_id}:{message_id}")
         elif not funded and (command in ("/run", "/opportunity") or not text.startswith("/")):
-            self.send(chat_id, "Платный ИИ выключен. Запрос не сохранён в очередь. Открой /panel.")
+            self.send(chat_id, "Платный ИИ выключен. Запрос не сохранён в очередь. Открой /ai для диалога или /panel для команд.")
         elif command == "/lead":
             from .demand import import_notice
             self.send(chat_id, import_notice(self.store, user_id, arg, msg.get("entities", [])))

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 import math
 
@@ -35,6 +35,7 @@ class Settings:
     monthly_budget_usd: float = 0.0
     evidence_sources: tuple = ()
     cached_digest: bool = False
+    deepseek_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls):
@@ -48,7 +49,7 @@ class Settings:
                    os.getenv("SKYNET_DB_PATH", "/data/skynet.sqlite3"), os.getenv("SKYNET_LOG_LEVEL", "INFO").upper(),
                    frozenset(hosts), tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_COMMERCIAL_SOURCES", "").splitlines() if x.strip()))[:3], _float("OPENAI_MONTHLY_BUDGET_USD", 0),
                    tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_EVIDENCE_SOURCES", "").splitlines() if x.strip()))[:5],
-                   os.getenv("SKYNET_CACHED_DIGEST", "0").strip() == "1")
+                   os.getenv("SKYNET_CACHED_DIGEST", "0").strip() == "1", os.getenv("DEEPSEEK_API_KEY","").strip())
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)

@@ -102,3 +102,11 @@ For a forwarded FL.ru brief, include a single direct project link, budget label,
 ## Private task progress
 
 /progress, «прогресс» or «отчёт» shows owner-scoped all-time counts and up to three recent job IDs per status, excluding scheduled summaries. It reads local records only. No message text or external search activity is included. For the wider project see INVESTOR_STATUS.md and the separate daily ChatGPT report.
+
+## Director and optional private reasoning
+
+The director runs locally on startup and once per new UTC day when unpaused, keeping the latest assessment per owner. /plan generates a fresh recommendation; /plan saved reads the scheduled snapshot. This rules-based service reads approved local records only. It does not trigger outreach, access ChatGPT searches or spend money.
+
+Optional DeepSeek Flash chat is a separate server worker. A dedicated DEEPSEEK_API_KEY in private Railway variables, one Telegram owner, funded background inference off and explicit /ai on are required. Do not enable until the owner accepts terms, data sharing, and spending and provider-side funding controls are verified. /ai shows readiness, /ai off revokes future dispatch. A 30-day window starts once and is not extended by toggling. No paid scheduled work. Up to three prior completed DeepSeek turns for the same owner are included, not server records. Questions and answers persist in jobs and backups. Never send confidential data. Rotate any exposed Telegram token before use.
+
+The estimated limits are USD 0.15 per UTC day and USD 3 total in this database. The ledger reserves peak input prices per serialized byte plus framing, and full allowed output before each request. No refunds on failure. These are estimates, not provider-enforced billing limits. Reconcile after restore. The provider is fixed to api.deepseek.com, no redirect, no tool calls, no automatic retry. See https://api-docs.deepseek.com/quick_start/pricing and https://api-docs.deepseek.com/guides/thinking_mode.

@@ -913,16 +913,16 @@ class Store:
             owned.append(item)
         return owned
 
-    def recent_owner_dialogue(self, owner_id, before_job_id, limit=3):
+    def recent_owner_dialogue(self, owner_id, before_job_id, limit=3, *, kind="owner_prompt"):
         """Only completed prior dialogue turns, scoped to a verified owner ID."""
         if type(owner_id) is not int or owner_id <= 0 or type(before_job_id) is not int or before_job_id <= 0:
             raise ValueError("Invalid dialogue scope.")
         limit = max(1, min(int(limit), 3))
         with self._db_lock:
             rows = self.db.execute(
-                "SELECT payload,result FROM jobs WHERE owner_telegram_user_id=? AND kind='owner_prompt' "
+                "SELECT payload,result FROM jobs WHERE owner_telegram_user_id=? AND kind=? "
                 "AND status='done' AND id<? ORDER BY id DESC LIMIT ?",
-                (owner_id, before_job_id, limit)).fetchall()
+                (owner_id, kind, before_job_id, limit)).fetchall()
         turns = []
         for row in reversed(rows):
             try:
@@ -1006,6 +1006,9 @@ class Store:
         jid = job["id"]
         body = (f"Skynet: задача #{jid} завершена\n\n{str(result)[:12000]}" if status == "done" else
                 f"Skynet: задача #{jid}: {status}. Проверь /tasks и /result {jid}.")
+        if job["kind"] == "deepseek_chat":
+            body = str(result) if status == "done" else (
+                f"DeepSeek не ответил. Проверь /ai и /result {jid}. Повтор автоматически не отправлялся.")
         # Store each chunk independently; never retry a previously confirmed chunk.
         for recipient in recipients:
             for part, pos in enumerate(range(0, len(body), 1800)):
@@ -1200,6 +1203,53 @@ class Store:
                 FROM jobs WHERE kind='source_collect' AND owner_telegram_user_id IS NULL
                 AND finished_at>=? AND finished_at<?""", (start,end)).fetchone()
             return {**notices, **jobs, **sources}
+
+    def latest_review(self, owner):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key=?", (f"review:{owner}",)).fetchone()
+            return json.loads(row[0]) if row else {}
+
+    def save_review(self, owner, day, report):
+        with self._db_lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                            (f"review:{owner}", json.dumps(dict(day=day, report=report), ensure_ascii=False)))
+
+    def set_chat_access(self, owner, enabled):
+        with self._db_lock, self.db:
+            if enabled:
+                expiry = (datetime.fromisoformat(self.now()) + timedelta(days=30)).isoformat()
+                self.db.execute("INSERT OR IGNORE INTO settings VALUES('chat_expiry',?)", (expiry,))
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES('chat_owner',?)",
+                            (str(owner) if enabled else "off",))
+
+    def chat_access(self, owner):
+        with self._db_lock:
+            values = dict(self.db.execute("SELECT key,value FROM settings WHERE key IN ('chat_owner','chat_expiry')"))
+            if values.get("chat_owner") == str(owner) and values.get("chat_expiry","") > self.now():
+                return values["chat_expiry"]
+            return None
+
+    def reserve_direct_chat(self, owner, job_id, micros):
+        if type(micros) is not int or not 0 < micros <= 150000:
+            return False
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            now = self.now()
+            if not self.chat_access(owner) or self.is_paused():
+                return False
+            day = now[:10]
+            total, daily = self.db.execute("""
+                SELECT coalesce(sum(round(estimated_usd*1000000)),0),
+                       coalesce(sum(CASE WHEN day=? THEN round(estimated_usd*1000000) END),0)
+                FROM usage WHERE provider='deepseek-pilot'""",(day,)).fetchone()
+            if total+micros > 3000000 or daily+micros > 150000:
+                return False
+            if not self.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",
+                                   ("deepseek-job:"+str(job_id),now)).rowcount:
+                return False
+            self.db.execute("""INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at)
+                VALUES('deepseek-pilot','deepseek-flash',?,0,0,?,?)""",(day,micros/1000000,now))
+            return True
 
     def reserve_free_probe(self):
         # One durable reservation per UTC day, including failed attempts.

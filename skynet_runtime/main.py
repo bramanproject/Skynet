@@ -4,6 +4,7 @@ import time
 from datetime import datetime,timezone
 from .agent import Agent
 from .brief import schedule_briefs
+from .director import daily_review
 from .config import Settings
 from .commercial_scheduler import schedule_commercial_reviews
 from .source_registry import schedule_evidence
@@ -133,6 +134,8 @@ def main():
             next_brief_check = time.monotonic() + 300
             try:
                 schedule_briefs(store, s, now)
+                if daily_review(store, s, now):
+                    log.info("Local director review saved")
             except Exception as exc:
                 log.warning("Brief scheduler failed: %s", type(exc).__name__)
         if last_backup_date != now.date().isoformat() and time.monotonic() >= next_backup_attempt:
