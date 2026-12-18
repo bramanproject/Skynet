@@ -11,23 +11,26 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - [x] SQLite default moved to `/data/skynet.sqlite3`; Docker prepares the directory. Railway persistent volume is not provisioned.
 - [x] Model response limited to 2 MiB.
 - [x] Atomic SQLite spend reservations integrated into the actual runtime model client before network I/O.
-- [x] DNS-pinned HTTPS fetch helper implemented and tested: allowlist, public-IP validation, pinned connection, TLS hostname verification, per-hop redirect validation, timeout and response caps.
-- [x] Added `SafeFetchTool` runtime wrapper and `fetch_url` job type.
-- [x] Added owner-only Telegram `/fetch <https-url>` command. The tool fails closed when `SKYNET_FETCH_ALLOWED_HOSTS` is empty; only exact configured hosts are accepted.
-- [x] Added tests for safe-fetch allowlist behavior and empty-allowlist fail-closed behavior.
+- [x] DNS-pinned HTTPS fetch helper: exact allowlist, public-IP validation, pinned connection, TLS hostname verification, per-hop redirect validation, timeout and response caps.
+- [x] Safe fetch exposed as owner-triggered Telegram `/fetch` job; allowlist empty by default.
+- [x] Narrow model tool-calling implementation added on the security branch: only `fetch_url`, strict object schema, exact host allowlist, 2 calls/job, 3 model rounds, 2,048-character URL cap, 12,000-character tool-result cap.
+- [x] Every model turn in the tool loop uses the guarded client and SQLite spend reservation.
+- [x] Tool audit events record invocation/success/failure without recording URL query strings or secrets.
+- [x] New tests added for disabled allowlist, unlisted host, malformed arguments, URL length, tool-call limit, result handoff, and guarded model requests.
 - [x] Archived autonomy security audit documented; archived `run_tests` remains prohibited because it can execute model-authored Python.
 
-## Latest CI evidence
-- Run 59 SUCCESS — lease heartbeat tests: https://github.com/bramanproject/Skynet/actions/runs/50162281247
-- Run 66 SUCCESS — safe fetch security tests: https://github.com/bramanproject/Skynet/actions/runs/50162579983
-- Run 72 SUCCESS — documentation checkpoint: https://github.com/bramanproject/Skynet/actions/runs/50162795647
-- Runs 73–80 SUCCESS — safe-fetch runtime wiring, configuration, Telegram command, documentation, and tests. Latest run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
-- Latest verified code/test commit: `e7b51e0ad8e63a0cf6758084c818d5a98d76c5e3`.
+## CI evidence and current verification state
+- Runs 59, 66, 72 and 73–80 remain the latest previously verified green baseline. Latest baseline run 80: https://github.com/bramanproject/Skynet/actions/runs/50217324657
+- Run 92 on an intermediate tool-loop commit failed one pre-existing assertion because the wrapper's fail-closed exception type changed. The wrapper was corrected afterward.
+- Additional model-request tests and the exception correction are committed after run 92. A fresh green CI result for the current HEAD has NOT yet been observed; do not treat the new tool loop as CI-verified yet.
+- Draft PR #1 opened for review/testing: https://github.com/bramanproject/Skynet/pull/1
+- Current branch HEAD at this checkpoint: `64f753658faebbbd661512d1681eca3d475cb1b6` (the PR head; subsequent doc commits may advance it).
 
 ## Remaining blockers
-- [ ] LLM cannot invoke tools autonomously yet; `/fetch` is owner-triggered only.
-- [ ] Build a narrow model tool-calling loop with strict schemas, per-tool authorization, bounded iterations, and no generic shell/Python tool.
-- [ ] Disable archived `run_tests` until a real isolated sandbox exists; do not import archived ToolRunner as-is.
+- [ ] Obtain a fresh green CI run for the current branch/PR and fix any failures.
+- [ ] Review provider compatibility for strict tool calling; some OpenAI-compatible providers may not implement the same tool schema features.
+- [ ] Add per-source rate limits, concurrency controls, caching, deduplication and backoff before scaling collection volume.
+- [ ] Keep archived `run_tests` disabled until a real isolated sandbox exists; do not import archived ToolRunner as-is.
 - [ ] Harden archived API request body limits, model/search response reads, and filesystem symlink/TOCTOU operations.
 - [ ] Add Telegram owner identity tests, idempotency and backup/restore tests.
 - [ ] Configure provider-side spending limits/alerts; local reservations are estimates, not hard provider caps.
@@ -35,7 +38,8 @@ Legend: [x] verified; [~] partial; [ ] not done.
 - [ ] Railway service + persistent volume deployment; model/Telegram secrets configured only in Railway.
 - [ ] 24/7 soak test, restart recovery, scheduled reports.
 
-## Reality check
-Main is unchanged. No Railway service is deployed. No API key or Telegram token is configured. No autonomous background work, customer transactions, or revenue are confirmed.
+## Data collection direction
+The owner wants the system to maximize useful information gathered from free/public sources. This does NOT mean unlimited or unthrottled requests. The intended design is high-volume but quota-aware: per-source rate/concurrency limits, caching and conditional requests, deduplication, provenance, backoff on 429/5xx, and paid-model calls reserved for synthesis or difficult analysis. The current `fetch_url` loop is only a tightly bounded first step, not the high-volume ingestion engine.
 
-Safe fetch is integrated as a restricted owner-triggered runtime tool, but the LLM cannot yet call it independently. The fetch allowlist is empty by default.
+## Reality check
+Main is unchanged. PR #1 is draft and unmerged. No Railway service is deployed. No API key or Telegram token is configured. No autonomous background work, customer transactions, or revenue are confirmed.
