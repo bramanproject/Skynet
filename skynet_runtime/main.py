@@ -110,10 +110,21 @@ def main():
             name=f"skynet-worker-{worker_id + 1}",
             daemon=True,
         ).start()
+    last_backup_date = None
+    next_backup_attempt = 0.0
     last_daily_date = None
     last_commercial_date = None
     while True:
         now = datetime.now(timezone.utc)
+        if last_backup_date != now.date().isoformat() and time.monotonic() >= next_backup_attempt:
+            try:
+                store.create_backup(now)
+                last_backup_date = now.date().isoformat()
+                store.event("info", "local_backup_verified", {"date": last_backup_date})
+            except Exception as exc:
+                log.warning("Local backup failed: %s", type(exc).__name__)
+                store.event("error", "local_backup_failed", {"error_type": type(exc).__name__})
+                next_backup_attempt = time.monotonic() + 300
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

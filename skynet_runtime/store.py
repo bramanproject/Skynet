@@ -4,16 +4,41 @@ import sqlite3
 import threading
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from .backup import snapshot, verify_database
+
+SCHEMA_VERSION = 1
 
 
 class Store:
     def __init__(self, path):
         self.path = Path(path); self.path.parent.mkdir(parents=True, exist_ok=True)
+        existing = self.path.exists() and self.path.stat().st_size > 0
         self.db = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self._db_lock = threading.RLock()
         self.db.execute("PRAGMA journal_mode=WAL"); self.db.execute("PRAGMA foreign_keys=ON")
-        self.db.executescript("""
+        try:
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError("Database schema is newer than this runtime")
+            verify_database(self.db)
+            if version < SCHEMA_VERSION:
+                if existing:
+                    snapshot(self.db, self.path, pre_migration=True)
+                self.db.execute("BEGIN IMMEDIATE")
+                # Recheck after acquiring the write lock.
+                if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                    self._migrate_v1()
+                    verify_database(self.db)
+                    self.db.execute("PRAGMA user_version=1")
+                self.db.commit()
+        except Exception:
+            self.db.rollback()
+            self.db.close()
+            raise
+
+    def _migrate_v1(self):
+        schema_sql = """
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued',created_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,result TEXT,error TEXT);
         CREATE TABLE IF NOT EXISTS company_workstreams(
             workstream_id TEXT PRIMARY KEY, portfolio TEXT NOT NULL CHECK(portfolio IN ('commercial','technology','core')),
@@ -94,7 +119,10 @@ class Store:
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status,id);
         CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
         CREATE INDEX IF NOT EXISTS idx_reservations_day ON model_reservations(day);
-        """)
+        """
+        for statement in schema_sql.split(";"):
+            if statement.strip():
+                self.db.execute(statement)
         job_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)").fetchall()}
         for column, declaration in (
             ("lane", "TEXT NOT NULL DEFAULT 'operations'"),
@@ -111,7 +139,11 @@ class Store:
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_lane_queue ON jobs(status,lane,priority,id)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_owner_status ON jobs(owner_telegram_user_id,status,id)")
-        self.db.commit()
+
+    def create_backup(self, now=None):
+        with self._db_lock:
+            return snapshot(self.db, self.path, now=now)
+
 
 
     @staticmethod

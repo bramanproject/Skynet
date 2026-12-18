@@ -1,10 +1,10 @@
 # SKYNET 0.4.0 runtime foundation
 
-This is a technical foundation, not a deployed agent or revenue-generating system. It includes a SQLite queue, event/usage ledger, daily UTC scheduler, configurable OpenAI-compatible Chat Completions client, atomic local spend reservations, Telegram owner allowlist and pause/resume/status/task commands.
+A limited server pilot exists; this code is the runtime foundation, not a verified revenue-generating system. It includes a SQLite queue, event/usage ledger, daily UTC scheduler, configurable OpenAI-compatible Chat Completions client, atomic local spend reservations, Telegram owner allowlist and pause/resume/status/task commands.
 
 ## Configure
 
-Set secrets only in Railway Variables or a local untracked `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`. ChatGPT subscriptions do not include API credits. Model availability must be checked against the API account. API budget defaults to zero; configure a positive daily budget and current per-token rates only after owner approval.
+Set secrets only in Railway Variables or a local untracked `.env`: `OPENAI_API_KEY`, `OPENAI_MODEL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`. ChatGPT subscriptions do not include API credits. Model availability must be checked against the API account. API budget defaults to zero; configure positive daily and monthly budgets and current per-token rates only after owner approval.
 
 For Railway, mount a persistent volume at `/data` and set `SKYNET_DB_PATH=/data/skynet.sqlite3` (this is now the default). Attach a Railway volume at `/data`; without that volume, SQLite state can still be lost when the container is recreated.
 
@@ -42,3 +42,8 @@ The current Telegram adapter is text-only and supports /status, /pause, /resume,
 ## Human-verification handoff foundation
 
 The SQLite store now has a persistent human-handoff record foundation. It stores only a sanitized HTTPS origin, not URL paths, query strings or session tokens. An owner's report that they completed a challenge is not treated as provider verification; a trusted provider adapter must confirm it. The detector, browser/provider adapter, Telegram notifications and task-resume integration are not yet implemented, and CI for the latest handoff changes is pending.
+
+
+## Local database recovery
+
+Schema version 1 uses PRAGMA user_version; existing unversioned databases are copied before the transactional migration. Startup checks SQLite integrity and foreign keys, and refuses a newer schema. The runtime creates one verified local backup per UTC day, up to three daily copies and the newest pre-migration snapshot, in the database directory's `backups/` folder. Snapshots use SQLite online backup (including committed WAL data), atomic non-overwriting publication and mode 0600. A snapshot is limited to 32 MiB with 32 MiB free-space headroom. Backups on the same Railway volume do not protect against loss of that volume. Offsite encrypted backup is not implemented. Recovery is offline: stop runtime, restore into a new filename using `skynet_runtime.backup.restore_to_new_file`, verify, then explicitly switch database path. Never replace an active database or automatically replay restored external operations. Official test runner remains `python -B -m unittest discover -s tests -v`.
