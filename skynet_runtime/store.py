@@ -634,6 +634,27 @@ class Store:
             owned.append(item)
         return owned
 
+    def recent_owner_dialogue(self, owner_id, before_job_id, limit=3):
+        """Only completed prior dialogue turns, scoped to a verified owner ID."""
+        if type(owner_id) is not int or owner_id <= 0 or type(before_job_id) is not int or before_job_id <= 0:
+            raise ValueError("Invalid dialogue scope.")
+        limit = max(1, min(int(limit), 3))
+        with self._db_lock:
+            rows = self.db.execute(
+                "SELECT payload,result FROM jobs WHERE owner_telegram_user_id=? AND kind='owner_prompt' "
+                "AND status='done' AND id<? ORDER BY id DESC LIMIT ?",
+                (owner_id, before_job_id, limit)).fetchall()
+        turns = []
+        for row in reversed(rows):
+            try:
+                payload = json.loads(row["payload"])
+                text = payload.get("text") if isinstance(payload, dict) else None
+                if isinstance(text, str):
+                    turns.append({"user": text[:600], "assistant": (row["result"] or "")[:800]})
+            except (ValueError, TypeError):
+                continue
+        return turns
+
     def get_owner_job(self, job_id, telegram_user_id):
         if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
             raise ValueError("job_id must be a positive integer.")
