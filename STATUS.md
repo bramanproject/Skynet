@@ -107,6 +107,6 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 ## 2026-12-18 — finance ledger foundation
 - [x] Added SQLite financial_entries ledger with integer minor units and pending/confirmed/voided status. Only confirmed entries with evidence count as actual cash inflows/outflows; pending pipeline/estimates are excluded.
 - [x] Added record, confirm, void and currency-summary methods plus tests/test_company_finance.py.
-- [x] CI run 192 SUCCESS for Store implementation and run 193 SUCCESS including new ledger tests. Run 194 is checking an additional ASCII-only currency-code validation change; exact latest-head result pending.
+- [x] CI run 192 SUCCESS for Store implementation and run 193 SUCCESS including new ledger tests. Run 194 SUCCESS for the additional ASCII-only currency-code validation change: https://github.com/bramanproject/Skynet/actions/runs/50225726078.
 - [ ] No bank/payment integration, live financial balance, revenue collection, investment proposal approval or finance dashboard exists.
 - [ ] Do not buy server/GPU yet. Current combined Railway + model API ceiling remains USD 15/month. ChatGPT Plus is optional for ChatGPT work and does not replace API billing or deploy Skynet.
