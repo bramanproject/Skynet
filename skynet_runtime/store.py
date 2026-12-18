@@ -1157,6 +1157,15 @@ class Store:
             jobs={r['status']:r['n'] for r in self.db.execute("SELECT status,COUNT(*) n FROM jobs GROUP BY status")}; calls,cost=self.usage_today(); p=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); last=self.db.execute("SELECT created_at,event,level FROM events ORDER BY id DESC LIMIT 1").fetchone()
             outbox={r["status"]:r["n"] for r in self.db.execute("SELECT status,COUNT(*) n FROM notification_outbox GROUP BY status")}
             return {"jobs":jobs,"notifications":outbox,"research_sources":self.research_source_summary(),"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
+    def reserve_free_probe(self):
+        # One durable reservation per UTC day, including failed attempts.
+        with self._db_lock, self.db:
+            day = self.now()[:10]
+            return self.db.execute(
+                "INSERT OR IGNORE INTO settings(key,value) VALUES(?, '1')",
+                ("free_probe:" + day,)
+            ).rowcount == 1
+
     def is_paused(self):
         with self._db_lock:
             row=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); return bool(row and row['value']=='1')

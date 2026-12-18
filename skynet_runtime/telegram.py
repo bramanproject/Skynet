@@ -11,6 +11,18 @@ log = logging.getLogger(__name__)
 MAX_OWNER_MESSAGE_CHARS = 12000
 
 
+# Exact, read-only shortcuts. Never interpret partial matches as actions.
+_LOCAL = {
+    "что с сервером": "/status", "как работает скайнет": "/status",
+    "как дела": "/status", "статус": "/status",
+    "задачи": "/tasks", "покажи мои задачи": "/tasks", "что в очереди": "/tasks",
+    "покажи заказы": "/inbox", "мои заказы": "/inbox", "заказы": "/inbox",
+    "что с источниками": "/sources", "источники": "/sources",
+    "сколько заработали": "/finance RUB", "финансы": "/finance RUB",
+    "меню": "/panel", "помощь": "/panel",
+}
+
+
 class TelegramBot:
     def __init__(self, settings, store):
         self.s = settings
@@ -98,14 +110,17 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
+        text = _LOCAL.get(phrase, text)
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
         funded = getattr(self.s, "funded_model_ready", True)
         if command == "/id":
             self.send(chat_id, f"Ваш Telegram ID\n{user_id}")
-        elif command in ("/start", "/help", "/panel") or text.casefold() in {"помощь","меню"} or (not funded and text.casefold() == "привет"):
+        elif command in ("/start", "/help", "/panel") or (not funded and text.casefold() == "привет"):
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
+                "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
@@ -115,7 +130,7 @@ class TelegramBot:
                 "/fetch и ссылка — чтение разрешённой страницы\n"
                 + ("ИИ настроен. Напиши вопрос или используй /opportunity и ссылку."
                    if funded else "Платный ИИ выключен. Доступны команды пульта."))
-        elif command == "/status" or text.casefold() in {"статус", "как дела", "как дела?"}:
+        elif command == "/status":
             status = self.store.status()
             jobs = status["jobs"]
             self.send(chat_id,

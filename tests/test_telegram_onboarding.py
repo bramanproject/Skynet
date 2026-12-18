@@ -106,3 +106,24 @@ class PrivatePanel(unittest.TestCase):
                 db.close()
             finally:
                 upgraded.close()
+
+    def test_owner_shortcuts_match_read_only_commands(self):
+        self.setup_bot("42")
+        for phrase, command in [("Что с сервером?", "/status"), ("Что  в очереди?!", "/tasks"),
+                                ("покажи заказы", "/inbox"), ("источники", "/sources"),
+                                ("Сколько заработали?", "/finance RUB")]:
+            self.message(command)
+            expected = self.bot.send.call_args
+            self.bot.send.reset_mock()
+            self.message(phrase)
+            self.assertEqual(self.bot.send.call_args, expected)
+        self.assertIsNone(self.store.next_job())
+
+    def test_shortcuts_do_not_grant_access_or_execute_actions(self):
+        self.setup_bot("42")
+        self.message("финансы", uid=17)
+        self.message("заказы", chat={"type":"group","id":42})
+        self.bot.send.assert_not_called()
+        self.message("покажи заказы и /pause")
+        self.assertIn("не сохранён", self.bot.send.call_args.args[1])
+        self.assertFalse(self.store.is_paused())
