@@ -1,5 +1,11 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Live activity summaries and separate scheduled search
+
+Railway deployment 3d308764-a65a-446c-9a60-391af72d0f46 SUCCESS at beaa2d1cfc980d0b66290673ee4dfe87c41d935e after 171 local tests and GitHub CI 50363530471. Startup verified schema 4, daily local backup, Telegram enabled, funded model disabled and zero configured sources. /brief or «сводка» shows local activity. Scheduled checks at 20:00 Moscow suppress empty reports. End-to-end delivery of the new report is not yet observed. See README_RUNTIME.md.
+
+A separate active ChatGPT automation searches public project listings at 10:00 and 18:00 Europe/Moscow, first scheduled 19 December 2026 at 10:00. Reports in a separate ChatGPT chat. No Telegram bridge, external outreach, paid calls or autonomous coding. Check existing schedule before creating any new task. Next assess actual search results and free model eligibility. Do not copy Telegram content into ChatGPT or Git logs.
+
 ## 2026-12-18 · Live Russian shortcuts and private draft release
 
 Railway production beecb577-73aa-4198-b860-75a06168381f SUCCESS at bc112a094cc575c5defa064c5d992001add1b9b0 after CI 50361197528. Startup logs verified schema 4, local daily SQLite backup on the same volume, Telegram enabled, funded model disabled, configured sources zero. Previous deployment 7cbcbf04-890d-4155-b06c-d376423e2768. No post-update owner round trip verified. See DECISIONS.md for ongoing Railway delegation. Keep paid actions and client outreach subject to owner approval.
