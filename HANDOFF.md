@@ -1,5 +1,7 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+> **Current snapshot and external review:** read [REVIEW_START_HERE.md](REVIEW_START_HERE.md) first. Older dated sections are historical and may be superseded. Latest next action: confirm initial Railway pilot (source already attached in staged config), then verify live service; no paid model use yet.
+
 ## First action for any new chat/model
 Read `CONTEXT_PROTOCOL.md`, `STATUS.md`, this file, `NEXT_EXECUTION.md`, `DECISIONS.md`, and the latest `CHAT_LOG/` entry. Then inspect the current branch HEAD, PR #1 and latest Actions result. GitHub is the canonical source of truth; do not rely on partial chat history or ask the owner to restate requirements.
 
@@ -200,3 +202,9 @@ Verification: combined code checkpoint 30c7e4cce54c3a5c7fdec00fa7ce80ede6f01a1d 
 - No live Railway, external API or Telegram operation; no paid deployment. Next: verify CI, attach pinned tested source when owner grants GitHub access, configure secrets in Railway, confirm pilot deployment. Existing budget ceiling unchanged.
 
 Verified CI: runs 50232007322 and 50232012233 on code commit 8090d61d1dfd71fda2f10440a0d5bb3eb43e75d5 succeeded: all 88 Python tests and isolated Docker startup/recreation smoke test with retained SQLite volume. https://github.com/bramanproject/Skynet/actions/runs/50232012233. Railway itself remains untested and undeployed.
+
+
+## 2026-12-18 — source attachment and independent review
+- Owner completed Railway GitHub authorization; staged attachment succeeded and readback confirms repo bramanproject/Skynet, active engineering branch, pinned tested SHA 8090d61d1dfd71fda2f10440a0d5bb3eb43e75d5, /data volume 500 MB, patch 8 changes, non-destructive. No deployment accepted, no live service, no API/Telegram keys verified. Explicit owner confirmation required for apply/deploy.
+- Owner asks for independent Astra review via Sintx AI. Added REVIEW_START_HERE.md as concise current snapshot and audit brief. Read-only access or sanitized selected export only; never publish private repo or share secrets. External model's advice is a proposal until verified and approved. Continuous full-chat capture is not implemented; repository retains curated checkpoints.
+- Next: ask owner for explicit consent to initial no-API Railway pilot, verify live startup and volume, then guide secure model/Telegram setup and spend limits. Keep main and pinned source unchanged until review/testing gates.
