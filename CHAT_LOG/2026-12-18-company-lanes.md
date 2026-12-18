@@ -1,0 +1,39 @@
+# 2026-12-18 — Railway explanation and parallel company implementation
+
+## Owner question
+The owner asked what Railway does and said to continue implementation.
+
+## Railway clarification
+Railway is the hosting/deployment platform for the Skynet runtime. GitHub stores source code and history; Railway builds and runs the containers, stores persistent runtime data on attached volumes, holds environment variables/secrets, exposes logs/metrics and can run long-lived workers and scheduled jobs. It is not an AI model and does not provide ChatGPT subscription access or model API credits. Current Railway project is not deployed.
+
+Official Railway docs reviewed:
+- Services and persistent services: https://docs.railway.com/services
+- Build and deploy primitives: https://docs.railway.com/build-deploy
+- Volumes: https://docs.railway.com/volumes/reference
+- Background workers and cron: https://railway.com/guides/cron-workers-queues
+
+## Code implementation
+Working branch: reconcile/0.4.0-security-hardening-current
+
+Commits:
+- 0d0a8bd: added persistent company_workstreams and investment_proposals schemas; additive migration for lane metadata on existing jobs table.
+- ab063e3: added enqueue lane, priority, workstream and idempotency metadata; atomic lane-aware claims with capacity reservation.
+- c83052f: replaced single job execution loop with four bounded workers. Lane caps: revenue 2, delivery 2, operations 1, engineering 1, research 1, core 1; global cap 4. Two slots remain available for commercial work while commercial tasks are waiting.
+- 99aaac6: added tests for workstream persistence, explicit owner investment decisions, proposal validation, queue idempotency and commercial reserve behavior.
+- Documentation commits: NEXT_EXECUTION, HANDOFF, STATUS and CHANGELOG updated.
+
+CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/runs/50226298307. At time of this log it was in progress; no green claim.
+
+## Boundaries
+- Investment proposals are records only. A model cannot approve spending.
+- No payments, GPU purchase, deployment or external account action were added.
+- No live Railway service, persistent volume, Telegram bot or model credentials.
+- Lane architecture exists in code but is not active until runtime is deployed.
+- Branch remains unmerged; security review and ancestry reconciliation remain required.
+
+## Next actions
+1. Inspect run 206 and fix failures.
+2. Add migration tests from an older jobs schema and concurrent worker-claim tests.
+3. Add typed task-intent routing into lanes only after safe classification.
+4. Add owner-scoped task/portfolio status reporting and cancellation.
+5. Continue the commercial opportunity/delivery pipeline without allowing R&D to consume reserved delivery capacity.
