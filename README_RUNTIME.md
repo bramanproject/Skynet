@@ -37,3 +37,8 @@ See [`CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`](CAPABILITY_EVOLUTION_AND_SERVICE
 Telegram is intended to become the first owner control plane, with a future private Skynet web/mobile app reusing the same backend command, job, approval and audit services. The detailed design is in CONTROL_CENTER_AND_HUMAN_VERIFICATION.md.
 
 The current Telegram adapter is text-only and supports /status, /pause, /resume, /run and /fetch. Voice transcription, forum-topic routing, CAPTCHA/human-verification handoff, service/subscription inventory, approval ledger, payment-method changes and the web dashboard are not implemented. Do not assume a listed future feature is available.
+
+
+## Human-verification handoff foundation
+
+The SQLite store now has a persistent human-handoff record foundation. It stores only a sanitized HTTPS origin, not URL paths, query strings or session tokens. An owner's report that they completed a challenge is not treated as provider verification; a trusted provider adapter must confirm it. The detector, browser/provider adapter, Telegram notifications and task-resume integration are not yet implemented, and CI for the latest handoff changes is pending.
