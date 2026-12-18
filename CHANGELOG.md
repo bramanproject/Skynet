@@ -78,5 +78,5 @@
 - Added atomic lane-capacity scheduling and a four-worker runtime pool, reserving two slots for commercial work while commercial tasks are queued.
 - Added tests for portfolio persistence, proposal approval boundaries and commercial queue protection. Run 206 exposed an incorrect test expectation; corrected in fd217e7, with CI run 212 SUCCESS. Additional migration/concurrent-claim tests were added in e0e89c9; CI run 213 pending.
 
-- Routed owner Telegram prompts into the core lane and safe-fetch jobs into the research lane; added message-derived idempotency keys and replay regression coverage. CI run 214 in progress.
+- Routed owner Telegram prompts into the core lane and safe-fetch jobs into the research lane; added message-derived idempotency keys and replay regression coverage. CI run 214 SUCCESS on commit 94bc1c5.
 
