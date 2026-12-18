@@ -70,3 +70,7 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 ## 2026-12-18 — Scope of the second Railway pilot
 
 The owner explicitly chose option 1 to install the tested update on Railway with restart and database backup. This covers the existing service with no paid API, no plan or budget change. The application takes verified local SQLite copies on the mounted volume. This decision does not enable later automatic deployments, paid synthesis, external messages, or customer actions. The ChatGPT Work model choice is independent of the server's API configuration.
+
+## 2026-12-18 · Private control boundary and release approval
+
+The owner authorized the tested private Telegram panel upgrade on Railway. Keep the privileged control bot isolated from both customer conversations and channel publishing. Keep customer intake and publishing independent of each other. Evaluate one first-person channel initially, with copying and privacy safeguards. This is a concept evaluation only. No additional infrastructure, SIM purchase, public posting or paid API activation was approved.

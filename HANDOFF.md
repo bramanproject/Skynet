@@ -1,5 +1,13 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · Railway panel installed · Telegram pending
+
+Owner approved the Railway update. Pinned engineering release 350af1ccd752559b52cbf1a23b5eb9f8d968b57b passed [GitHub CI](https://github.com/bramanproject/Skynet/actions/runs/50288630427) and 152 local tests. Railway deployment d8ffccba-a8d6-4eac-b96c-d825bdf0e341 reported SUCCESS, one healthy replica. Logs at 12:15 UTC confirmed pre-migration SQLite backup at v3, startup at v4 as UID 10001, and daily local backup verification. No offsite backup verified. Paid model, Telegram and sources inactive at startup.
+
+Next, owner rotates the bot credential in BotFather and sets only a fresh TELEGRAM_BOT_TOKEN directly in Railway. Never reuse or record a credential from chat. After /id in private, owner sets TELEGRAM_ALLOWED_USER_IDS to their own numeric ID and applies changes. Check /panel and /status with the owner. No live pairing confirmed at this checkpoint.
+
+The owner requests separate control, client and publishing roles. Only control is installed. [Diary experiment](research/TELEGRAM_CHANNEL_PILOT.md) covers one proposed channel, first-person draft, copying risk and publication boundaries. No public deployment, posts, spending or customer outreach authorized. Earlier entries below are historical.
+
 ## 2026-12-18 · Private owner panel and public channel proposal
 
 Runtime candidate 4ea78908d0d48ab9bbc077cfbd9abc58a1464d7b on reconcile/0.4.0-security-hardening-current passed [CI 50288445699](https://github.com/bramanproject/Skynet/actions/runs/50288445699), 152 Python tests and Docker restart. Private self-ID mode with token only, explicit numeric allowlist for administration, no public replies, local /panel and /status with paid model disabled. Tested v3 to v4 migration and pre-migration backup locally.
