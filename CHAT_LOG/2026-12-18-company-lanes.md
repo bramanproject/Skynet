@@ -49,5 +49,5 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 - Telegram safe-fetch requests enter the research lane.
 - Both derive an idempotency key from chat ID and message ID, preventing duplicate jobs after update replay.
 - Added regression coverage for repeated Telegram updates.
-- CI run 214 was in progress at this checkpoint: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
+- CI run 214 SUCCESS on commit 94bc1c5: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
 
