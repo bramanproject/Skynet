@@ -141,3 +141,10 @@ Do not expose /services, /approvals or other commands until their backend functi
 - Both use Telegram chat/message-derived idempotency keys so a replay after restart or polling retry cannot create duplicate work.
 - Regression test added for replayed Telegram updates. CI run 213 passed the preceding portfolio/migration/concurrency checkpoint; run 214 SUCCESS on commit 94bc1c5 for Telegram routing/idempotency: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
 
+## Owner task control — implementation checkpoint
+- Added an indexed owner_telegram_user_id column to jobs, populated from Telegram task payloads at enqueue time.
+- Added owner-scoped task history and queued-only cancellation. Running/completed jobs cannot be cancelled through this interface; another owner's task IDs are rejected.
+- Added private Telegram /tasks and /cancel <id> commands. They use backend ownership checks; no cross-user task disclosure.
+- Added tests for owner isolation, queued-vs-running cancellation and Telegram commands. CI for commits 80d55ec through 06048be is in progress; verify the latest run before claiming this feature is green.
+- Next: test restart recovery and cancellation race behavior; add read-only company portfolio and investment-proposal review commands; do not expose investment approval through a generic command until exact proposal review and owner decision wording are implemented.
+
