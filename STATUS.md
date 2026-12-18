@@ -125,5 +125,5 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 ## Telegram queue routing — 18.12.2026
 - [x] Owner text requests routed to core lane; safe fetch requests routed to research lane.
 - [x] Telegram update idempotency key prevents duplicate queue entries for the same chat/message.
-- [ ] CI run 214 for Telegram routing/idempotency is in progress.
+- [x] CI run 214 passed on commit 94bc1c5 for Telegram routing/idempotency:
 
