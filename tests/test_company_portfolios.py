@@ -82,6 +82,27 @@ class CompanyPortfolioTests(unittest.TestCase):
         self.assertEqual(third["lane"], "revenue")
 
 
+    def test_owner_can_list_only_their_jobs_and_cancel_only_queued_jobs(self):
+        owned_queued = self.store.enqueue(
+            "owner_prompt", {"telegram_user_id": 111, "text": "queued"}, lane="core"
+        )
+        owned_running = self.store.enqueue(
+            "owner_prompt", {"telegram_user_id": 111, "text": "running"}, lane="core"
+        )
+        other_user = self.store.enqueue(
+            "owner_prompt", {"telegram_user_id": 222, "text": "private"}, lane="core"
+        )
+        self.store.next_job(max_active=4, commercial_reserve=0)
+        tasks = self.store.list_owner_jobs(111)
+        self.assertEqual({task["id"] for task in tasks}, {owned_queued, owned_running})
+        self.assertNotIn(other_user, {task["id"] for task in tasks})
+        self.assertFalse(self.store.cancel_owner_job(owned_queued, 222))
+        self.assertTrue(self.store.cancel_owner_job(owned_queued, 111))
+        self.assertFalse(self.store.cancel_owner_job(owned_running, 111))
+        statuses = {task["id"]: task["status"] for task in self.store.list_owner_jobs(111)}
+        self.assertEqual(statuses[owned_queued], "cancelled")
+        self.assertEqual(statuses[owned_running], "running")
+
     def test_legacy_jobs_schema_is_migrated_additively(self):
         legacy_path = os.path.join(self.tmp.name, "legacy.sqlite3")
         legacy = sqlite3.connect(legacy_path)
