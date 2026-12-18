@@ -22,7 +22,15 @@
 3. Review tool loop for provider compatibility, malformed provider responses, call IDs, prompt injection boundaries and audit completeness.
 4. Keep archived `run_tests` disabled. Never run agent-authored Python in the trusted unit-test runner.
 
-## Next architecture task — free/public data collection
+## Next architecture task — capability evolution and service operations
+1. Complete CI for latest malformed-provider-response hardening commits; review the entire tool loop and reconcile branch ancestry with main.
+2. Implement persistent capability registry, proposal/backlog schema and search-before-build workflow.
+3. Implement knowledge promotion/expiry so temporary news does not pollute durable memory; preserve reusable solutions, tool contracts and failure lessons.
+4. Implement isolated self-improvement pipeline: branch/sandbox → generated module → tests/static/security checks → PR → explicit deployment gate → rollback. No direct production self-edit.
+5. Implement service catalog and account-operation plan objects; initially read-only research and draft setup plans only.
+6. Implement scoped approval ledger and secret-manager integration before any real account creation or paid action. Payments remain individually approved and no identity/KYC bypass is allowed.
+7. Then build quota-aware high-volume source ingestion with rate/concurrency limits, caching, deduplication, provenance and backoff.
+
 Owner direction: maximize useful information from free/public sources, while respecting their quotas and terms. Build a dedicated ingestion layer rather than raising the two-call limit blindly:
 - source registry with exact host, allowed paths, terms/robots policy, quota and concurrency settings;
 - per-source token bucket/rate limiter and bounded concurrency;
