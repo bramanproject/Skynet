@@ -40,6 +40,13 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(settings.telegram_allowed_user_ids, frozenset({123, 456}))
         self.assertEqual(settings.daily_budget_usd, 0)
 
+    def test_funded_model_readiness_fails_closed_for_nonfinite_budget(self):
+        for value in ("NaN", "Infinity", "-Infinity", "0"):
+            self.assertFalse(self.settings(OPENAI_DAILY_BUDGET_USD=value).funded_model_ready)
+        self.assertTrue(self.settings().funded_model_ready)
+        self.assertFalse(self.settings(OPENAI_INPUT_USD_PER_1M="0").funded_model_ready)
+        self.assertEqual(self.settings(TELEGRAM_ALLOWED_USER_IDS="0,123,²").telegram_allowed_user_ids, frozenset({123}))
+
     def test_queue_lifecycle(self):
         job_id = self.store.enqueue("owner_prompt", {"text": "hello"})
         job = self.store.next_job()
