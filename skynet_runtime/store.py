@@ -549,8 +549,6 @@ class Store:
                     self.db.commit()
                     return None
                 limits = lane_limits or {"revenue":2,"delivery":2,"operations":1,"engineering":1,"research":1,"core":1}
-                commercial_pending = self.db.execute(
-                    "SELECT 1 FROM jobs WHERE status='queued' AND lane IN ('revenue','delivery') LIMIT 1").fetchone() is not None
                 noncommercial_active = sum(n for lane,n in active_by_lane.items() if lane not in {"revenue","delivery"})
                 candidates = self.db.execute(
                     "SELECT * FROM jobs WHERE status='queued' ORDER BY priority ASC,id ASC LIMIT 100").fetchall()
@@ -559,7 +557,7 @@ class Store:
                     lane = candidate["lane"]
                     if active_by_lane.get(lane, 0) >= limits.get(lane, 1):
                         continue
-                    if lane not in {"revenue","delivery"} and commercial_pending and noncommercial_active >= max(0, max_active-commercial_reserve):
+                    if lane not in {"revenue","delivery"} and noncommercial_active >= max(0, max_active-commercial_reserve):
                         continue
                     row = candidate
                     break
