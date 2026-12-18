@@ -115,3 +115,12 @@ Do not expose /services, /approvals or other commands until their backend functi
 6. Connect AI Model Lab to benchmark and time-boxed experiment workflow. Compare rented/API compute with self-hosted GPUs using utilization and cost per successful task before any purchase proposal.
 7. Only after actual cashflow and reserve data exist, propose a reinvestment percentage and runway policy for explicit owner approval. Until then keep the existing USD 15/month combined Railway + model API ceiling; no GPU/server purchase is authorized.
 8. Preserve independent security/release gates and current branch reconciliation requirement; no deployment or revenue claims without evidence.
+
+
+## Finance and owner enablement — new implementation checkpoint
+1. Verify CI run 194 for the latest ASCII currency validation change; fix any regression before extending the ledger.
+2. Add owner-scoped company portfolio/task records and independent work lanes so revenue/delivery work and R&D can be scheduled without starving one another.
+3. Add investment proposal records with baseline, alternatives, total cost, success criteria, stop conditions and explicit owner decision; no auto-approval or spending authority for the model.
+4. Add verified cashflow reporting and reserve calculations; keep pending leads/forecasts separate from realized cash.
+5. Add read-only reporting in Telegram only after backend methods and authorization tests exist.
+6. Do not deploy/buy compute until branch ancestry/security gates pass. Keep current USD 15/month combined Railway + API ceiling until owner explicitly changes it.
