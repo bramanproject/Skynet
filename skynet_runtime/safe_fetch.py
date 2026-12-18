@@ -1,6 +1,7 @@
 """HTTPS fetch with host allowlisting, DNS pinning, and per-hop redirect checks."""
 from __future__ import annotations
 
+import hashlib
 import http.client
 import ipaddress
 import socket
@@ -144,6 +145,7 @@ def fetch_https(
             raw = b"".join(chunks)
             return {
                 "status": response.status,
+                "raw_sha256": hashlib.sha256(raw).hexdigest(),
                 "content_type": response.getheader("Content-Type"),
                 "final_url": current_url,
                 "text": raw.decode("utf-8", errors="replace")[:30000],

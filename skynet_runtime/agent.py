@@ -156,6 +156,11 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "source_collect":
+            from .source_registry import collect_source
+            if self.settings is None:
+                raise RuntimeError("Source configuration not available")
+            return collect_source(self.store, self.settings, job["payload"].get("url",""))
         if job["kind"] == "opportunity_review":
             return self.review_opportunity(job["payload"].get("url", ""))
         if job["kind"] == "daily_research":

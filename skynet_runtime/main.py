@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from .agent import Agent
 from .config import Settings
 from .commercial_scheduler import schedule_commercial_reviews
+from .source_registry import schedule_evidence
 from .model_guarded import OpenAICompatibleClient
 from .store import Store
 from .telegram import TelegramBot
@@ -114,6 +115,8 @@ def main():
     next_backup_attempt = 0.0
     last_daily_date = None
     last_commercial_date = None
+    last_evidence_date = None
+    next_evidence_attempt = 0.0
     while True:
         now = datetime.now(timezone.utc)
         if last_backup_date != now.date().isoformat() and time.monotonic() >= next_backup_attempt:
@@ -134,6 +137,15 @@ def main():
             )
             store.event("info", "daily_job_scheduled", {"job_id": jid})
             last_daily_date = now.date().isoformat()
+        if now.hour >= s.daily_hour_utc and last_evidence_date != now.date().isoformat() and time.monotonic() >= next_evidence_attempt and not store.is_paused():
+            try:
+                jobs = schedule_evidence(store, s, now)
+                if jobs:
+                    store.event("info", "source_collection_scheduled", {"job_ids":jobs})
+                last_evidence_date = now.date().isoformat()
+            except Exception as exc:
+                log.warning("Source scheduler failed: %s", type(exc).__name__)
+                next_evidence_attempt = time.monotonic()+300
         if now.hour >= s.daily_hour_utc and last_commercial_date != now.date().isoformat() and not store.is_paused():
             try:
                 jobs = schedule_commercial_reviews(store, s, now)

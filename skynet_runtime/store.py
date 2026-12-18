@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from .backup import snapshot, verify_database
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class Store:
@@ -24,13 +24,19 @@ class Store:
             verify_database(self.db)
             if version < SCHEMA_VERSION:
                 if existing:
-                    snapshot(self.db, self.path, pre_migration=True)
+                    snapshot(self.db, self.path, pre_migration=version+1)
                 self.db.execute("BEGIN IMMEDIATE")
                 # Recheck after acquiring the write lock.
-                if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                current = self.db.execute("PRAGMA user_version").fetchone()[0]
+                if current > SCHEMA_VERSION:
+                    raise RuntimeError("Database schema is newer than this runtime")
+                if current < 1:
                     self._migrate_v1()
-                    verify_database(self.db)
                     self.db.execute("PRAGMA user_version=1")
+                if current < 2:
+                    self._migrate_v2()
+                    self.db.execute("PRAGMA user_version=2")
+                verify_database(self.db)
                 self.db.commit()
         except Exception:
             self.db.rollback()
@@ -139,6 +145,94 @@ class Store:
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_lane_queue ON jobs(status,lane,priority,id)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_owner_status ON jobs(owner_telegram_user_id,status,id)")
+
+    def _migrate_v2(self):
+        self.db.execute("""CREATE TABLE IF NOT EXISTS research_sources(
+            url TEXT PRIMARY KEY, host TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+            registered_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            last_attempt_day TEXT, fetched_at TEXT, final_url TEXT, content_type TEXT,
+            raw_sha256 TEXT, text_sha256 TEXT, evidence_text TEXT, changed_at TEXT,
+            seen_count INTEGER NOT NULL DEFAULT 0)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS source_fetch_attempts(
+            day TEXT NOT NULL, url TEXT NOT NULL REFERENCES research_sources(url),
+            host TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK(status IN ('reserved','collected','failed')),
+            PRIMARY KEY(day,url))""")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_source_attempt_host_day ON source_fetch_attempts(day,host)")
+
+    def sync_research_sources(self, sources):
+        """Trusted configuration only. Model output cannot authorize network access."""
+        if len(sources)>5 or len({u for u,h in sources}) != len(sources):
+            raise ValueError("Too many or duplicate configured sources")
+        now = self.now()
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                known = {r[0] for r in self.db.execute("SELECT url FROM research_sources")}
+                if len(known | {u for u,h in sources}) > 30:
+                    raise RuntimeError("Research source registry capacity reached")
+                self.db.execute("UPDATE research_sources SET active=0 WHERE active=1")
+                for url, host in sources:
+                    self.db.execute("INSERT INTO research_sources(url,host,registered_at,updated_at) VALUES(?,?,?,?) "
+                                    "ON CONFLICT(url) DO UPDATE SET host=excluded.host,active=1,updated_at=excluded.updated_at",
+                                    (url,host,now,now))
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def reserve_source_fetch(self, url, host):
+        day = self.today()
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT active,host FROM research_sources WHERE url=?", (url,)).fetchone()
+                if row is None or not row["active"] or row["host"] != host:
+                    raise ValueError("Source is not approved in the active registry")
+                self.db.execute("DELETE FROM source_fetch_attempts WHERE day<?", ((datetime.now(timezone.utc)-timedelta(days=30)).date().isoformat(),))
+                existing = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=? AND url=?", (day,url)).fetchone()[0]
+                total = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=?", (day,)).fetchone()[0]
+                domain = self.db.execute("SELECT COUNT(*) FROM source_fetch_attempts WHERE day=? AND host=?", (day,host)).fetchone()[0]
+                if existing or total>=5 or domain>=2:
+                    self.db.commit()
+                    return None
+                self.db.execute("INSERT INTO source_fetch_attempts(day,url,host) VALUES(?,?,?)", (day,url,host))
+                self.db.execute("UPDATE research_sources SET last_attempt_day=? WHERE url=?", (day,url))
+                self.db.commit()
+                return day
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def settle_source_fetch(self, url, day, evidence=None):
+        now = self.now()
+        with self._db_lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT active,text_sha256,changed_at FROM research_sources WHERE url=?", (url,)).fetchone()
+                success = evidence is not None and row is not None and row["active"]
+                cur = self.db.execute("UPDATE source_fetch_attempts SET status=? WHERE day=? AND url=? AND status='reserved'",
+                                      ("collected" if success else "failed",day,url))
+                if cur.rowcount != 1:
+                    self.db.commit()
+                    return False
+                if success:
+                    changed = row["text_sha256"] != evidence["text_sha256"]
+                    self.db.execute("UPDATE research_sources SET fetched_at=?,final_url=?,content_type=?,raw_sha256=?,"
+                                    "text_sha256=?,evidence_text=?,changed_at=?,seen_count=seen_count+1 WHERE url=?",
+                                    (now,evidence["final_url"],evidence["content_type"],evidence["raw_sha256"],
+                                     evidence["text_sha256"],evidence["text"],now if changed else row["changed_at"],url))
+                self.db.commit()
+                return bool(success)
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def research_source_summary(self):
+        with self._db_lock:
+            return dict(self.db.execute("SELECT count(*) AS registered,coalesce(sum(active),0) AS active,"
+                                        "coalesce(sum(CASE WHEN fetched_at IS NOT NULL THEN 1 ELSE 0 END),0) AS collected "
+                                        "FROM research_sources").fetchone())
 
     def create_backup(self, now=None):
         with self._db_lock:
@@ -951,7 +1045,7 @@ class Store:
         with self._db_lock:
             jobs={r['status']:r['n'] for r in self.db.execute("SELECT status,COUNT(*) n FROM jobs GROUP BY status")}; calls,cost=self.usage_today(); p=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); last=self.db.execute("SELECT created_at,event,level FROM events ORDER BY id DESC LIMIT 1").fetchone()
             outbox={r["status"]:r["n"] for r in self.db.execute("SELECT status,COUNT(*) n FROM notification_outbox GROUP BY status")}
-            return {"jobs":jobs,"notifications":outbox,"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
+            return {"jobs":jobs,"notifications":outbox,"research_sources":self.research_source_summary(),"calls_today":calls,"estimated_cost_today_usd":round(cost,6),"paused":bool(p and p['value']=='1'),"last_event":dict(last) if last else None}
     def is_paused(self):
         with self._db_lock:
             row=self.db.execute("SELECT value FROM settings WHERE key='paused'").fetchone(); return bool(row and row['value']=='1')

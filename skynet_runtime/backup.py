@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 MIN_FREE_BYTES = 32 * 1024 * 1024
 DAILY_NAME = re.compile(r"skynet-\d{4}-\d{2}-\d{2}\.sqlite3")
-PRE_NAME = re.compile(r"skynet-pre-v1-\d{4}-\d{2}-\d{2}T\d{6}Z\.sqlite3")
+PRE_NAME = re.compile(r"skynet-pre-v\d+-\d{4}-\d{2}-\d{2}T\d{6}Z\.sqlite3")
 
 
 def verify_database(db):
@@ -75,7 +75,7 @@ def snapshot(source, db_path, *, pre_migration=False, now=None):
     if not root.is_dir():
         raise RuntimeError("Backup destination is not a directory")
     os.chmod(root, 0o700)
-    name = ("skynet-pre-v1-" + now.strftime("%Y-%m-%dT%H%M%SZ") if pre_migration
+    name = (f"skynet-pre-v{int(pre_migration)}-" + now.strftime("%Y-%m-%dT%H%M%SZ") if pre_migration
             else "skynet-" + now.strftime("%Y-%m-%d")) + ".sqlite3"
     target = root / name
     if target.is_symlink():
