@@ -43,7 +43,14 @@ Main remains unchanged; do not merge before fresh green CI and security gates pa
 ## Data acquisition strategy
 Owner direction: maximize useful data from free/public sources and minimize paid model calls. Do not equate “free” with unlimited. Before high-volume collection, build per-source quota/rate/concurrency controls, caching/conditional requests, deduplication, source provenance and backoff. Use paid models primarily for synthesis and complex reasoning. Current fetch tool is deliberately limited and is not yet a bulk ingestion engine.
 
-## Capability evolution and external service operations
+## Capability registry implementation checkpoint
+- Added SQLite tables/methods in `skynet_runtime/store.py` for versioned capabilities, capability proposals, and knowledge items with optional expiry.
+- Registry records include lifecycle status, permissions, dependencies, docs/test evidence and last verification timestamp. Search returns active/approved capabilities first.
+- Proposal backlog stores recurrence count and source references.
+- Knowledge items store category, provenance, confidence and expiry; expired items are excluded from normal search and can be pruned.
+- Added `tests/test_capability_registry.py`; current registry/test commits are `5a79d08` and `19c6510`, awaiting fresh CI.
+- Still not connected to the LLM's decision loop; it cannot yet detect capability gaps and propose/implement tools automatically.
+
 - Owner wants Skynet to detect recurring capability gaps, search existing tools/knowledge, implement reusable modules, test/version them, and retain prior solutions rather than repeatedly rediscovering them.
 - Policy/design is documented in `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`: capability registry, engineering knowledge base, separate expiring research store, opportunity backlog, sandboxed code changes, tests/security review, PR/deploy gates and rollback.
 - Owner also wants Skynet eventually to discover/configure legitimate external services and accounts. This must use permitted provider flows, lawful phone/SIM services, least-privilege OAuth/secrets storage and no KYC/region/anti-abuse evasion.
