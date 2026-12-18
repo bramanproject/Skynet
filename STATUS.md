@@ -67,3 +67,11 @@ Main is unchanged. PR #1 is draft and unmerged. No Railway service is deployed. 
 - [x] Checked working-branch CI before this documentation checkpoint: GitHub Actions run 137 SUCCESS on commit 8567fd22d59adad8d4b23b867690d0b81170c1b4 (run URL: https://github.com/bramanproject/Skynet/actions/runs/50220135764). This run is the latest verified baseline observed before the new documentation commits.
 - [ ] Runtime implementation still has only the existing text-command Telegram bot. Voice notes, topics, CAPTCHA detection/handoff, services inventory, subscription management, approval ledger, payment-method detachment and web dashboard are not implemented.
 - [ ] Do not merge or deploy. The branch remains separate from main; reconcile ancestry and run CI on the final checkpoint before any release.
+
+
+## Human-verification persistence foundation — 18.12.2026
+- [x] Added SQLite human_handoffs records with owner Telegram ID, job ID, provider, sanitized HTTPS origin, challenge family, expiry and lifecycle status.
+- [x] Added owner-scoped lookup/listing, expiry, owner-reported completion and separate trusted-provider confirmation. Owner reporting alone never marks a challenge verified.
+- [x] Added tests in tests/test_human_handoffs.py for origin sanitization, owner isolation, owner-report vs provider-verification separation, expiry and invalid URLs.
+- [ ] CI for the new handoff persistence code/tests has not yet been observed. Do not call this tested until a green run for the exact commit is confirmed.
+- [ ] No CAPTCHA detector, Telegram notification/resume handler, browser integration or provider verification adapter exists yet. This is persistence foundation only.
