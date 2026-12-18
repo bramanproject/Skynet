@@ -98,3 +98,5 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 - Added tests/test_human_handoffs.py covering origin sanitization, owner isolation, expiry and provider-only verification confirmation.
 - Commit with new tests: 1691c7acaeae50b5b054f10c6a9c5170c2bf088d. CI has not yet been observed for this commit.
 - This is storage groundwork only: no CAPTCHA detection, provider/browser adapter, Telegram challenge notification or automatic task resume is implemented.
+
+- Follow-up hardening validates handoff expiry as timezone-aware ISO-8601 and normalizes it to UTC; regression tests cover malformed and timezone-naive timestamps. Latest code/test commits: 308c3dca5d9ea8025842db6edceb34f0775e492e and bd13cdb122c7bbaaf2c4d51b5873761ed609a1e6. CI remains unobserved.
