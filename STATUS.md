@@ -110,3 +110,14 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [x] CI run 192 SUCCESS for Store implementation and run 193 SUCCESS including new ledger tests. Run 194 SUCCESS for the additional ASCII-only currency-code validation change: https://github.com/bramanproject/Skynet/actions/runs/50225726078.
 - [ ] No bank/payment integration, live financial balance, revenue collection, investment proposal approval or finance dashboard exists.
 - [ ] Do not buy server/GPU yet. Current combined Railway + model API ceiling remains USD 15/month. ChatGPT Plus is optional for ChatGPT work and does not replace API billing or deploy Skynet.
+
+## 2026-12-18 — parallel company runtime foundation
+- [x] Added persistent company workstream records for commercial, technology and core portfolios.
+- [x] Added evidence-driven investment proposal records with explicit owner decision gate; no model auto-approval or spend.
+- [x] Added lane and priority metadata to queued jobs, idempotency keys, and additive legacy-database migration.
+- [x] Added atomic lane-aware claims and bounded four-worker runtime pool; two worker slots are protected for commercial work while commercial jobs are waiting.
+- [ ] CI run 206 for commit 99aaac6 was queued/in progress at last check; verify before marking this implementation green.
+- [ ] Legacy migration and true concurrent-claim stress tests still need coverage.
+- [ ] Telegram intent-to-lane routing and owner-facing portfolio reports are not connected.
+- [ ] No Railway deployment, live Telegram, model API secrets, revenue or autonomous operation. Existing spend ceiling and no-GPU restriction unchanged.
+
