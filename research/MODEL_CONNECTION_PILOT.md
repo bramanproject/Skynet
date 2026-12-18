@@ -13,3 +13,7 @@ The previously shared Telegram token should be rotated before confidential opera
 ## 2026-12-18 · Local owner shortcuts and isolated free probe
 
 159 local tests passed, including mocked provider checks. Russian read-only owner phrases and a disabled standalone synthetic check are in the review branch only. See README_RUNTIME.md. No deployment, real inference, account creation or secret changes. Production remains at the previously recorded release. Next verify account eligibility, actual provider routing, retention and independent zero-billing controls before any live test. Continue free source ingestion separately. No private prompts or automatic publication. Older notes below describe previous milestones.
+
+## 19 December 2026 · Commercial eligibility
+
+Do not use personal GigaChat Freemium for client deliverables. The [commercial terms](https://developers.sber.ru/docs/ru/gigachat/tariffs/commercial) specify noncommercial personal use. [OpenRouter terms](https://openrouter.ai/terms) require checking the selected model provider's territorial and entity restrictions. No eligible zero-cost commercial endpoint has been verified for this account. No service was enabled.
