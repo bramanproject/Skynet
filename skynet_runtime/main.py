@@ -136,7 +136,8 @@ def main():
     last_commercial_date = None
     while True:
         now = datetime.now(timezone.utc)
-        if now.hour == s.daily_hour_utc and last_daily_date != now.date().isoformat():
+        if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
+                and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(
                 "daily_research", {"date": now.date().isoformat()},
                 lane="research", priority=200,
