@@ -1,5 +1,9 @@
 # SKYNET — вход для независимого ревью (18.12.2026)
 
+## 2026-12-18 · Hourly lead search
+
+The owner requested continuous prospecting. Updated the existing ChatGPT search in place to hourly condition monitoring, including nights and weekends, next scheduled 22:00 Moscow on 18 December. This supersedes the two daily searches below. Notify only on new qualifying results. No live website stream, Telegram sync or proof of a scheduled run yet. Manual check found FL.ru 5532311, a Telegram car auction bot with negotiable budget. Verify availability and response fee before any outreach. No contact, payment or server change. Next evaluate search quality, duplicates and official event feeds.
+
 ## 2026-12-18 · Live activity summaries and separate scheduled search
 
 Railway deployment 3d308764-a65a-446c-9a60-391af72d0f46 SUCCESS at beaa2d1cfc980d0b66290673ee4dfe87c41d935e after 171 local tests and GitHub CI 50363530471. Startup verified schema 4, daily local backup, Telegram enabled, funded model disabled and zero configured sources. /brief or «сводка» shows local activity. Scheduled checks at 20:00 Moscow suppress empty reports. End-to-end delivery of the new report is not yet observed. See README_RUNTIME.md.
