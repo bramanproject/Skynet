@@ -427,6 +427,20 @@ class Store:
         with self._db_lock:
             return [dict(row) for row in self.db.execute(sql, args).fetchall()]
 
+    def company_overview(self):
+        """Read-only aggregate counters; no private task payloads or results."""
+        with self._db_lock:
+            streams = [dict(r) for r in self.db.execute(
+                "SELECT portfolio,status,COUNT(*) AS count FROM company_workstreams GROUP BY portfolio,status ORDER BY portfolio,status"
+            ).fetchall()]
+            jobs = [dict(r) for r in self.db.execute(
+                "SELECT lane,status,COUNT(*) AS count FROM jobs GROUP BY lane,status ORDER BY lane,status"
+            ).fetchall()]
+            proposals = [dict(r) for r in self.db.execute(
+                "SELECT status,COUNT(*) AS count FROM investment_proposals GROUP BY status ORDER BY status"
+            ).fetchall()]
+        return {"workstreams": streams, "jobs": jobs, "investments": proposals}
+
     def set_workstream_status(self, workstream_id, status):
         if status not in {"active", "paused", "completed"}:
             raise ValueError("Unsupported workstream status.")
@@ -523,15 +537,25 @@ class Store:
         if not isinstance(owner_id, int) or isinstance(owner_id, bool) or owner_id <= 0:
             owner_id = None
         with self._db_lock:
-            if idempotency_key:
-                existing = self.db.execute("SELECT id FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
-                if existing:
-                    return existing["id"]
-            cur = self.db.execute(
-                "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id) VALUES(?,?,?,?,?,?,?,?)",
-                (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id))
-            self.db.commit()
-            return cur.lastrowid
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                if idempotency_key:
+                    existing = self.db.execute("SELECT id FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
+                    if existing:
+                        self.db.commit()
+                        return existing["id"]
+                if workstream_id is not None and not self.db.execute(
+                    "SELECT 1 FROM company_workstreams WHERE workstream_id=?", (workstream_id,)
+                ).fetchone():
+                    raise ValueError("Unknown workstream.")
+                cur = self.db.execute(
+                    "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id) VALUES(?,?,?,?,?,?,?,?)",
+                    (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id))
+                self.db.commit()
+                return cur.lastrowid
+            except Exception:
+                self.db.rollback()
+                raise
 
     def next_job(self, lease_hours=2, max_active=4, commercial_reserve=2,
                  lane_limits=None):
@@ -550,17 +574,22 @@ class Store:
                     return None
                 limits = lane_limits or {"revenue":2,"delivery":2,"operations":1,"engineering":1,"research":1,"core":1}
                 noncommercial_active = sum(n for lane,n in active_by_lane.items() if lane not in {"revenue","delivery"})
-                candidates = self.db.execute(
-                    "SELECT * FROM jobs WHERE status='queued' ORDER BY priority ASC,id ASC LIMIT 100").fetchall()
-                row = None
-                for candidate in candidates:
-                    lane = candidate["lane"]
-                    if active_by_lane.get(lane, 0) >= limits.get(lane, 1):
-                        continue
-                    if lane not in {"revenue","delivery"} and noncommercial_active >= max(0, max_active-commercial_reserve):
-                        continue
-                    row = candidate
-                    break
+                eligible = [
+                    lane for lane in ("revenue", "delivery", "operations", "engineering", "research", "core")
+                    if active_by_lane.get(lane, 0) < limits.get(lane, 1)
+                    and (lane in {"revenue", "delivery"} or noncommercial_active < max(0, max_active-commercial_reserve))
+                ]
+                if not eligible:
+                    self.db.commit()
+                    return None
+                # Filter before ordering: a saturated lane or paused workstream cannot
+                # hide eligible jobs behind an arbitrary candidate-window limit.
+                marks = ",".join("?" for _ in eligible)
+                row = self.db.execute(
+                    "SELECT j.* FROM jobs j WHERE j.status='queued' AND j.lane IN (" + marks + ") "
+                    "AND (j.workstream_id IS NULL OR EXISTS (SELECT 1 FROM company_workstreams w "
+                    "WHERE w.workstream_id=j.workstream_id AND w.status='active')) "
+                    "ORDER BY j.priority ASC,j.id ASC LIMIT 1", eligible).fetchone()
                 if row is None:
                     self.db.commit()
                     return None
