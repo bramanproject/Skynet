@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import os
+import math
 
 
 def _int(name, default, low, high):
@@ -11,7 +12,7 @@ def _int(name, default, low, high):
 def _float(name, default, low=0.0):
     try: value = float(os.getenv(name, str(default)))
     except ValueError: value = default
-    return max(low, value)
+    return max(low, value) if math.isfinite(value) else default
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ class Settings:
 
     @classmethod
     def from_env(cls):
-        ids = {int(x.strip()) for x in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if x.strip().isdigit()}
+        ids = {int(x.strip()) for x in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if x.strip().isascii() and x.strip().isdigit() and int(x.strip()) > 0}
         hosts = {x.strip().encode("idna").decode("ascii").lower().rstrip(".") for x in os.getenv("SKYNET_FETCH_ALLOWED_HOSTS", "").split(",") if x.strip()}
         return cls(os.getenv("OPENAI_API_KEY", "").strip(), os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
                    os.getenv("OPENAI_MODEL", "").strip(), _float("OPENAI_DAILY_BUDGET_USD", 0),
@@ -46,6 +47,12 @@ class Settings:
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
+
+    @property
+    def funded_model_ready(self):
+        return (self.model_ready and self.daily_budget_usd > 0
+                and self.max_calls_per_day > 0 and self.input_usd_per_1m > 0
+                and self.output_usd_per_1m > 0)
 
     @property
     def telegram_ready(self): return bool(self.telegram_bot_token and self.telegram_allowed_user_ids)
