@@ -139,5 +139,5 @@ Do not expose /services, /approvals or other commands until their backend functi
 ## Telegram queue routing and duplicate-update protection
 - Owner text prompts now enter the core lane at elevated priority; safe fetch jobs enter the research lane.
 - Both use Telegram chat/message-derived idempotency keys so a replay after restart or polling retry cannot create duplicate work.
-- Regression test added for replayed Telegram updates. CI run 213 passed the preceding portfolio/migration/concurrency checkpoint; run 214 for Telegram routing/idempotency is in progress: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
+- Regression test added for replayed Telegram updates. CI run 213 passed the preceding portfolio/migration/concurrency checkpoint; run 214 SUCCESS on commit 94bc1c5 for Telegram routing/idempotency: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
 
