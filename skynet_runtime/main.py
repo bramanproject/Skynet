@@ -24,8 +24,8 @@ def _renew_lease_while_running(store, job_id, stop_event, log):
 
 def main():
     s=Settings.from_env();logging.basicConfig(level=getattr(logging,s.log_level,logging.INFO),format='%(asctime)s %(levelname)s %(message)s');log=logging.getLogger('skynet')
-    store=Store(s.db_path);model=OpenAICompatibleClient(s,store);agent=Agent(model,store);bot=TelegramBot(s,store)
-    store.event('info','runtime_started',{'version':'0.4.0-security-branch','model_configured':s.model_ready,'telegram_configured':s.telegram_ready})
+    store=Store(s.db_path);model=OpenAICompatibleClient(s,store);agent=Agent(model,store,s);bot=TelegramBot(s,store)
+    store.event('info','runtime_started',{'version':'0.4.0-security-branch','model_configured':s.model_ready,'telegram_configured':s.telegram_ready,'safe_fetch_enabled':bool(s.fetch_allowed_hosts)})
     if s.telegram_ready:threading.Thread(target=bot.poll_forever,name='telegram-poll',daemon=True).start()
     last_daily_date=None
     while True:
@@ -39,7 +39,7 @@ def main():
                 heartbeat=threading.Thread(
                     target=_renew_lease_while_running,
                     args=(store,job['id'],stop_heartbeat,log),
-                    name=f"lease-heartbeat-{job['id']}",
+                    name=f'lease-heartbeat-{job["id"]}',
                     daemon=True,
                 )
                 heartbeat.start()
@@ -49,7 +49,7 @@ def main():
                     store.finish_job(job['id'],result);store.event('info','job_completed',{'job_id':job['id'],'kind':job['kind']})
                     if s.telegram_ready:
                         for uid in s.telegram_allowed_user_ids:
-                            try:bot.send(uid,f"Skynet: задача #{job['id']} завершена\\n\\n{result}")
+                            try:bot.send(uid,f"Skynet: задача #{job['id']} завершена\n\n{result}")
                             except Exception:log.exception('Telegram result delivery failed')
                 except Exception as exc:
                     stop_heartbeat.set();heartbeat.join(timeout=2)
