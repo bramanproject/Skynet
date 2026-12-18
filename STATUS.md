@@ -117,7 +117,7 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [x] Added lane and priority metadata to queued jobs, idempotency keys, and additive legacy-database migration.
 - [x] Added atomic lane-aware claims and bounded four-worker runtime pool; two worker slots are protected for commercial work while commercial jobs are waiting.
 - [x] CI run 212 passed on commit fd217e7 after correcting the empty owner-decision test: https://github.com/bramanproject/Skynet/actions/runs/50226404654.
-- [ ] Additional legacy-schema migration and concurrent-claim tests in commit e0e89c9 await CI run 213.
+- [x] CI run 213 passed on commit e0e89c9, including legacy-schema migration and concurrent-claim tests: https://github.com/bramanproject/Skynet/actions/runs/50226428279.
 - [ ] Legacy migration and true concurrent-claim stress tests still need coverage.
 - [ ] Telegram intent-to-lane routing and owner-facing portfolio reports are not connected.
 - [ ] No Railway deployment, live Telegram, model API secrets, revenue or autonomous operation. Existing spend ceiling and no-GPU restriction unchanged.
