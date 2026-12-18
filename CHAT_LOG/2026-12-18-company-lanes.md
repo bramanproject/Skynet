@@ -42,4 +42,4 @@ CI run 206 for commit 99aaac6: https://github.com/bramanproject/Skynet/actions/r
 ## CI follow-up
 - Run 206 failed on one test assertion: the test expected empty owner-decision text to return false, while the implementation correctly rejects it with ValueError. Test corrected in commit fd217e7.
 - Run 212 SUCCESS on fd217e7: https://github.com/bramanproject/Skynet/actions/runs/50226404654.
-- Added legacy jobs-schema migration and concurrent lane-claim tests in commit e0e89c9. CI run 213 was queued at the time of this update.
+- Added legacy jobs-schema migration and concurrent lane-claim tests in commit e0e89c9. CI run 213 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50226428279.
