@@ -22,59 +22,121 @@ def _renew_lease_while_running(store, job_id, stop_event, log):
             return
 
 
+WORKER_COUNT = 4
+LANE_LIMITS = {"revenue": 2, "delivery": 2, "operations": 1, "engineering": 1, "research": 1, "core": 1}
+
+
+def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
+    while not stop_event.is_set():
+        try:
+            if store.is_paused():
+                stop_event.wait(1)
+                continue
+            job = store.next_job(
+                max_active=WORKER_COUNT,
+                commercial_reserve=2,
+                lane_limits=LANE_LIMITS,
+            )
+            if not job:
+                stop_event.wait(0.5)
+                continue
+            stop_heartbeat = threading.Event()
+            heartbeat = threading.Thread(
+                target=_renew_lease_while_running,
+                args=(store, job["id"], stop_heartbeat, log),
+                name=f"lease-heartbeat-{job['id']}",
+                daemon=True,
+            )
+            heartbeat.start()
+            try:
+                result = agent.run_job(job)
+                store.finish_job(job["id"], result)
+                store.event("info", "job_completed", {
+                    "job_id": job["id"], "kind": job["kind"],
+                    "lane": job.get("lane", "operations"), "worker_id": worker_id,
+                })
+                if settings.telegram_ready:
+                    payload = job.get("payload") or {}
+                    target_chat = payload.get("telegram_chat_id")
+                    target_user = payload.get("telegram_user_id")
+                    if target_chat and target_user in settings.telegram_allowed_user_ids and target_chat == target_user:
+                        recipients = [target_chat]
+                    elif job.get("kind") == "daily_research":
+                        recipients = list(settings.telegram_allowed_user_ids)
+                    else:
+                        recipients = []
+                    for chat_id in recipients:
+                        try:
+                            bot.send(chat_id, f"Skynet: задача #{job['id']} завершена\n\n{result}")
+                        except Exception:
+                            log.exception("Telegram result delivery failed")
+            except Exception as exc:
+                store.fail_job(job["id"], str(exc))
+                store.event("error", "job_failed", {
+                    "job_id": job["id"], "error": str(exc),
+                    "lane": job.get("lane", "operations"), "worker_id": worker_id,
+                })
+                log.exception("Job %s failed", job["id"])
+                if settings.telegram_ready:
+                    payload = job.get("payload") or {}
+                    target_chat = payload.get("telegram_chat_id")
+                    target_user = payload.get("telegram_user_id")
+                    if target_chat and target_user in settings.telegram_allowed_user_ids and target_chat == target_user:
+                        try:
+                            bot.send(target_chat, f"Skynet: задача #{job['id']} завершилась с ошибкой.\n{str(exc)[:1000]}")
+                        except Exception:
+                            log.exception("Telegram failure notification failed")
+            finally:
+                stop_heartbeat.set()
+                heartbeat.join(timeout=2)
+        except Exception:
+            log.exception("Worker %s loop error", worker_id)
+            stop_event.wait(2)
+
+
 def main():
-    s=Settings.from_env();logging.basicConfig(level=getattr(logging,s.log_level,logging.INFO),format='%(asctime)s %(levelname)s %(message)s');log=logging.getLogger('skynet')
-    store=Store(s.db_path);model=OpenAICompatibleClient(s,store);agent=Agent(model,store,s);bot=TelegramBot(s,store)
-    store.event('info','runtime_started',{'version':'0.4.0-security-branch','model_configured':s.model_ready,'telegram_configured':s.telegram_ready,'safe_fetch_enabled':bool(s.fetch_allowed_hosts)})
-    if s.telegram_ready:threading.Thread(target=bot.poll_forever,name='telegram-poll',daemon=True).start()
-    last_daily_date=None
+    s = Settings.from_env()
+    logging.basicConfig(
+        level=getattr(logging, s.log_level, logging.INFO),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    log = logging.getLogger("skynet")
+    store = Store(s.db_path)
+    model = OpenAICompatibleClient(s, store)
+    agent = Agent(model, store, s)
+    bot = TelegramBot(s, store)
+    store.event("info", "runtime_started", {
+        "version": "0.4.0-security-branch",
+        "model_configured": s.model_ready,
+        "telegram_configured": s.telegram_ready,
+        "safe_fetch_enabled": bool(s.fetch_allowed_hosts),
+        "worker_count": WORKER_COUNT,
+        "lane_limits": LANE_LIMITS,
+        "commercial_reserved_slots": 2,
+    })
+    if s.telegram_ready:
+        threading.Thread(target=bot.poll_forever, name="telegram-poll", daemon=True).start()
+    stop_event = threading.Event()
+    for worker_id in range(WORKER_COUNT):
+        threading.Thread(
+            target=_worker_loop,
+            args=(worker_id + 1, store, agent, bot, s, log, stop_event),
+            name=f"skynet-worker-{worker_id + 1}",
+            daemon=True,
+        ).start()
+    last_daily_date = None
     while True:
-        now=datetime.now(timezone.utc)
-        if now.hour==s.daily_hour_utc and last_daily_date!=now.date().isoformat():
-            jid=store.enqueue('daily_research',{'date':now.date().isoformat()});store.event('info','daily_job_scheduled',{'job_id':jid});last_daily_date=now.date().isoformat()
-        if not store.is_paused():
-            job=store.next_job()
-            if job:
-                stop_heartbeat=threading.Event()
-                heartbeat=threading.Thread(
-                    target=_renew_lease_while_running,
-                    args=(store,job['id'],stop_heartbeat,log),
-                    name=f'lease-heartbeat-{job["id"]}',
-                    daemon=True,
-                )
-                heartbeat.start()
-                try:
-                    result=agent.run_job(job)
-                    stop_heartbeat.set();heartbeat.join(timeout=2)
-                    store.finish_job(job['id'],result);store.event('info','job_completed',{'job_id':job['id'],'kind':job['kind']})
-                    if s.telegram_ready:
-                        payload = job.get("payload") or {}
-                        target_chat = payload.get("telegram_chat_id")
-                        target_user = payload.get("telegram_user_id")
-                        if target_chat and target_user in s.telegram_allowed_user_ids and target_chat == target_user:
-                            recipients = [target_chat]
-                        elif job.get("kind") == "daily_research":
-                            recipients = list(s.telegram_allowed_user_ids)
-                        else:
-                            recipients = []
-                        for chat_id in recipients:
-                            try:
-                                bot.send(chat_id, f"Skynet: задача #{job['id']} завершена\\n\\n{result}")
-                            except Exception:
-                                log.exception("Telegram result delivery failed")
-                except Exception as exc:
-                    stop_heartbeat.set();heartbeat.join(timeout=2)
-                    store.fail_job(job['id'],str(exc));store.event('error','job_failed',{'job_id':job['id'],'error':str(exc)});log.exception('Job failed')
-                    if s.telegram_ready:
-                        payload = job.get("payload") or {}
-                        target_chat = payload.get("telegram_chat_id")
-                        target_user = payload.get("telegram_user_id")
-                        if target_chat and target_user in s.telegram_allowed_user_ids and target_chat == target_user:
-                            try:
-                                bot.send(target_chat, f"Skynet: задача #{job['id']} завершилась с ошибкой.\\n{str(exc)[:1000]}")
-                            except Exception:
-                                log.exception("Telegram failure notification failed")
-                finally:
-                    stop_heartbeat.set()
+        now = datetime.now(timezone.utc)
+        if now.hour == s.daily_hour_utc and last_daily_date != now.date().isoformat():
+            jid = store.enqueue(
+                "daily_research", {"date": now.date().isoformat()},
+                lane="research", priority=200,
+                idempotency_key=f"daily-research:{now.date().isoformat()}",
+            )
+            store.event("info", "daily_job_scheduled", {"job_id": jid})
+            last_daily_date = now.date().isoformat()
         time.sleep(2)
-if __name__=='__main__':main()
+
+
+if __name__ == "__main__":
+    main()
