@@ -19,6 +19,13 @@ class OpenAICompatibleClient:
         self.store = store
 
     def complete(self, system, user):
+        message = self.complete_messages(
+            system, [{"role": "user", "content": user}]
+        )
+        return message.get("content") or ""
+
+    def complete_messages(self, system, messages, tools=None):
+        """Send one guarded chat-completions request and return its assistant message."""
         if not self.s.model_ready:
             raise ModelNotConfigured("Set OPENAI_API_KEY and OPENAI_MODEL in Railway Variables.")
         if self.s.input_usd_per_1m <= 0 or self.s.output_usd_per_1m <= 0:
@@ -26,9 +33,19 @@ class OpenAICompatibleClient:
         if self.s.max_calls_per_day <= 0 or self.s.daily_budget_usd <= 0:
             raise BudgetExceeded("Model API is disabled by the daily call or budget limit.")
 
-        # UTF-8 byte count is a deliberately conservative upper-bound proxy for
-        # input tokens. Reserve the full configured output allowance before I/O.
-        input_bytes = len(system.encode("utf-8")) + len(user.encode("utf-8"))
+        request_data = {
+            "model": self.s.openai_model,
+            "messages": [{"role": "system", "content": system}] + messages,
+            "max_tokens": self.s.max_output_tokens,
+            "temperature": 0.2,
+        }
+        if tools:
+            request_data["tools"] = tools
+            request_data["tool_choice"] = "auto"
+
+        # Reserve against the complete serialized request, including tool schemas
+        # and prior tool results, before any provider network I/O.
+        input_bytes = len(json.dumps(request_data, ensure_ascii=False).encode("utf-8"))
         estimated_input_tokens = input_bytes
         estimated_cost = (
             estimated_input_tokens * self.s.input_usd_per_1m
@@ -42,15 +59,7 @@ class OpenAICompatibleClient:
 
         completed = False
         try:
-            body = json.dumps({
-                "model": self.s.openai_model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "max_tokens": self.s.max_output_tokens,
-                "temperature": 0.2,
-            }).encode("utf-8")
+            body = json.dumps(request_data, ensure_ascii=False).encode("utf-8")
             req = urllib.request.Request(
                 self.s.openai_base_url + "/chat/completions",
                 data=body,
@@ -73,8 +82,8 @@ class OpenAICompatibleClient:
                 raise RuntimeError(f"Model API network error: {exc}") from exc
 
             choices = data.get("choices") or []
-            if not choices:
-                raise RuntimeError("Model API returned no choices.")
+            if not choices or not isinstance(choices[0].get("message"), dict):
+                raise RuntimeError("Model API returned no valid assistant message.")
             usage = data.get("usage") or {}
             input_tokens = int(usage.get("prompt_tokens", 0) or 0)
             output_tokens = int(usage.get("completion_tokens", 0) or 0)
@@ -92,7 +101,7 @@ class OpenAICompatibleClient:
                 reservation, self.s.openai_model, input_tokens, output_tokens, actual_cost
             )
             completed = True
-            return choices[0].get("message", {}).get("content", "")
+            return choices[0]["message"]
         finally:
             if not completed:
                 self.store.release_usage_reservation(reservation)
