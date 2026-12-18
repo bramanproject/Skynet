@@ -153,9 +153,12 @@ class AgentToolLoopTests(unittest.TestCase):
     def test_malformed_function_payload_never_reaches_network(self):
         malformed = tool_call("https://docs.example.org/")
         malformed["function"] = ["not", "an", "object"]
-        agent, _ = self.agent([{"tool_calls": [malformed]}])
+        agent, _ = self.agent([
+            {"tool_calls": [malformed]},
+            {"content": "Некорректный вызов отклонён."},
+        ])
         with patch("skynet_runtime.safe_fetch_tool.fetch_https") as fetch:
-            self.assertEqual(agent._run_tool_loop("Проверь"), "Safe fetch failed: Tool function payload must be an object.")
+            self.assertEqual(agent._run_tool_loop("Проверь"), "Некорректный вызов отклонён.")
             fetch.assert_not_called()
 
     def test_url_over_limit_never_reaches_network(self):
