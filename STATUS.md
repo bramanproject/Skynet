@@ -131,6 +131,6 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [x] Persisted owner Telegram ID on jobs and indexed owner/status lookups.
 - [x] Added owner-only task listing and queued-only cancellation.
 - [x] Added private Telegram /tasks and /cancel commands with regression tests.
-- [ ] CI run 215 exposed a test setup-order error; corrected in a1d24e0. CI run 216 is queued: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
+- [ ] CI run 215 exposed a test setup-order error; corrected in a1d24e0. CI run 216 passed on commit a1d24e0, including owner-scoped listing and queued cancellation tests: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - [ ] Running-job cancellation, cancellation race/worker shutdown semantics and live deployment are not implemented.
 
