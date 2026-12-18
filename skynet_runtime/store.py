@@ -89,6 +89,7 @@ class Store:
             ("workstream_id", "TEXT"),
             ("idempotency_key", "TEXT"),
             ("owner_telegram_user_id", "INTEGER"),
+            ("lease_generation", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if column not in job_columns:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {declaration}")
@@ -593,7 +594,7 @@ class Store:
                 if row is None:
                     self.db.commit()
                     return None
-                changed = self.db.execute("UPDATE jobs SET status='running',started_at=? WHERE id=? AND status='queued'", (started, row['id'])).rowcount
+                changed = self.db.execute("UPDATE jobs SET status='running',started_at=?,lease_generation=lease_generation+1 WHERE id=? AND status='queued'", (started, row['id'])).rowcount
                 if changed != 1:
                     self.db.rollback(); return None
                 claimed = self.db.execute("SELECT * FROM jobs WHERE id=?", (row['id'],)).fetchone()
@@ -643,22 +644,32 @@ class Store:
                 self.db.rollback()
                 raise
 
-    def renew_job_lease(self, job_id):
-        """Extend a running job's lease; return False if it is no longer owned."""
+    def renew_job_lease(self, job_id, lease_generation):
+        """Only the current claim may extend its lease."""
         with self._db_lock:
             cur = self.db.execute(
-                "UPDATE jobs SET started_at=? WHERE id=? AND status='running'",
-                (self.now(), job_id),
+                "UPDATE jobs SET started_at=? WHERE id=? AND status='running' AND lease_generation=?",
+                (self.now(), job_id, lease_generation),
             )
             self.db.commit()
             return cur.rowcount == 1
 
-    def finish_job(self, job_id, result):
+    def finish_job(self, job_id, result, lease_generation):
         with self._db_lock:
-            self.db.execute("UPDATE jobs SET status='done',finished_at=?,result=? WHERE id=?",(self.now(),result,job_id)); self.db.commit()
-    def fail_job(self, job_id, error):
+            cur = self.db.execute(
+                "UPDATE jobs SET status='done',finished_at=?,result=?,error=NULL WHERE id=? AND status='running' AND lease_generation=?",
+                (self.now(), result, job_id, lease_generation))
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def fail_job(self, job_id, error, lease_generation):
         with self._db_lock:
-            self.db.execute("UPDATE jobs SET status='failed',finished_at=?,error=? WHERE id=?",(self.now(),error[:2000],job_id)); self.db.commit()
+            cur = self.db.execute(
+                "UPDATE jobs SET status='failed',finished_at=?,error=? WHERE id=? AND status='running' AND lease_generation=?",
+                (self.now(), error[:2000], job_id, lease_generation))
+            self.db.commit()
+            return cur.rowcount == 1
+
     def reserve_usage(self, estimated_cost, max_calls, daily_budget):
         """Atomically reserve one API call and its conservative estimated cost."""
         day=self.today()
