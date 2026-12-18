@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 import logging
 import time
 import urllib.parse
@@ -78,11 +79,47 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>. "
+                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
             self.send(chat_id, json.dumps(self.store.status(), ensure_ascii=False, indent=2))
+        elif command == "/company":
+            data = self.store.company_overview()
+            lines = ["Skynet — состояние компании (внутренний учёт)"]
+            for key, title in (("workstreams", "Направления"), ("jobs", "Задачи"), ("investments", "Инвестиции")):
+                lines.append(title + ":")
+                if not data[key]:
+                    lines.append("Нет записей")
+                for row in data[key]:
+                    name = row.get("portfolio") or row.get("lane") or ""
+                    lines.append(f"{name} {row['status']}: {row['count']}".strip())
+            self.send(chat_id, "\n".join(lines))
+        elif command == "/investments":
+            proposals = self.store.list_investment_proposals(limit=10)
+            lines = ["Последние инвестиционные предложения (без права расходовать средства)"]
+            if not proposals:
+                lines.append("Нет предложений.")
+            for p in proposals:
+                lines.append(f"#{p['id']} {p['title']} | {p['status']}\n"
+                             f"Разовые затраты: {p['one_time_cost_minor']} мин. ед. {p['currency']}; "
+                             f"повторяющиеся: {p['recurring_cost_minor']} мин. ед. {p['currency']}\n"
+                             f"Критерий: {p['success_criteria'][:300]}\n"
+                             f"Остановка: {p['stop_conditions'][:300]}")
+            self.send(chat_id, "\n\n".join(lines))
+        elif command == "/finance":
+            currency = (arg.strip() or "USD").upper()
+            if currency not in {"USD", "RUB", "EUR"}:
+                self.send(chat_id, "Доступные валюты отчёта: USD, RUB, EUR.")
+                return
+            data = self.store.financial_summary(currency)
+            def amount(key):
+                return f"{Decimal(data[key]) / Decimal(100):.2f} {currency}"
+            self.send(chat_id, "Внутренний финансовый учёт — не банковский баланс.\n"
+                      f"Подтверждённые поступления: {amount('confirmed_inflows_minor')}\n"
+                      f"Подтверждённые расходы: {amount('confirmed_outflows_minor')}\n"
+                      f"Чистый денежный поток: {amount('net_cash_minor')}\n"
+                      f"Неподтверждённые записи: {data['pending_entries']}")
         elif command == "/tasks":
             tasks = self.store.list_owner_jobs(user_id, limit=20)
             if not tasks:
@@ -97,6 +134,8 @@ class TelegramBot:
         elif command == "/cancel" and arg:
             try:
                 job_id = int(arg.strip())
+                if job_id <= 0:
+                    raise ValueError("positive id required")
             except ValueError:
                 self.send(chat_id, "Укажи номер задачи: /cancel 123")
             else:
