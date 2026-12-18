@@ -134,3 +134,7 @@ Latest verified branch comparison: working branch is 146 commits ahead of main a
 - [ ] CI run 215 exposed a test setup-order error; corrected in a1d24e0. CI run 216 passed on commit a1d24e0, including owner-scoped listing and queued cancellation tests: https://github.com/bramanproject/Skynet/actions/runs/50226826553.
 - [ ] Running-job cancellation, cancellation race/worker shutdown semantics and live deployment are not implemented.
 
+
+
+## Commercial reserve correction and owner reporting — 2026-12-18
+Owner requests a consolidated checklist after each substantial checkpoint. Distinguish implemented, tested and live capabilities; no invented completion percentage. Fixed scheduler so two of four slots remain available to commercial jobs even before they arrive, rather than only when commercial jobs are already queued. This deliberately leaves capacity idle if only noncommercial work exists. Added regression test in 796fdb5; CI not yet verified. Next: verify CI, then read-only portfolio reporting and restart/cancellation race tests. No deployment or budget change.
