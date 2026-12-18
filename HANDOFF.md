@@ -147,3 +147,8 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
 - Important: this is source-code implementation only. No Railway runtime, persistent volume, API key, Telegram bot or live autonomous departments.
 - Immediate next step: inspect CI 206, correct any failures, then test migration and concurrent claims. Do not merge/deploy; branch ancestry/security gates remain unresolved.
 
+## Telegram-to-lane checkpoint
+- Telegram owner prompts now enqueue into core lane with priority 10; fetch requests enqueue into research lane.
+- Telegram chat/message IDs form an idempotency key to suppress duplicate tasks after repeated updates.
+- Added replay regression test. Run 213 passed prior lane/migration tests; latest CI run 214 for this change is in progress: https://github.com/bramanproject/Skynet/actions/runs/50226546994.
+
