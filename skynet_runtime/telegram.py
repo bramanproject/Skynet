@@ -78,11 +78,32 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /pause, /resume, /run <задача>, /fetch <https-url>. "
+                "Команды: /status, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
             self.send(chat_id, json.dumps(self.store.status(), ensure_ascii=False, indent=2))
+        elif command == "/tasks":
+            tasks = self.store.list_owner_jobs(user_id, limit=20)
+            if not tasks:
+                self.send(chat_id, "Пока нет задач, связанных с этим Telegram-аккаунтом.")
+            else:
+                lines = ["Последние задачи Skynet:"]
+                for task in tasks:
+                    lines.append(
+                        f"#{task['id']} · {task['status']} · {task['lane']} · {task['kind']}"
+                    )
+                self.send(chat_id, "\n".join(lines))
+        elif command == "/cancel" and arg:
+            try:
+                job_id = int(arg.strip())
+            except ValueError:
+                self.send(chat_id, "Укажи номер задачи: /cancel 123")
+            else:
+                if self.store.cancel_owner_job(job_id, user_id):
+                    self.send(chat_id, f"Задача #{job_id} отменена. Отменяются только ещё не начатые задачи.")
+                else:
+                    self.send(chat_id, "Не удалось отменить задачу: она уже выполняется, завершена или не принадлежит этому аккаунту.")
         elif command == "/pause":
             self.store.set_paused(True)
             self.store.event("warning", "paused_by_owner", {"telegram_user_id": user_id})
