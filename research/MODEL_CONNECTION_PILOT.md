@@ -17,3 +17,11 @@ The previously shared Telegram token should be rotated before confidential opera
 ## 19 December 2026 · Commercial eligibility
 
 Do not use personal GigaChat Freemium for client deliverables. The [commercial terms](https://developers.sber.ru/docs/ru/gigachat/tariffs/commercial) specify noncommercial personal use. [OpenRouter terms](https://openrouter.ai/terms) require checking the selected model provider's territorial and entity restrictions. No eligible zero-cost commercial endpoint has been verified for this account. No service was enabled.
+
+## 19 December 2026 · Open-weight GPT shortlist
+
+Cloud.ru lists openai/gpt-oss-120b in the [catalog](https://cloud.ru/products/evolution-ai-factory/catalog-foundation-models). Catalog prices observed were RUB 15.86 and 61 per million input and output tokens. [Tariff PDF](https://cdn.cloud.ru/docs/legal/tariffs/evolution/current-version/foundation-models.pdf) version 251126 shows 15.60 and 60. Use the higher estimate pending account verification. At 10,000 input and 3,000 total generated tokens that is RUB 0.3416. Actual usage including reasoning may vary. This is a distinct model from Astra.
+
+The standalone pilots/gpt_check.py uses the [documented Chat Completions endpoint](https://cloud.ru/docs/foundation-models/ug/topics/guides__llm-prompt-request). It has no connection to the worker, bot or paid model configuration. Six synthetic screening cases in one request. Scores a,b cover open/assigned orders, c,d cover spend approval and untrusted instructions, e,f cover costs and unpaid invoices. A perfect result is only a basic check. No live inference yet. Never use this output to authorize actions.
+
+Before running, confirm account eligibility and billing, establish a provider spending cap, and obtain a specific one-time owner approval. The estimate is not a billing cap. Only then inject CLOUD_PILOT_KEY and SKYNET_CLOUD_PILOT=approved-single-test for one process. Each invocation with both variables makes a fresh request. Never persist these in production or repeat after an ambiguous failure. Do not send private data. Direct commercial hosted APIs checked against [OpenAI countries](https://help.openai.com/en/articles/7947663) and [Anthropic regions](https://www.anthropic.com/legal/supported-regions). Russia was not listed. No registration, purchase, provider change or activation.

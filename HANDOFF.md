@@ -1,5 +1,9 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-19 · GPT candidate and evaluation
+
+[Model pilot](research/MODEL_CONNECTION_PILOT.md) records the Cloud.ru open-weight GPT option, conflicting tariff figures and approval gates. Implemented a manual synthetic evaluation isolated from the server. 181 local tests passed using simulated responses. No model tested live, no credentials accessed, no paid calls or deployment. Next confirm account eligibility and spending safeguards before seeking approval for a single test. Keep sales work independent.
+
 ## 2026-12-19 · Second offline commercial demonstration
 
 [Car auction pilot](pilots/AUCTION_PILOT.md) includes a reproducible one-lot simulation and unsent proposal. 177 tests passed locally. The two public FL.ru cards 5532311 and 5532501 led to registration on reply. Price and account eligibility remain unknown. No bid, payment, registration, deployment or inference. See research/MODEL_CONNECTION_PILOT.md for provider findings. Next verify actual response terms in an authorized profile and obtain explicit approval before sending. Keep prototypes isolated from the control bot.
