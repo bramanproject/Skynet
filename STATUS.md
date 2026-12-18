@@ -5,6 +5,9 @@ Updated 2026-12-18.
 Legend: [x] verified; [~] partial; [ ] not done.
 
 ## Verified foundation
+- [~] Added persistent SQLite capability registry, lifecycle status, version, permissions/dependencies, test evidence and proposal backlog. Search-before-build can now query existing records; this is storage/API foundation, not yet wired into autonomous agent decisions.
+- [~] Added separate knowledge store with source references, confidence, optional expiry, search and pruning so temporary news can expire while durable engineering notes remain. New registry tests are awaiting CI.
+
 - [~] Controlled capability evolution and external service operations architecture documented in `CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`; this is policy/design only, not a live feature.
 - [~] Current runtime tool loop was hardened against non-object assistant messages and malformed function payloads; regression tests added after run 114, awaiting fresh CI.
 
