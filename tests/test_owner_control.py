@@ -56,3 +56,26 @@ class OwnerControlTests(unittest.TestCase):
         self.assertIsNone(self.store.next_job(owner_reserve=1))
         owner_job = self.control.submit_message(123, "hello", channel="web", request_id="2")
         self.assertEqual(self.store.next_job(owner_reserve=1)["id"], owner_job)
+
+    def test_history_is_owner_scoped_bounded_and_cross_channel(self):
+        from unittest.mock import Mock
+        from skynet_runtime.agent import Agent
+        first = self.control.submit_message(123, "first decision", channel="telegram", request_id="1", telegram_chat_id=123)
+        job = self.store.next_job()
+        self.store.finish_job(first, "saved answer", job["lease_generation"])
+        foreign = self.control.submit_message(456, "foreign secret", channel="web", request_id="1")
+        job = self.store.next_job()
+        self.store.finish_job(foreign, "foreign reply", job["lease_generation"])
+        current = self.control.submit_message(123, "continue", channel="web", request_id="2")
+        job = self.store.next_job()
+        self.assertEqual(job["id"], current)
+        self.assertEqual(self.store.recent_owner_dialogue(123, current), [{"user": "first decision", "assistant": "saved answer"}])
+        model = Mock()
+        model.complete.return_value = "continued"
+        self.assertEqual(Agent(model, self.store).run_job(job), "continued")
+        prompt = model.complete.call_args.args[1]
+        self.assertIn("first decision", prompt)
+        self.assertIn("saved answer", prompt)
+        self.assertIn("continue", prompt)
+        self.assertNotIn("foreign secret", prompt)
+        self.assertNotIn("foreign reply", prompt)
