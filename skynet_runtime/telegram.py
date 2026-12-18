@@ -79,7 +79,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Я — интерфейс управления Skynet. Напиши обычным языком, что нужно сделать или исследовать. "
                 "Например: «Объясни статус системы» или «Исследуй варианты автоматизации». "
-                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>. "
+                "Команды: /status, /company, /investments, /finance <USD|RUB|EUR>, /tasks, /cancel <id>, /pause, /resume, /run <задача>, /fetch <https-url>, /opportunity <https-url>. "
                 "Сейчас ИИ может отвечать на запросы и читать страницы только с разрешённых доменов. "
                 "Голос, управление аккаунтами и платежами пока не подключены.")
         elif command == "/status":
@@ -153,6 +153,18 @@ class TelegramBot:
             self.send(chat_id, "Работа возобновлена.")
         elif command == "/run" and arg:
             self._enqueue_owner_text(chat_id, user_id, message_id, arg)
+        elif command == "/opportunity" and arg:
+            url = arg.strip()
+            if not url.startswith("https://") or len(url) > 2048:
+                self.send(chat_id, "Укажи публичный HTTPS-источник длиной до 2048 символов.")
+                return
+            job_id = self.store.enqueue("opportunity_review", {
+                "url": url, "telegram_user_id": user_id,
+                "telegram_chat_id": chat_id, "telegram_message_id": message_id,
+                "channel": "telegram",
+            }, lane="revenue", priority=50, idempotency_key=f"telegram:{chat_id}:{message_id}")
+            self.store.event("info", "commercial_review_queued", {"job_id": job_id, "telegram_user_id": user_id})
+            self.send(chat_id, f"Коммерческая оценка #{job_id} поставлена в очередь. Только разрешённые публичные источники; без контактов с клиентами и расходов, кроме лимитированного API.")
         elif command == "/fetch" and arg:
             job_id = self.store.enqueue("fetch_url", {
                 "url": arg[:2048],
