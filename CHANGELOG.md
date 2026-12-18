@@ -57,3 +57,10 @@
 - Fixed claimed job payload decoding so the worker passes structured dictionaries to the agent.
 - Routed job results and errors to the originating allowlisted private chat; kept scheduled reports separate.
 - Added manager prompt boundaries and MODEL_CONTROL_PLANE.md for manager/specialist/runtime roles and future model routing.
+
+
+## 2026-12-18 — parallel company operating model
+- Added `PARALLEL_COMPANY_OPERATING_MODEL.md` and `CHAT_LOG/2026-12-18-parallel-company.md`.
+- Captured owner direction to operate commercial/revenue and technology/R&D portfolios concurrently, with separate work lanes and resource ceilings.
+- Defined a realized-cash finance waterfall and gated, staged reinvestment proposals. Existing combined Railway + model API ceiling remains USD 15/month; no new spend or GPU/server purchase approved.
+- Architecture only; no live scheduler, finance ledger, sales pipeline, autonomous departments or revenue implemented/verified.
