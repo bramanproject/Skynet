@@ -31,3 +31,18 @@ This file is the durable record of owner-approved direction. Add dated entries; 
 - The target architecture is quota-aware high-volume collection: per-source rate/concurrency controls, cache and conditional requests, deduplication, provenance, backoff/circuit breakers, and persistent normalized data.
 - Reserve paid model calls for synthesis, prioritization and complex reasoning; do not send repeated or low-value source content to paid models.
 - The current safe-fetch tool's two-call-per-job limit is a temporary security boundary, not the desired final ingestion capacity.
+
+
+## 2026-12-18 — Controlled self-improvement
+- Skynet should accumulate reusable capabilities and engineering knowledge, detect recurring capability gaps, search for existing tools before rebuilding, and propose new modules when justified.
+- The intended lifecycle is research → proposal → isolated implementation → tests/security review → versioned PR → gated deployment → monitoring/rollback. The live production process must never rewrite itself directly.
+- Durable capability registry and engineering knowledge are separate from expiring research/news. Temporary facts get timestamps, provenance and expiry; stable reusable knowledge is promoted only when it changes decisions or repeatedly helps.
+- The system should retain prior failures and solutions to avoid repeating work.
+
+## 2026-12-18 — External accounts, phone verification and payments
+- Skynet may eventually discover and configure legitimate external services when needed, but only within provider terms, law and the owner's delegated authority.
+- Account credentials belong in a secrets manager with least-privilege OAuth/scoped tokens, never in chat, prompts, source files or logs.
+- Use only lawfully obtained phone/SIM/eSIM/virtual-number services permitted by the target provider. Never use them to evade KYC, regional restrictions, sanctions, anti-abuse controls, bans or account limits. Owner-only identity verification remains owner-only.
+- Spending is deny-by-default. Each purchase/payment/paid subscription requires a fresh, scoped approval naming merchant, purpose, exact amount/currency, one-time or recurring terms, expiry and payment instrument reference. Any material change requires new approval.
+- Never store raw card number/CVV or banking passwords. Prefer hosted checkout or appropriately limited virtual/single-use payment instruments where permitted.
+- This is future architecture policy; account creation, phone provisioning, credential vault and payment approval ledger are not implemented in current runtime.
