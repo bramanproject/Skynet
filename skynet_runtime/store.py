@@ -34,7 +34,7 @@ class Store:
         with self._db_lock:
             cur=self.db.execute("INSERT INTO jobs(kind,payload,created_at) VALUES(?,?,?)",(kind,json.dumps(payload,ensure_ascii=False),self.now())); self.db.commit(); return cur.lastrowid
     def next_job(self, lease_hours=2):
-        # Conservative lease: heartbeat/renewal is not implemented yet.
+        # Recover only tasks whose two-hour lease expired; active workers renew periodically.
         from datetime import timedelta
         now = datetime.now(timezone.utc); cutoff = (now - timedelta(hours=lease_hours)).isoformat(); started = now.isoformat()
         with self._db_lock:
