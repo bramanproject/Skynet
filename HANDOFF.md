@@ -58,3 +58,10 @@ Critical blocker: archived `run_tests` executes unittest discovery in a workspac
 4. Keep archived `run_tests` disabled; design a separate isolated code sandbox only after security review.
 5. Fix archived API body and model/search response limits, filesystem race defenses, Telegram owner tests, idempotency and backup/restore.
 6. Configure provider-side spending limits/alerts, complete security review, release manifest and backup; only then consider merge and deployment.
+
+
+## Preserved architecture and unresolved archive detail
+- Railway project ID: `c40d6961-9c52-47e8-a38d-6c2e5c4c2df5`; production environment exists, but no service, volume or deployment exists.
+- The nested historical snapshot inside the uploaded ZIP is 70,812 bytes, ZIP integrity OK, 33 entries and 32 manifest files. Its exact historical release version remains unresolved; verify before any future archive merge.
+- Intended model routing remains deterministic Python first; optional free inference only after quality/privacy/uptime checks; GPT-6 Luna as low-cost paid fallback; Terra/Sol for medium tasks; Astra selectively for hard tasks/review. No silent paid fallback.
+- The owner's USD 15/month combined ceiling applies to Railway + model API; the previously discussed $5/$10 split was not approved as separate hard sublimits.
