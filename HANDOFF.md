@@ -141,7 +141,7 @@ Latest checkpoint HEAD: 6547cb83a73f528a5d57d5843009d83e70b260ac. Latest branch 
   - ab063e3: lane/priority/workstream/idempotency-aware enqueue and atomic lane-capacity claim.
   - c83052f: four-worker runtime pool with bounded per-lane concurrency and two reserved commercial slots when commercial work is queued.
   - 99aaac6: regression tests for portfolios, explicit owner investment decisions and lane scheduling.
-- CI run 206 failed because one test expected empty owner-decision text to return false; the implementation correctly raises ValueError. The test was fixed. Run 212 passed on fd217e7: https://github.com/bramanproject/Skynet/actions/runs/50226404654. Additional migration/concurrency tests are in e0e89c9; CI run 213 is pending.
+- CI run 206 failed because one test expected empty owner-decision text to return false; the implementation correctly raises ValueError. The test was fixed. Run 212 passed on fd217e7: https://github.com/bramanproject/Skynet/actions/runs/50226404654. Additional migration/concurrency tests are in e0e89c9; CI run 213 SUCCESS: https://github.com/bramanproject/Skynet/actions/runs/50226428279.
 - The scheduler supports revenue, delivery, operations, engineering, research and core lanes. Global active cap 4; lane caps 2/2/1/1/1/1; commercial reserve 2.
 - Workstream records distinguish commercial, technology and core portfolios. Investment proposals require explicit owner decision; there is no payment or deployment action.
 - Important: this is source-code implementation only. No Railway runtime, persistent volume, API key, Telegram bot or live autonomous departments.
