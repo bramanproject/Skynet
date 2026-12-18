@@ -1,5 +1,11 @@
 # SKYNET — HANDOFF — 18.12.2026
 
+## 2026-12-18 · First demand screen
+
+Engineering commit 3355c1bcfdc92e7f96d7e47628d8697380af3b6b passed [CI](https://github.com/bramanproject/Skynet/actions/runs/50284086847) and 139 local tests. See [pilot and unsent draft](research/DEMAND_PILOT_2026-12-18.md). Seven FL project pages screened from extracted web text, three assigned, one vacancy, two manual holds, one amoCRM candidate with negotiable budget. No actual payment or confirmed engagement. The private /demand command only reads same-day approved cached cards. Test data persisted across a local SQLite restart.
+
+Next, verify a permitted automated source or owner-authorized export before enabling collection. Prepare a small offline data-quality demonstration with synthetic CRM rows and secure Telegram setup. No deployment, paid service, application or outreach authorized by this continuation. Railway remains pinned to 80da9c3 with integrations disabled. Previous checkpoints below are historical.
+
 ## Current checkpoint · 2026-12-18, 11:12 UTC
 
 Engineering branch `reconcile/0.4.0-security-hardening-current`. Runtime commit `80da9c36cef164da5389f712bae850aa133e9343` passed [CI #396](https://github.com/bramanproject/Skynet/actions/runs/50282916890) with 133 Python tests and container startup/restart. Railway deployment `7fedcd67-637c-4961-9258-ae9aa2090120` reported SUCCESS and one online replica. Production metadata and the configured pin both match this commit. PR #2 is merged into engineering, PR #1 remains a draft against main. Later documentation commits do not change the pin. Recheck the latest GitHub HEAD and deployment before working.

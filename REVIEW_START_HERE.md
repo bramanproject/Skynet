@@ -1,5 +1,11 @@
 # SKYNET — вход для независимого ревью (18.12.2026)
 
+## 2026-12-18 · First demand screen
+
+Engineering commit 3355c1bcfdc92e7f96d7e47628d8697380af3b6b passed [CI](https://github.com/bramanproject/Skynet/actions/runs/50284086847) and 139 local tests. See [pilot and unsent draft](research/DEMAND_PILOT_2026-12-18.md). Seven FL project pages screened from extracted web text, three assigned, one vacancy, two manual holds, one amoCRM candidate with negotiable budget. No actual payment or confirmed engagement. The private /demand command only reads same-day approved cached cards. Test data persisted across a local SQLite restart.
+
+Next, verify a permitted automated source or owner-authorized export before enabling collection. Prepare a small offline data-quality demonstration with synthetic CRM rows and secure Telegram setup. No deployment, paid service, application or outreach authorized by this continuation. Railway remains pinned to 80da9c3 with integrations disabled. Previous checkpoints below are historical.
+
 ## Обновление от 18 декабря, 14:12 МСК
 
 На Railway установлена версия `80da9c36cef164da5389f712bae850aa133e9343`. [Проверка GitHub](https://github.com/bramanproject/Skynet/actions/runs/50282916890) подтвердила 133 теста, запуск и перезапуск контейнера. Журнал сервера подтвердил резервную копию до обновления, переход со схемы 0 на 3 и проверку ежедневной копии. Обе копии находятся на том же диске. Работает один экземпляр. Telegram и платный API выключены, источники ещё не заданы. Результатов реального сбора и подтверждённой выручки нет. Текущий порядок работ указан в начале NEXT_EXECUTION.md. Старые записи ниже отражают предыдущие этапы.
