@@ -12,9 +12,9 @@ Telegram commands: `/status`, `/pause`, `/resume`, `/run <task>`, and `/fetch <h
 
 ## Safe fetch tool
 
-The runtime exposes an explicit `fetch_url` job through Telegram `/fetch`. Set `SKYNET_FETCH_ALLOWED_HOSTS` to a comma-separated exact hostname allowlist, for example `docs.python.org,api.github.com`. Empty allowlist disables fetch. Requests are HTTPS-only, standard port only, have no embedded URL credentials, resolve only public IP addresses, connect to the validated IP while retaining TLS hostname verification, validate every redirect hop, and cap timeout and response size. Do not add arbitrary hosts; allowlist only sources needed for a defined research task.
+The runtime exposes `fetch_url` through Telegram `/fetch` and the restricted LLM tool-calling loop. Set `SKYNET_FETCH_ALLOWED_HOSTS` to a comma-separated exact hostname allowlist, for example `docs.python.org,api.github.com`. Empty allowlist disables fetch and hides the tool schema. Requests are HTTPS-only, standard port only, have no embedded URL credentials, resolve only public IP addresses, connect to the validated IP while retaining TLS hostname verification, validate every redirect hop, and cap timeout and response size. Do not add arbitrary hosts; allowlist only sources needed for a defined research task.
 
-This is an explicit owner-triggered fetch interface, not yet an LLM tool-calling integration. The model cannot independently invoke it yet. Do not confuse this with unrestricted web browsing.
+The model may call only this read-only tool: at most two fetches per job, three model rounds, URL length <= 2,048 characters, tool result <= 12,000 characters. Each model round uses the guarded model client and SQLite spend reservation. Tool calls are audited. This is not unrestricted web browsing or bulk ingestion.
 
 ## Run and test
 
@@ -25,3 +25,8 @@ This is an explicit owner-triggered fetch interface, not yet an LLM tool-calling
 ## Safety boundaries
 
 No arbitrary shell execution or model-authored Python execution. No customer outreach, publishing, purchases, payments or trading. External fetch is disabled unless an explicit hostname allowlist is configured. Cost tracking is locally estimated and is not authoritative provider billing. There is no automated offsite backup/restore yet.
+
+
+## Capability evolution and external services
+
+See [`CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md`](CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md) for the planned controlled self-improvement lifecycle, durable capability registry, knowledge retention/expiry rules, account and service operations, phone verification boundaries, and action-specific payment approvals. This is an architecture policy, not yet implemented in runtime.
