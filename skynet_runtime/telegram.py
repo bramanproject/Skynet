@@ -188,18 +188,20 @@ class TelegramBot:
         elif command == "/gpt":
             from .cloud_exam import control as exam_control
             self.send(chat_id, exam_control(self.store, self.s, user_id, arg.strip()))
-        elif text == "/ai test":
+        elif short[0].casefold() == "/ai" and len(short) == 2 and short[1].casefold() == "test":
             from .deepseek_exam import submit
             self.send(chat_id, submit(self.store, self.s, user_id, message_id))
-        elif command == "/ai":
-            if arg.strip() not in ("", "on", "off"):
-                self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
+        elif short[0].casefold() == "/ai":
+            action = short[1].casefold() if len(short) == 2 else ""
+            if action not in ("", "on", "off", "balance"):
+                self.send(chat_id, "Используй /ai, /ai test, /ai balance, /ai on или /ai off. Ключи сюда не присылай.")
+            elif action in ("on", "off"):
+                self.send(chat_id, control(self.store, self.s, user_id, action))
             else:
-                from .deepseek_exam import report
-                result = control(self.store, self.s, user_id, arg.strip())
-                if not arg.strip():
-                    result = (report(self.store, user_id) + "\n" + result).strip()
-                self.send(chat_id, result)
+                from .deepseek_exam import live_status
+                current = live_status(self.store, self.s, user_id)
+                info = control(self.store, self.s, user_id, "")
+                self.send(chat_id, current if current and action else (current + "\n" + info).strip())
         elif command == "/id":
             self.send(chat_id, f"Ваш Telegram ID\n{user_id}")
         elif command in ("/start", "/help", "/panel") or (not funded and not direct and text.casefold() == "привет"):

@@ -137,6 +137,59 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.conn.request.call_count,4)
 
 
+    def test_case_and_whitespace(self):
+        from skynet_runtime.telegram import TelegramBot
+        self.s.telegram_bot_token = "dummy"
+        bot = TelegramBot(self.s, self.store)
+        bot.send = Mock()
+        def send(text, n):
+            bot._handle({"message":dict(text=text, message_id=n, chat=dict(type="private",id=7),
+                                         **{"from":{"id":7}})})
+        send("/ai test extra",1)
+        send("/ai test!",2)
+        self.assertIsNone(self.store.next_job())
+        for n, text in enumerate(["/Ai test", "/AI   TEST", "/ai\u00a0Test"],3):
+            send(text,n)
+            self.assertIn("в очереди",bot.send.call_args.args[1])
+        self.assertFalse(self.store.chat_access(7))
+        self.http.assert_not_called()
+
+    def test_fresh_balance_overrides_old_snapshot_without_inference(self):
+        from skynet_runtime.deepseek_exam import live_status
+        self.run_check({"is_available":False})
+        self.conn.getresponse.side_effect = [Mock(status=200,read=Mock(return_value=json.dumps({
+            "is_available":True,"balance_infos":[{"currency":"USD","total_balance":"2.00"},
+                                                {"currency":"USD","total_balance":"secret"}]}).encode()))]
+        self.assertEqual(live_status(self.store,self.s,17),"")
+        reply = live_status(self.store,self.s,7)
+        self.assertIn("2.00 USD",reply)
+        self.assertIn("МСК",reply)
+        self.assertNotIn("недостаточ",reply)
+        self.assertNotIn("secret",reply)
+        self.assertEqual(self.conn.request.call_count,2)
+        self.assertEqual(self.conn.request.call_args.args[:2],("GET","/user/balance"))
+        self.assertFalse(self.store.chat_access(7))
+
+    def test_release_recovery(self):
+        from skynet_runtime.deepseek_exam import recover_approved_exam
+        import os
+        self.run_check({"is_available":False})
+        self.reply["usage"] = {"prompt_tokens":1000,"completion_tokens":200}
+        self.conn.getresponse.side_effect = [Mock(status=200, read=Mock(return_value=json.dumps(v).encode()))
+                                              for v in (self.balance,self.models,self.reply)]
+        with patch.dict(os.environ, SKYNET_FLASH_EXAM="resume-dec19-v1"):
+            with patch.object(self.store,"today",return_value="2026-12-20"):
+                recover_approved_exam(self.store,self.s,self.log)
+                self.assertEqual(self.conn.request.call_count,1)
+            with patch.object(self.store,"today",return_value="2026-12-19"):
+                for _ in range(2):
+                    recover_approved_exam(self.store,self.s,self.log)
+        self.assertEqual(self.conn.request.call_count,4)
+        self.assertEqual(self.store.flash_exam(7)["peak_micros"],540)
+        self.assertEqual(self.store.usage_today()[0],1)
+        self.assertFalse(self.store.chat_access(7))
+
+
 class RiskExamples(unittest.TestCase):
     def test_order_rules(self):
         from pilots.order_holdout import CASES, evaluate, local

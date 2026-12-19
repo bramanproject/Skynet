@@ -1300,8 +1300,13 @@ class Store:
             return {key.rsplit(":",1)[1]:json.loads(value) for key,value in self.db.execute(
                 "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key", (f"order-exam-v1:{owner}:*",))}
 
+    def claim_flash_recovery(self):
+        with self._db_lock, self.db:
+            return self.db.execute("INSERT OR IGNORE INTO settings VALUES('flash-recovery-dec19',?)",
+                                   (self.now(),)).rowcount == 1
+
     def begin_flash_exam(self, owner):
-        # Only a new explicit owner command may resume a balance-only failure.
+        # Only explicit approval may resume a balance-only failure.
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
             pending = json.dumps(dict(owner=owner, status="pending"))

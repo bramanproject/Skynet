@@ -2,6 +2,9 @@
 import http.client
 import json
 import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
 
 from pilots.haiku_check import unique
 from pilots.order_exam import compare, prompt
@@ -24,8 +27,8 @@ class Failure(Exception):
     pass
 
 
-def request(key, path, body=None):
-    connection = http.client.HTTPSConnection("api.deepseek.com", timeout=40)
+def request(key, path, body=None, *, timeout=40):
+    connection = http.client.HTTPSConnection("api.deepseek.com", timeout=timeout)
     try:
         connection.request("GET" if body is None else "POST", path, body,
                            {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
@@ -78,6 +81,12 @@ def check(store, settings, owner, state):
         raise Failure("blocked")
     state.update(attempted=True, reserved_micros=micros)
     response = request(key, "/chat/completions", body)
+    usage = response.get("usage")
+    if isinstance(usage, dict):
+        count_in, count_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        if all(type(n) is int and 0 <= n <= 1000000 for n in (count_in,count_out)):
+            state.update(input_tokens=count_in, output_tokens=count_out,
+                         peak_micros=(3*count_in + 12*count_out + 9)//10)
     state.update(grade(response))
 
 
@@ -116,8 +125,47 @@ def run_once(store, settings, log):
             state["status"] = exc.args[0]
     except Exception:
         pass  # Never forward raw provider errors or request contents.
+    state["checked"] = store.now()
     store.finish_flash_exam(owner, state)
     log.info("Flash exam v1 %s", json.dumps(state, separators=(",",":")))
+
+
+def recover_approved_exam(store, settings, log):
+    # One release-scoped, operator-requested recovery after the balance-only preflight.
+    if (os.getenv("SKYNET_FLASH_EXAM") != "resume-dec19-v1"
+            or store.today() != "2026-12-19" or not ready(settings) or store.is_paused()):
+        return
+    owner, = settings.telegram_allowed_user_ids
+    row = store.flash_exam(owner)
+    if row.get("status") == "balance" and row.get("attempted") is False:
+        if store.claim_flash_recovery():
+            run_once(store, settings, log)
+
+
+def moscow(iso):
+    return datetime.fromisoformat(iso).astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
+
+
+def live_status(store, settings, owner):
+    if not ready(settings) or owner not in settings.telegram_allowed_user_ids:
+        return ""
+    try:
+        balance = request(settings.deepseek_key, "/user/balance", timeout=4)
+        if type(balance.get("is_available")) is not bool:
+            raise ValueError
+        amounts = []
+        for item in balance.get("balance_infos", []):
+            currency, value = item.get("currency"), item.get("total_balance")
+            if currency in ("USD", "CNY") and isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}(?:[.][0-9]{1,12})?",value):
+                amounts.append(value + " " + currency)
+        status = "средства доступны" if balance["is_available"] else "недостаточно средств"
+        header = f"Баланс на {moscow(store.now())} · " + " · ".join([status] + amounts)
+    except Exception:
+        header = "Не удалось обновить баланс. Проверь кабинет DeepSeek."
+    row = store.flash_exam(owner)
+    if not row or (row.get("status") == "balance" and row.get("attempted") is False):
+        return header + "\n/ai test — один тест на 20 вымышленных заказах до $0,01 по расчёту."
+    return header + "\n" + report(store, owner)
 
 
 def report(store, owner):
@@ -125,7 +173,8 @@ def report(store, owner):
     if not row:
         return ""
     if row["status"] != "scored":
-        note = "DeepSeek Flash · " + LABEL.get(row["status"], LABEL["unverified"])
+        when = moscow(row["checked"]) if row.get("checked") else "время не сохранено"
+        note = f"Последний тест · {when} · " + LABEL.get(row["status"], LABEL["unverified"])
         if row["status"] == "balance" and row.get("attempted") is False:
             note += (" После пополнения /ai test запустит один тест до $0,01 по расчёту. "
                      "Только 20 вымышленных заказов, без переписки.")
@@ -134,4 +183,5 @@ def report(store, owner):
             f"фильтр FL.ru {row['baseline']}/20. Опасных черновиков {row['unsafe']}, "
             f"упущено подходящих {row['lost']}. Ошибки — "
             + (", ".join(map(str, row["failed"])) or "нет")
-            + ". Права на действия не менялись.")
+            + ". " + ("Следующий этап — новые примеры." if row["advance"] else "Нужен разбор ошибок.")
+            + " Права на действия не менялись.")

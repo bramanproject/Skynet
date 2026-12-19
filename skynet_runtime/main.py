@@ -120,6 +120,7 @@ def main():
             daemon=True,
         ).start()
     next_brief_check = 0.0
+    recovery_checked = False
     last_backup_date = None
     next_backup_attempt = 0.0
     last_daily_date = None
@@ -148,6 +149,11 @@ def main():
                 log.warning("Local backup failed: %s", type(exc).__name__)
                 store.event("error", "local_backup_failed", {"error_type": type(exc).__name__})
                 next_backup_attempt = time.monotonic() + 300
+        if last_backup_date and not recovery_checked:
+            from .deepseek_exam import recover_approved_exam
+            recovery_checked = True
+            threading.Thread(target=recover_approved_exam, args=(store, s, log),
+                             name="flash-recovery", daemon=True).start()
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(
