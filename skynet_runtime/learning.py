@@ -6,6 +6,7 @@ from .model_choice import local
 
 SKILLS = {
     "crm-csv": ("Проверка CSV", "1.0.0", "pilots.crm_audit.audit"),
+    "invoice-queue": ("Очередь счетов", "1.0.0", "skynet_runtime.invoice_worker.exercise"),
     "invoice-check": ("Сверка счетов", "1.0.0", "pilots.invoice_review.reconcile"),
     "order-screen": ("Риски заказов", "1.0.0", "skynet_runtime.model_choice.local"),
     "order-margin": ("Расчёт заказа", "1.0.0", "skynet_runtime.director.estimate"),
@@ -39,6 +40,9 @@ def exercise(key, seed):
         expected[pos] = f"{pos+1};email_repeated"
         expected[4] = "5;amount_missing|email_repeated"
         return got == expected
+    if key == "invoice-queue":
+        from .invoice_worker import exercise as invoice_test
+        return invoice_test(seed)
     if key == "invoice-check":
         from pilots.invoice_review import reconcile
         raw = f"sku;unit;qty;price;amount\nA;kg;{n};10;{10*n+1}".encode()

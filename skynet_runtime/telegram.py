@@ -142,6 +142,13 @@ class TelegramBot:
             return
         local_command = short[0].casefold()
         arg = short[1] if len(short) == 2 else ""
+        from .invoice_worker import HEADER, RU, HELP, process as invoice
+        if local_command.split("@")[0]=="/invoice":
+            self.send(chat_id,invoice(arg))
+            return
+        if any(line.strip().casefold() in (HEADER,RU) for line in text.splitlines()):
+            self.send(chat_id,HELP)
+            return
         if local_command.startswith("запомни:") or local_command.startswith("запомни,"):
             arg = text[len("запомни:"):].strip()
             local_command = "/decision"
@@ -188,9 +195,7 @@ class TelegramBot:
             handler = report if command == "/learn" else access
             self.send(chat_id, handler(self.store,self.s,user_id))
         elif command == "/invoice":
-            from pilots.invoice_review import demo
-            self.send(chat_id, demo() if arg.strip().casefold() in ("","demo") else
-                      "Только учебный пример — /invoice. Не отправляй счета или реквизиты в чат.")
+            self.send(chat_id,invoice(arg))
         elif command == "/work":
             from .market import panel
             self.send(chat_id, panel(self.store, self.s, user_id, arg))
@@ -262,7 +267,7 @@ class TelegramBot:
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
-                "/invoice — пример сверки счёта поставщика\n"
+                "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"

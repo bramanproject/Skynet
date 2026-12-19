@@ -43,7 +43,7 @@ class LearningTests(unittest.TestCase):
         with patch.object(learn,"exercise") as exercise:
             self.assertFalse(learn.update(db,self.s,NOW))
             exercise.assert_not_called()
-        self.assertEqual(len(db.find_capabilities("-","reviewed")),4)
+        self.assertEqual(len(db.find_capabilities("-","reviewed")),len(learn.SKILLS))
 
     def test_distinct_hosts_and_dedup(self):
         self.block("contract","dev")

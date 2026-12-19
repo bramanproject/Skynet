@@ -52,6 +52,10 @@ def inspect_product():
     return _session(True)
 
 
+def inspect_invoices():
+    return _session("invoices")
+
+
 def _session(product):
     binary = driver()
     if not binary:
@@ -93,10 +97,14 @@ def _session(product):
             options = {"args":["--headless=new","--disable-background-networking",
                                "--host-resolver-rules=MAP * ~NOTFOUND","--disable-sync"]}
             if product:
-                options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False}
+                options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False,
+                                    "profile.default_content_setting_values.automatic_downloads":1}
             caps = {"browserName":"chrome","goog:chromeOptions":options}
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
+            if product=="invoices":
+                from .invoice_desk import run
+                return run(call,element,Path(scratch))
             if product:
                 return _test_product(call,element,Path(scratch))
             call("POST","/url",{"url":"data:text/html;charset=utf-8,"+quote(PAGE, safe="")})
