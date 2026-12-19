@@ -1474,9 +1474,12 @@ class Store:
                 (SELECT min(n.status='sent') FROM notification_outbox n
                  WHERE n.job_id=j.id AND n.recipient=j.owner_telegram_user_id) AS accepted,
                 (julianday(j.finished_at)-julianday(j.created_at))*86400 AS seconds,
-                coalesce(u.model,'Без данных о модели') AS model,u.estimated_usd,r.value AS rating
+                coalesce(u.model,'Без данных о модели') AS model,
+                u.estimated_usd+coalesce(extra.estimated_usd,0) as estimated_usd,r.value AS rating
                 FROM jobs j LEFT JOIN settings s ON s.key='deepseek-job:'||j.id
                 LEFT JOIN usage u ON s.value LIKE 'usage:%' AND u.id=cast(substr(s.value,7) AS INTEGER)
+                LEFT JOIN settings step ON step.key='deepseek-job:'||j.id||':tools'
+                LEFT JOIN usage extra ON step.value='usage:'||extra.id
                 LEFT JOIN settings r ON r.key='chat-rating:'||j.id
                 WHERE j.owner_telegram_user_id=? AND j.kind='deepseek_chat'
                 AND j.status IN ('done','failed','dead_letter') AND j.finished_at>=?

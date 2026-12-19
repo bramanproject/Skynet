@@ -61,11 +61,131 @@ class Chat(unittest.TestCase):
             data = json.loads(self.conn.request.call_args.args[2])
             self.assertEqual(len(data["messages"]),2*(n-1))
             self.assertEqual(data["model"],"deepseek-flash")
-            self.assertNotIn("tools",data)
+            self.assertEqual({t["function"]["name"] for t in data["tools"]},
+                             {"list_files","module_outline","work_status"})
             self.store.finish_job(job["id"],result,job["lease_generation"],{42})
             self.bot.deliver_one()
             self.bot.send.assert_called_with(42,"ответ")
         self.assertEqual(self.store.status()["calls_today"],2)
+
+    def tool_reply(self,*names):
+        calls = [{"type":"function","id":f"id_{i}","function":{"name":name,"arguments":json.dumps(args)}}
+                 for i,(name,args) in enumerate(names)]
+        return json.dumps({"choices":[{"finish_reason":"tool_calls",
+            "message":{"role":"assistant","content":None,"tool_calls":calls}}],
+            "usage":{"prompt_tokens":700,"completion_tokens":100}}).encode()
+
+    def test_gemini_reproduction_and_native_tools(self):
+        self.send("/ai on")
+        self.send("Ты видишь свой код?",2)
+        job = self.store.next_job()
+        self.assertEqual(job["kind"],"deepseek_chat")
+        r = self.conn.getresponse.return_value
+        final = json.loads(r.read.return_value)
+        final["usage"] = {"prompt_tokens":800,"completion_tokens":100}
+        r.read.side_effect = [self.tool_reply(("list_files",{}),("module_outline",{"filename":"agent.py"}),
+                                             ("work_status",{})),json.dumps(final).encode()]
+        result = self.agent.run_job(job)
+        self.assertIn("список модулей",result)
+        self.assertTrue(result.endswith("ответ"))
+        self.assertEqual(self.conn.request.call_count,2)
+        first,second = [json.loads(call.args[2]) for call in self.conn.request.call_args_list]
+        self.assertIn("agent.py",first["messages"][0]["content"])
+        self.assertNotIn("tools",second)
+        rows = second["messages"][-3:]
+        self.assertEqual([m["role"] for m in rows],["tool"]*3)
+        self.assertEqual([m["tool_call_id"] for m in rows],["id_0","id_1","id_2"])
+        self.assertIn("Agent.run_job",rows[1]["content"])
+        self.assertIn("Мастерская",rows[2]["content"])
+        for hidden in ("synthetic-key","def run_job","SYSTEM_PROMPT"):
+            self.assertNotIn(hidden,str(second))
+        self.store.finish_job(job["id"],result,job["lease_generation"],{42})
+        self.assertAlmostEqual(self.store.dialogue_metrics(42)[0]["estimated_usd"],.00069)
+        self.bot.deliver_one()
+        self.bot.send.assert_called_with(42,result)
+
+    def test_untrusted_call_and_traversal(self):
+        self.send("/ai on")
+        self.send("Проверь задачу",2)
+        r = self.conn.getresponse.return_value
+        r.read.side_effect = [self.tool_reply(("update_github_file",{}))]
+        job = self.store.next_job()
+        with self.assertRaises(RuntimeError):
+            self.agent.run_job(job)
+        self.store.fail_job(job["id"],"refused",job["lease_generation"])
+        self.conn.request.assert_called_once()
+        self.send("Посмотри файл",3)
+        r.read.side_effect = [self.tool_reply(("module_outline",{"filename":"../.env"})),r.read.return_value]
+        self.agent.run_job(self.store.next_job())
+        self.assertIn("отклонён",json.loads(self.conn.request.call_args.args[2])["messages"][-1]["content"])
+
+    def test_tool_limit_and_pause(self):
+        self.send("/ai on")
+        self.send("Дай сводку",2)
+        r = self.conn.getresponse.return_value
+        r.read.side_effect = [self.tool_reply(("work_status",{}))]*2
+        job = self.store.next_job()
+        with self.assertRaises(RuntimeError):
+            self.agent.run_job(job)
+        self.store.fail_job(job["id"],"limit",job["lease_generation"])
+        self.assertEqual(self.conn.request.call_count,2)
+        def halt(*_):
+            self.store.set_paused(True)
+            return self.tool_reply(("work_status",{}))
+        self.send("Новый вопрос",3)
+        r.read.side_effect = halt
+        with self.assertRaises(RuntimeError):
+            self.agent.run_job(self.store.next_job())
+        self.assertEqual(self.conn.request.call_count,3)
+
+    def test_offline_fallback(self):
+        self.send("/ai on")
+        self.send("Что в файле agent.py?",2)
+        self.conn.getresponse.return_value.status = 503
+        answer = self.agent.run_job(self.store.next_job())
+        self.assertIn("Ответ модели недоступен",answer)
+        self.assertIn("Agent.run_job",answer)
+
+    def test_build_restart_stop_and_owner_delivery(self):
+        from skynet_runtime import workshop
+        self.send("Строй Скайнет",1,user=99)
+        self.send("Строй Скайнет",2,forward_origin={})
+        self.assertFalse(workshop.state(self.store,42))
+        self.send("Строй Скайнет!",3)
+        self.assertIn("HTML собран",self.bot.send.call_args.args[1])
+        self.send("Строй Скайнет!",3)
+        self.send("Строй Скайнет!",4)
+        reopened = Store(self.store.path)
+        self.addCleanup(reopened.close)
+        workshop.tick(reopened,self.s,42)
+        self.assertEqual(workshop.state(reopened,42)["builds"],1)
+        self.assertIn(b"Linevia",workshop.product(reopened,42))
+        with patch("urllib.request.urlopen") as post:
+            post.return_value.__enter__.return_value.read.return_value=b'{"ok":true}'
+            self.send("Пришли продукт",5,user=99)
+            self.send("Пришли продукт",6)
+            post.assert_called_once()
+            req = post.call_args.args[0]
+            self.assertTrue(req.full_url.endswith("/sendDocument"))
+            self.assertIn(b'filename="Linevia.html"',req.data)
+            self.assertNotIn(b"synthetic-key",req.data)
+        self.send("Останови мастерскую",7)
+        self.send("Строй Скайнет!",3)
+        self.assertFalse(workshop.state(reopened,42)["enabled"])
+        self.http.assert_not_called()
+
+    def test_recover_local_assembly_after_error(self):
+        from skynet_runtime import workshop
+        self.send("поставь на паузу",1)
+        self.send("Строй Skynet",2)
+        self.assertIsNone(workshop.product(self.store,42))
+        self.send("возобнови работу",3)
+        with patch.object(workshop,"_render",side_effect=OSError):
+            workshop.tick(self.store,self.s,42)
+        self.assertIn("Ошибка",workshop.status(self.store,42))
+        workshop.tick(self.store,self.s,42)
+        self.assertTrue(workshop.product(self.store,42))
+        self.http.assert_not_called()
 
     def test_owner_and_secret_checks(self):
         self.send("/ai on",user=17)

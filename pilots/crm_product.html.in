@@ -42,9 +42,15 @@ table{font-size:13px}th,td{padding:9px 3px}th:first-child{width:10%}th:nth-child
 <p>Найдите повторы адресов и ошибки в суммах. Исходный файл останется без изменений.</p>
 <noscript>Откройте файл в браузере с JavaScript, чтобы запустить проверку.</noscript>
 <nav>
-<label class="upload">Выбрать CSV<input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"></label>
+<label class="upload">Выбрать CSV<input id="file" type="file" multiple accept=".csv,.tsv,.txt,text/csv"></label>
 <button id="demo">Пример</button><button id="reset">Очистить</button>
 </nav>
+<small>До 10 файлов за раз. Каждый проверяется отдельно. В отчёте файлы пронумерованы в порядке выбора.</small>
+<article id="batch" hidden>
+<h2 id="batchStatus" aria-live="polite"></h2>
+<ul id="batchList"></ul>
+<button class="primary" id="exportBatch">Скачать общий отчёт CSV</button>
+</article>
 <details id="entry">
 <summary>Вставить таблицу или посмотреть формат</summary>
 <p>Нужны две колонки с заголовками email и amount либо «Почта» и «Сумма». Порядок любой. Остальные колонки пропускаются. Разделитель — точка с запятой, запятая или табуляция. До 500 строк в UTF-8, до 1 МБ. Используйте обезличенные данные.</p>
@@ -172,6 +178,7 @@ el("speak").onclick=()=>{
 function clearResult(){
   if(speaking){window.speechSynthesis.cancel();speaking=false}
   el("voiceInfo").textContent="";
+  batch=[];el("batch").hidden=true;el("batchList").replaceChildren();
   version++;report=[];el("results").hidden=true;el("msg").textContent="";el("rows").replaceChildren();el("file").value="";
 }
 function check(text,source){
@@ -188,21 +195,57 @@ el("run").onclick=()=>check(el("paste").value,"Вставленная табли
 el("demo").onclick=()=>check(sample,"Учебный пример · вымышленные сделки");
 el("reset").onclick=()=>{clearResult();el("paste").value="";el("entry").open=false};
 el("paste").oninput=()=>clearResult();
+let batch=[];
 el("file").onchange=async event=>{
-  const file=event.target.files[0];if(!file)return;
+  const files=Array.from(event.target.files);if(!files.length)return;
   clearResult();el("paste").value="";const request=version;
-  if(file.size>max){el("msg").textContent="Допускается файл до 1 МБ.";return}
-  try{
-    const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
-    if(request===version)check(text,"Файл · локальный отчёт");
-  }catch{if(request===version)el("msg").textContent="Не удалось прочитать файл. Проверьте кодировку UTF-8."}
+  if(files.length>10){el("msg").textContent="Выберите до 10 файлов.";return}
+  for(const file of files){
+    const number=batch.length+1;
+    if(files.length>1)el("msg").textContent="Проверяем "+number+" из "+files.length;
+    let text;
+    try{
+      if(file.size>max)throw Error();
+      text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    }catch{
+      if(request!==version)return;
+      const error=file.size>max?"Допускается файл до 1 МБ.":"Проверьте кодировку UTF-8.";
+      if(files.length===1){el("msg").textContent=error;return}
+      batch.push({number,error});continue;
+    }
+    if(request!==version)return;
+    if(files.length===1){check(text,"Файл · локальный отчёт");return}
+    try{batch.push({number,rows:audit(text)})}
+    catch(err){batch.push({number,error:err.message})}
+  }
+  el("msg").textContent="";
+  const valid=batch.filter(item=>item.rows);
+  el("batchStatus").textContent="Проверено "+valid.length+" из "+batch.length+" · ошибки чтения "+(batch.length-valid.length);
+  for(const item of batch){
+    const li=document.createElement("li");
+    li.textContent="Файл "+item.number+" · "+(item.error||("строк "+item.rows.length+", сверить "+item.rows.filter(r=>r.issues.length).length));
+    el("batchList").append(li);
+  }
+  el("batch").hidden=false;
+};
+el("exportBatch").onclick=()=>{
+  if(!batch.length||el("batch").hidden)return;
+  const lines=["Файл;Строка;Проверка;Действие"];
+  for(const item of batch){
+    if(item.error){lines.push(item.number+";;Не проверен;Сверить формат");continue}
+    for(const r of item.rows)lines.push([item.number,r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")].join(";"));
+  }
+  saveCsv(lines,"Linevia-batch.csv");
 };
 el("only").onclick=()=>{only=true;display()};el("all").onclick=()=>{only=false;display()};
 el("download").onclick=()=>{
   if(!report.length)return;
   const lines=["Строка;Проверка;Действие",...report.map(r=>[r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")||""].join(";"))];
+  saveCsv(lines,"Linevia-audit.csv");
+};
+function saveCsv(lines,filename){
   const link=document.createElement("a");link.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));
-  link.download="Linevia-audit.csv";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
 el("demo").click();
 </script>

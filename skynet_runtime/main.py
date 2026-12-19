@@ -144,6 +144,7 @@ def main():
     next_learning = 0.0
     next_sales = 0.0
     next_desk = 0.0
+    next_build = 0.0
     last_daily_date = None
     last_commercial_date = None
     collection_ids = []
@@ -207,6 +208,15 @@ def main():
                 schedule_desk(store,s,now)
             except Exception as exc:
                 log.warning("Desk scheduler failed type=%s",type(exc).__name__)
+        if (last_backup_date == now.date().isoformat() and s.telegram_ready
+                and time.monotonic()>=next_build and not store.is_paused()):
+            next_build = time.monotonic()+300
+            from .workshop import tick
+            for owner in s.telegram_allowed_user_ids:
+                try:
+                    tick(store,s,owner)
+                except Exception as exc:
+                    log.warning("Build cycle failed type=%s",type(exc).__name__)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

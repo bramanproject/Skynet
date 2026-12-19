@@ -13,6 +13,10 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "поставь на паузу": "/pause", "приостанови работу": "/pause",
+    "возобнови работу": "/resume", "сними паузу": "/resume",
+    "покажи очередь": "/tasks", "покажи задачи": "/tasks",
+    "как работает сотрудник": "/desk", "покажи рабочий стол": "/desk",
     "как ты зарабатываешь": "/sales", "что с продажами": "/sales", "продажи": "/sales",
     "покажи предложения клиентам": "/sales", "примеры услуг": "/sales demo",
     "почему нет заказов": "/screening", "как идет поиск": "/screening", "почему нет клиентов": "/screening",
@@ -81,6 +85,27 @@ class TelegramBot:
         text = str(text)
         for i in range(0, len(text), 1800):
             self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800], "disable_web_page_preview":"true"})
+
+    def _product(self, owner):
+        from .workshop import product
+        if owner not in self.s.telegram_allowed_user_ids:
+            return
+        try:
+            payload = product(self.store,owner)
+            if payload is None:
+                self.send(owner,"Нет актуальной сборки. Напиши «Строй Скайнет».")
+                return
+            boundary = "skynet"+hashlib.sha256(payload).hexdigest()
+            body = (f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{owner}\r\n'
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="Linevia.html"\r\n'
+                    'Content-Type: text/html; charset=utf-8\r\n\r\n').encode()+payload+f"\r\n--{boundary}--\r\n".encode()
+            req = urllib.request.Request(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendDocument",
+                     data=body,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
+            with urllib.request.urlopen(req,timeout=30) as response:
+                if json.loads(response.read(65536)).get("ok") is not True:
+                    raise ValueError
+        except (OSError,ValueError,RuntimeError,AttributeError):
+            self.send(owner,"Не удалось подтвердить доставку Linevia. Проверь чат перед повтором.")
 
     def _enqueue_owner_text(self, chat_id, user_id, message_id, text):
         job_id = self.owner_control.submit_message(
@@ -180,8 +205,22 @@ class TelegramBot:
             self.send(chat_id, manual_score(text[6:] if text.startswith("/score") else text))
             return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
+        from . import workshop
+        if phrase in workshop.START | workshop.STOP:
+            self.send(user_id,workshop.control(self.store,self.s,user_id,message_id,phrase in workshop.START))
+            return
+        if phrase in workshop.REPORT:
+            self.send(user_id,workshop.status(self.store,user_id))
+            return
+        if phrase in workshop.DOWNLOAD:
+            self._product(user_id)
+            return
         from .director_core import code_panel, code_question
         query = arg if local_command.split("@")[0]=="/code" else code_question(phrase)
+        from .direct_chat import ready
+        if (query is not None and not text.startswith("/") and ready(self.s)
+                and self.store.chat_access(user_id) and not self.store.is_paused()):
+            query = None
         if query is not None:
             self.send(chat_id,code_panel(self.s,user_id,query))
             return
@@ -286,6 +325,7 @@ class TelegramBot:
                 "/tools — находки с Хабра и Hacker News\n"
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
+                "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"

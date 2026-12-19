@@ -226,6 +226,26 @@ def _test_product(call,element,folder):
     upload("email,amount\n"+"z@example.test,3\n"*501)
     wait_until(lambda: js("document.querySelector('#msg').textContent.includes('500')"))
     click("#demo")
+    second = folder/"broken.csv"
+    second.write_text("malformed",encoding="utf-8")
+    sample.write_text("email,amount\nexample@example.test,1",encoding="utf-8")
+    third = folder/"last.csv"
+    third.write_text("email,amount\ninvalid,1",encoding="utf-8")
+    call("POST",element("#file")+"/value",{"text":"\n".join(map(str,(sample,second,third)))})
+    wait_until(lambda: js("!document.querySelector('#batch').hidden"))
+    if "Проверено 2 из 3" not in js("document.querySelector('#batchStatus').textContent"):
+        raise RuntimeError("Batch isolation failed")
+    click("#exportBatch")
+    batch = folder/"Linevia-batch.csv"
+    wait_until(batch.exists)
+    output = batch.read_text(encoding="utf-8-sig")
+    if ("2;;Не проверен" not in output or "3;1;Формат почты" not in output
+            or any(x in output for x in ("@", "broken.csv", "invalid", "malformed"))):
+        raise RuntimeError("Unexpected batch export")
+    click("#reset")
+    if not js("document.querySelector('#batch').hidden && !document.querySelector('#batchList').children.length"):
+        raise RuntimeError("Batch was not cleared")
+    click("#demo")
     for width in (390,1024):
         call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
              "params":{"width":width,"height":900,"deviceScaleFactor":1,"mobile":width==390}})

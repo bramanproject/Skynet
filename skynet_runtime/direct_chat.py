@@ -1,6 +1,9 @@
-"""Private text-only DeepSeek pilot, independent of funded background jobs."""
+"""Private read-only DeepSeek pilot, independent of funded background jobs."""
 import http.client
 import json
+import logging
+import re
+from datetime import datetime, timezone
 from .director_core import SECRET, CONTACT, context
 
 MODEL = "deepseek-flash"
@@ -28,7 +31,7 @@ def control(store, settings, owner, action):
             "\nПробный срок 30 дней без автопродления. Расчётные пределы $0,10 в сутки UTC и $1 за срок. "
             f"С учётом резервов осталось на сегодня ${max(0,min(100000-daily,1000000-total))/1e6:.4f}, "
             f"на срок ${max(0,1000000-total)/1e6:.4f}. Это лимиты Skynet.\n"
-            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и числа задач и заявок. "
+            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и числа задач и заявок. По вопросам о системе доступны имена модулей, функций и статистика работы. "
             "Не присылай секреты. Остановить — /ai off.")
 
 
@@ -48,11 +51,107 @@ def ask(store, settings, job):
             messages.extend([{"role":"user","content":turn["user"]},
                              {"role":"assistant","content":turn["assistant"]}])
     messages.append({"role":"user","content":question})
+    from .director_core import code_question
+    query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
+    technical = query is not None or re.search(r"\.py\b|github|гитхаб|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
+    fallback = ""
+    if technical:
+        match = re.search(r"(?<![a-z0-9_])([a-z][a-z0-9_]{0,63}\.py)\b",question,re.I)
+        arg = match[1].lower() if match else "files"
+        from .director_core import code_panel
+        evidence = code_panel(settings,owner,arg)
+        messages[0]["content"] += "\nУже проверено локально, данные установленной версии —\n"+evidence
+        fallback = "Ответ модели недоступен. Проверено на сервере\n"+evidence
+    try:
+        answer = _dialogue(store,settings,owner,job["id"],messages)
+        if technical:
+            label = "список модулей" if arg=="files" else arg
+            return "Проверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])+"\n\n"+answer
+        return answer
+    except RuntimeError:
+        if fallback and store.chat_access(owner) and not store.is_paused():
+            return fallback
+        raise
+
+
+def _schema(name,description,properties):
+    return {"type":"function","function":{"name":name,"description":description,
+            "parameters":{"type":"object","properties":properties,"required":list(properties),
+                          "additionalProperties":False}}}
+
+
+TOOLS = [
+    _schema("list_files","Список установленных модулей Skynet и версия",{}),
+    _schema("module_outline","Классы, функции и номера строк установленного модуля, без текста исходника",
+            {"filename":{"type":"string","description":"Имя модуля, например agent.py"}}),
+    _schema("work_status","Состояние работы, продукта, задач и поиска за 24 часа",{}),
+]
+
+
+def _tool(store,settings,owner,name,args):
+    from .director_core import code_panel
+    if name=="list_files" and args=={}:
+        return code_panel(settings,owner,"files")
+    if (name=="module_outline" and isinstance(args,dict) and set(args)=={"filename"}
+            and isinstance(args["filename"],str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}\.py",args["filename"])):
+        return code_panel(settings,owner,args["filename"])
+    if name=="work_status" and args=={}:
+        from . import market, market_window, workshop
+        stats = market.daily_stats(store,settings,datetime.now(timezone.utc))
+        return (workshop.status(store,owner)+"\n"+market_window.headline(stats)
+                +"\nСчётчики очереди "+json.dumps(store.status()["jobs"]))
+    return "Запрос отклонён. Инструмент или параметры недоступны."
+
+
+def _dialogue(store,settings,owner,jid,messages):
+    choice = _request(store,settings,owner,jid,messages,True)
+    msg = choice["message"]
+    if choice.get("finish_reason")=="tool_calls":
+        calls = msg.get("tool_calls")
+        if not isinstance(calls,list) or not 1<=len(calls)<=3:
+            raise RuntimeError("Invalid tool count")
+        results,seen,validated = [],set(),[]
+        for call in calls:
+            if not isinstance(call,dict) or call.get("type")!="function":
+                raise RuntimeError("Invalid tool type")
+            key,fn = call.get("id"),call.get("function")
+            if (not isinstance(key,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}",key)
+                    or key in seen or not isinstance(fn,dict)):
+                raise RuntimeError("Invalid tool id")
+            name,raw = fn.get("name"),fn.get("arguments")
+            if (not isinstance(name,str) or name not in {t["function"]["name"] for t in TOOLS}
+                    or not isinstance(raw,str) or len(raw)>256):
+                raise RuntimeError("Unknown tool")
+            if store.is_paused() or not store.chat_access(owner):
+                raise RuntimeError("Private chat disabled")
+            seen.add(key)
+            validated.append({"id":key,"type":"function","function":{"name":name,"arguments":raw}})
+            try:
+                args = json.loads(raw)
+            except ValueError:
+                args = None
+            result = _tool(store,settings,owner,name,args)
+            results.append({"role":"tool","tool_call_id":key,"content":result[:3000]})
+        messages.append({"role":"assistant","content":None,"tool_calls":validated})
+        messages.extend(results)
+        logging.getLogger("skynet").info("Private tools results=%d",len(results))
+        choice = _request(store,settings,owner,f"{jid}:tools",messages,False)
+        msg = choice["message"]
+    answer = msg.get("content")
+    if (choice.get("finish_reason")!="stop" or msg.get("tool_calls")
+            or not isinstance(answer,str) or not answer.strip() or len(answer)>11000 or SECRET.search(answer)):
+        raise RuntimeError("Invalid final answer")
+    if store.is_paused() or not store.chat_access(owner):
+        raise RuntimeError("Private chat disabled")
+    return answer.strip()
+
+
+def _request(store,settings,owner,reservation,messages,tools):
     body = json.dumps({"model":MODEL, "thinking":{"type":"disabled"}, "stream":False,
-                       "max_tokens":1600, "messages":messages}, ensure_ascii=False).encode()
+                       "max_tokens":1600, "messages":messages, **({"tools":TOOLS} if tools else {})}, ensure_ascii=False).encode()
     # Peak USD rates per million. Reserve for each input byte plus framing and maximum output.
     micros = ((len(body)+1024)*3+9)//10 + 1920
-    if not store.reserve_direct_chat(owner, job["id"], micros):
+    if not store.reserve_direct_chat(owner, reservation, micros):
         raise RuntimeError("Private chat limit or access")
     conn = http.client.HTTPSConnection("api.deepseek.com", timeout=60)
     try:
@@ -67,18 +166,15 @@ def ask(store, settings, job):
         reply = json.loads(raw)
         choice, = reply["choices"]
         msg = choice["message"]
-        answer = msg["content"]
-        if (choice["finish_reason"] != "stop" or msg["role"] != "assistant" or msg.get("tool_calls")
-                or msg.get("function_call") or not isinstance(answer,str) or not answer.strip()
-                or len(answer)>11000 or SECRET.search(answer)):
+        if not isinstance(msg,dict) or msg.get("role")!="assistant" or msg.get("function_call"):
             raise ValueError
         usage = reply.get("usage")
         if isinstance(usage, dict):
             n_in, n_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
             if (type(n_in) is int and 0 < n_in <= len(body)+1024
                     and type(n_out) is int and 0 < n_out <= 1600):
-                store.settle_chat(job["id"], n_in, n_out)
-        return answer.strip()
+                store.settle_chat(reservation, n_in, n_out)
+        return choice
     except (KeyError, ValueError, TypeError, RecursionError, OSError, http.client.HTTPException):
         raise RuntimeError("DeepSeek response unavailable") from None
     finally:
