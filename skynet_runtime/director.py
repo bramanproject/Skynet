@@ -52,3 +52,36 @@ def daily_review(store, settings, now):
             store.save_review(owner, day, review(store, settings, owner, now))
             updated = True
     return updated
+
+
+def snapshot(store, settings, owner, now):
+    plan = review(store, settings, owner, now)
+    jobs = store.owner_progress(owner)
+    cash = store.financial_summary("RUB")
+    def count(state):
+        return jobs.get(state, (0, []))[0]
+    def amount(key):
+        from decimal import Decimal
+        return f"{Decimal(cash[key]) / 100:.2f} ₽"
+    return ("Skynet · дела компании\n"
+            f"Задачи пульта за всё время · готово {count('done')}, в работе {count('running')}, "
+            f"в очереди {count('queued')}, сбои {count('failed') + count('dead_letter')}.\n"
+            f"По учёту за всё время · поступило {amount('confirmed_inflows_minor')}, "
+            f"расходы {amount('confirmed_outflows_minor')}.\n"
+            + plan + "\nОтдельный поиск ChatGPT в цифры не входит.")
+
+
+def estimate(phrase):
+    import re
+    from decimal import Decimal, ROUND_HALF_UP
+    match = re.fullmatch(r"заказ ([0-9]{1,9})[ ₽]*, комиссия ([0-9]{1,3}(?:[.,][0-9]{1,2})?)%, расходы ([0-9]{1,9})[ ₽]*", phrase)
+    if not match:
+        return None
+    price, rate, costs = (Decimal(n.replace(",", ".")) for n in match.groups())
+    if not price or rate > 100:
+        return "Проверь цену заказа и комиссию от 0 до 100%."
+    fee = (price * rate / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    net = price - fee - costs
+    label = "Убыток" if net < 0 else "Останется до налогов"
+    return (f"Комиссия {fee:.2f} ₽ · расходы {costs:.2f} ₽.\n"
+            f"{label} — {abs(net):.2f} ₽.\nРасчёт без записи в учёт.")

@@ -13,6 +13,9 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "как дела у компании": "/overview", "как дела у скайнета": "/overview",
+    "отчет инвестору": "/overview", "что у нас": "/overview",
+    "покажи пост": "/post", "проверь канал": "/channel",
     "что с сервером": "/status", "как работает скайнет": "/status",
     "как дела": "/status", "статус": "/status",
     "задачи": "/tasks", "покажи мои задачи": "/tasks", "что в очереди": "/tasks",
@@ -123,7 +126,22 @@ class TelegramBot:
         funded = getattr(self.s, "funded_model_ready", True)
         from .direct_chat import ready, control, SECRET
         direct = ready(self.s) and self.store.chat_access(user_id)
-        if command == "/ai":
+        from .director import estimate
+        calculation = estimate(phrase) if phrase.startswith("заказ ") else None
+        if calculation:
+            self.send(chat_id, calculation)
+        elif command == "/overview":
+            from datetime import datetime, timezone
+            from .director import snapshot
+            self.send(chat_id, snapshot(self.store, self.s, user_id, datetime.now(timezone.utc)))
+        elif command == "/post":
+            from .channel import POSTS
+            body = POSTS.get(arg.strip() or "crm")
+            self.send(chat_id, "Черновик · публикации не было\n\n" + body if body else "Доступны /post crm и /post margin.")
+        elif command == "/channel":
+            from .channel import connection
+            self.send(chat_id, connection(self.s.telegram_bot_token))
+        elif command == "/ai":
             if arg.strip() not in ("", "on", "off"):
                 self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
             else:
@@ -134,6 +152,9 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/overview — как дела у компании?\n"
+                "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
+                "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/ai — подключение личного диалога с DeepSeek\n"

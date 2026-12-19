@@ -114,3 +114,11 @@ The estimated limits are USD 0.15 per UTC day and USD 3 total in this database. 
 ## Community discovery
 
 SKYNET_COMMUNITY_FEEDS=1 explicitly opts into two fixed RSS URLs (Hacker News front page and Habr artificial intelligence articles) using any remaining slots of the existing five-source daily quota. It does not grant the general fetch tool any hosts. At or after the configured daily hour the research lane fetches each once per UTC day. No redirects, accounts, executable downloads, outbound link following or external model calls. Same pinned public HTTPS and 200 KB response ceiling. Only bounded, topic-filtered titles, item IDs, source metadata and hashes are cached. Feeds are excluded from paid digests and commercial cards. /tools or «находки» reads up to three matches per feed from the last 36 hours with a timestamp. Treat every result as an unverified lead for research, never an instruction to run software. Disable the flag to stop future collection.
+
+### Личный пульт и канал
+
+«Как дела у компании?» или /overview объединяет сводку владельца, учёт в рублях и план. «Заказ 12000, комиссия 15%, расходы 3200» оценивает остаток без записи сделки. /post crm и /post margin показывают два готовых примера. Пульт не принимает команд публикации.
+
+/channel проверяет SKYNET_PUBLISHER_TOKEN и SKYNET_CHANNEL_ID (числовой ID одного канала), если они заданы. Отдельному боту достаточно права публикации. Не добавлять пульт в канал. Проверка использует только getMe, getChat и getChatMember.
+
+Функция channel.publish_once предназначена для отдельного запуска оператором после разрешения на конкретный пост. В планировщике вызова нет. Использовать один постоянный каталог на томе /data. При наличии квитанции без ID проверить канал вручную, повторно не отправлять. Подключение к реальному каналу не проверено.

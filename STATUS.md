@@ -1,5 +1,11 @@
 # SKYNET 0.4.0 — live status
 
+## 2026-12-19 · Ответ поддержки SYNTX и канал
+
+Владелец передал ответ поддержки. API, MCP и другие подключения пока недоступны, даты запуска нет. Запрос закрыт. Безлимит не используем с сервера.
+
+В коде добавлены /overview, расчёт остатка по заказу, /post и /channel. Публикация отдельно от команд владельца. Тесты с имитацией Telegram. Канал и отдельный бот пока не подключены. См. README_RUNTIME.md.
+
 ## 2026-12-19 · SYNTX feasibility
 
 [Haiku study](research/SYNTX_2026-12-19.md) and offline ten-case manual test added. Unlimited chat does not establish unattended API access. Seek written confirmation from SYNTX before integration. No model result, external contact, secret access, billing or deployment. Production unchanged.

@@ -127,3 +127,27 @@ class PrivatePanel(unittest.TestCase):
         self.message("покажи заказы и /pause")
         self.assertIn("не сохранён", self.bot.send.call_args.args[1])
         self.assertFalse(self.store.is_paused())
+
+    def test_company_report_and_margin(self):
+        self.setup_bot("42")
+        for phrase, expected in [("Как дела у компании?", "поступило"),
+                                 ("Заказ 12000, комиссия 15%, расходы 3200", "7000.00"),
+                                 ("заказ 10, комиссия 2,5%, расходы 20", "Убыток"),
+                                 ("заказ 10, комиссия 200%, расходы 1", "Проверь")]:
+            self.message(phrase)
+            self.assertIn(expected, self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+
+    @patch("skynet_runtime.channel.api")
+    def test_no_channel_writes_from_panel(self, api):
+        self.setup_bot("42")
+        self.message("/post", uid=17)
+        self.bot.send.assert_not_called()
+        with patch.dict(os.environ, {}, clear=True):
+            self.message("/channel")
+            self.assertIn("не подключён", self.bot.send.call_args.args[1])
+            self.message("/post margin")
+            self.assertIn("7 000", self.bot.send.call_args.args[1])
+            self.message("/post publish")
+            self.message("/publish")
+        api.assert_not_called()
