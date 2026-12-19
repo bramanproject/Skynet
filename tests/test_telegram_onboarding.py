@@ -205,3 +205,31 @@ class PrivatePanel(unittest.TestCase):
             self.assertIn(snippet,self.bot.send.call_args.args[1])
         api.assert_not_called()
         self.assertIsNone(self.store.next_job())
+
+    @patch("skynet_runtime.channel.api")
+    def test_ops_is_private_read_only(self, api):
+        self.setup_bot("42")
+        self.message("/ops",uid=90)
+        self.message("Все направления",chat={"type":"group","id":42})
+        self.bot.send.assert_not_called()
+        with patch.dict(os.environ,{},clear=True):
+            self.message("Отчёт по всем направлениям!")
+        report = self.bot.send.call_args.args[1]
+        for phrase in ("Gemini не подключён","публикация не настроена","замеров нет",
+                       "только локальные правила","настроено 0","Выпусков в серии 7"):
+            self.assertIn(phrase,report)
+        self.assertLess(len(report),1800)
+        self.assertIsNone(self.store.next_job())
+        api.assert_not_called()
+
+    def test_ops_isolates_metrics_and_does_not_disclose_config(self):
+        self.setup_bot("42")
+        self.store.set_diary_counts(42,1,[10,5,2,1])
+        self.store.set_diary_counts(420,1,[100,22,20,12])
+        with patch.dict(os.environ,{"SKYNET_PUBLISHER_TOKEN":"private-secret","SKYNET_CHANNEL_ID":"-10077777777"}):
+            self.message("Что сейчас работает?")
+        report = self.bot.send.call_args.args[1]
+        self.assertIn("обращений 5, целевых 2, оплативших 1",report)
+        self.assertNotIn("private-secret",report)
+        self.assertNotIn("-10077777777",report)
+        self.assertIn("права проверь",report)

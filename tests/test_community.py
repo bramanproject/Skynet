@@ -120,3 +120,14 @@ class Feeds(unittest.TestCase):
         self.assertNotIn("meme", POSTS)
         self.assertNotIn("3 000",POSTS["7"])
         self.assertNotIn("ОБРАЗЕЦ",POSTS["5"])
+
+    def test_ops_distinguishes_feeds_and_orders(self):
+        from skynet_runtime.director import operations
+        with patch.object(self.db,"feed_snapshot",side_effect=[
+            {"fetched_at":(self.now-timedelta(hours=1)).isoformat()},
+            {"fetched_at":(self.now-timedelta(hours=25)).isoformat()}]):
+            report = operations(self.db,self.s,42,self.now)
+        self.assertIn("обновлено лент 1 из 2",report)
+        self.assertIn("вне RSS · настроено 0",report)
+        with self.assertRaises(PermissionError):
+            operations(self.db,self.s,123,self.now)

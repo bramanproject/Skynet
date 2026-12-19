@@ -85,3 +85,49 @@ def estimate(phrase):
     label = "Убыток" if net < 0 else "Останется до налогов"
     return (f"Комиссия {fee:.2f} ₽ · расходы {costs:.2f} ₽.\n"
             f"{label} — {abs(net):.2f} ₽.\nРасчёт без записи в учёт.")
+
+
+def operations(store, settings, owner, now):
+    """Private server evidence only. No provider calls, posts or account checks."""
+    import os
+    from .community import FEEDS
+    from .diary import SERIES
+    from .direct_chat import ready
+    from .source_registry import configured_sources
+
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError("Owner required")
+    sources = dict(configured_sources(settings))
+    feeds = [url for url in sources if url in FEEDS]
+    current = 0
+    for url in feeds:
+        row = store.feed_snapshot(url)
+        if row:
+            age = now - datetime.fromisoformat(row["fetched_at"])
+            current += int(timedelta(0) <= age <= timedelta(hours=24))
+    if ready(settings) and store.chat_access(owner):
+        ai = "DeepSeek разрешён в пульте, доступность API не проверялась"
+    elif settings.funded_model_ready:
+        ai = "платная модель настроена, доступность API не проверялась"
+    else:
+        ai = "только локальные правила"
+    channel = ("параметры есть, права проверь через /channel"
+               if os.getenv("SKYNET_PUBLISHER_TOKEN") and os.getenv("SKYNET_CHANNEL_ID")
+               else "публикация не настроена")
+    metrics = store.diary_counts(owner)
+    results = "замеров нет"
+    if metrics:
+        _, leads, qualified, paid = map(sum, zip(*metrics.values()))
+        results = f"по ручным данным обращений {leads}, целевых {qualified}, оплативших {paid}"
+    return "\n".join([
+        snapshot(store, settings, owner, now),
+        "",
+        "Работа сервера · " + ("пауза новых задач" if store.is_paused() else "очередь включена"),
+        f"ИИ · {ai}. Gemini не подключён.",
+        f"Сбор страниц вне RSS · настроено {len(sources)-len(feeds)}. Проверка — /sources.",
+        f"Редакция · за 24 часа обновлено лент {current} из {len(feeds)}. Выпусков в серии {len(SERIES)}.",
+        f"Канал · {channel}. Автопубликаций нет.",
+        f"Воронка · {results}.",
+        "Браузер · только учебная проверка в GitHub. На сервере не запущен.",
+        "Внешние расписания и состояние GitHub здесь не проверяются.",
+    ])

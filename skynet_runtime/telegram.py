@@ -13,6 +13,9 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "все направления": "/ops", "отчет по всем направлениям": "/ops",
+    "что сейчас работает": "/ops", "как продвигается скайнет": "/ops",
+    "что с гемини": "/ops", "что с gemini": "/ops",
     "как дела у компании": "/overview", "как дела у скайнета": "/overview",
     "отчет инвестору": "/overview", "что у нас": "/overview",
     "тренды": "/radar", "каналы": "/media",
@@ -132,10 +135,11 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
-        elif command == "/overview":
+        elif command in ("/overview", "/ops"):
             from datetime import datetime, timezone
-            from .director import snapshot
-            self.send(chat_id, snapshot(self.store, self.s, user_id, datetime.now(timezone.utc)))
+            from .director import operations, snapshot
+            report_fn = operations if command == "/ops" else snapshot
+            self.send(chat_id, report_fn(self.store, self.s, user_id, datetime.now(timezone.utc)))
         elif command == "/reply":
             from .diary import REPLIES
             self.send(chat_id, "Черновик ответа · не отправлен клиенту\n\n" +
@@ -170,7 +174,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
-                "/overview — как дела у компании?\n"
+                "/ops — все направления · /overview — как дела у компании?\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
                 "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
                 "/diary — семь выпусков · /funnel — результаты канала\n"
