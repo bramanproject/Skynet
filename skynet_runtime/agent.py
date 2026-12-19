@@ -157,6 +157,9 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "flash_exam":
+            from .deepseek_exam import execute
+            return execute(self.store, self.settings, job)
         if job["kind"] == "cloud_exam":
             from .cloud_exam import execute
             return execute(self.store, self.settings, job)

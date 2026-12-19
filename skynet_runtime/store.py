@@ -1301,11 +1301,18 @@ class Store:
                 "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key", (f"order-exam-v1:{owner}:*",))}
 
     def begin_flash_exam(self, owner):
-        # One start across restarts and owners, including a failed preflight.
+        # Only a new explicit owner command may resume a balance-only failure.
         with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            pending = json.dumps(dict(owner=owner, status="pending"))
+            if self.db.execute("SELECT 1 FROM settings WHERE key='flash-attempt-v1'").fetchone():
+                return False
+            row = self.flash_exam(owner)
+            if row.get("status") == "balance" and row.get("attempted") is False:
+                self.db.execute("UPDATE settings SET value=? WHERE key='flash-exam-v1'",(pending,))
+                return True
             return self.db.execute(
-                "INSERT OR IGNORE INTO settings VALUES('flash-exam-v1',?)",
-                (json.dumps(dict(owner=owner, status="pending")),)).rowcount == 1
+                "INSERT OR IGNORE INTO settings VALUES('flash-exam-v1',?)", (pending,)).rowcount == 1
 
     def flash_exam(self, owner):
         with self._db_lock:

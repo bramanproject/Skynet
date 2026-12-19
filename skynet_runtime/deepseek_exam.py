@@ -1,13 +1,12 @@
 """One authorized synthetic exam. No owner text, tools, retries or chat activation."""
 import http.client
 import json
-import os
+import logging
 
 from pilots.haiku_check import unique
 from pilots.order_exam import compare, prompt
 from .direct_chat import MODEL, ready
 
-PERMIT = "orders-v1-20261219"
 OUTPUT_LIMIT = 800
 CAP_MICROS = 10_000
 LABEL = {
@@ -82,9 +81,29 @@ def check(store, settings, owner, state):
     state.update(grade(response))
 
 
+def submit(store, settings, owner, message_id):
+    if not ready(settings) or owner not in settings.telegram_allowed_user_ids or store.is_paused():
+        return "Проверь доступ и паузу через /status и /ai."
+    last = store.flash_exam(owner)
+    if last and (last.get("status") != "balance" or last.get("attempted") is not False):
+        return report(store, owner)
+    jid = store.enqueue("flash_exam", {"telegram_user_id":owner, "telegram_chat_id":owner},
+                        lane="core", priority=10, idempotency_key=f"telegram:{owner}:{message_id}")
+    return f"Проверка №{jid} в очереди. Один тест до $0,01 по расчёту. Результат придёт сюда."
+
+
+def execute(store, settings, job):
+    owner = job["owner_telegram_user_id"]
+    if (not ready(settings) or type(owner) is not int or owner not in settings.telegram_allowed_user_ids
+            or job["payload"] != {"telegram_user_id":owner, "telegram_chat_id":owner}
+            or store.is_paused()):
+        raise RuntimeError("Flash exam disabled")
+    run_once(store, settings, logging.getLogger("skynet"))
+    return report(store, owner)
+
+
 def run_once(store, settings, log):
-    if (os.getenv("SKYNET_FLASH_EXAM") != PERMIT or not ready(settings)
-            or store.today() != "2026-12-19"):
+    if not ready(settings):
         return
     owner, = settings.telegram_allowed_user_ids
     if not store.begin_flash_exam(owner):
@@ -106,7 +125,11 @@ def report(store, owner):
     if not row:
         return ""
     if row["status"] != "scored":
-        return "DeepSeek Flash · " + LABEL.get(row["status"], LABEL["unverified"])
+        note = "DeepSeek Flash · " + LABEL.get(row["status"], LABEL["unverified"])
+        if row["status"] == "balance" and row.get("attempted") is False:
+            note += (" После пополнения /ai test запустит один тест до $0,01 по расчёту. "
+                     "Только 20 вымышленных заказов, без переписки.")
+        return note
     return (f"DeepSeek Flash · тест API на 20 учебных заказах. Точно {row['correct']}/20, "
             f"фильтр FL.ru {row['baseline']}/20. Опасных черновиков {row['unsafe']}, "
             f"упущено подходящих {row['lost']}. Ошибки — "

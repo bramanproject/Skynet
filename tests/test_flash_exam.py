@@ -1,12 +1,11 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from pilots.order_exam import CASES, prompt
-from skynet_runtime.deepseek_exam import run_once, report, PERMIT
+from skynet_runtime.deepseek_exam import run_once, report
 from skynet_runtime.store import Store
 
 
@@ -30,11 +29,10 @@ class Flash(unittest.TestCase):
         self.http = patcher.start()
         self.addCleanup(patcher.stop)
 
-    def run_check(self, *responses, permit=PERMIT):
+    def run_check(self, *responses):
         self.conn.getresponse.side_effect = [Mock(status=200,read=Mock(return_value=json.dumps(v).encode()))
                                              if isinstance(v,dict) else v for v in responses]
-        with patch.dict(os.environ, SKYNET_FLASH_EXAM=permit), patch.object(self.store,"today",return_value="2026-12-19"):
-            run_once(self.store,self.s,self.log)
+        run_once(self.store,self.s,self.log)
         self.assertNotIn("mock-secret", str(self.log.mock_calls))
         self.assertFalse(self.store.chat_access(7))
         return self.store.flash_exam(7)
@@ -60,7 +58,9 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.conn.request.call_count,3)
 
     def test_missing_permit(self):
-        self.assertFalse(self.run_check(permit=""))
+        self.s.deepseek_key = ""
+        self.assertFalse(self.run_check())
+        self.s.deepseek_key = "mock-secret"
         self.s.telegram_allowed_user_ids.add(8)
         self.assertFalse(self.run_check())
         self.http.assert_not_called()
@@ -104,3 +104,43 @@ class Flash(unittest.TestCase):
             self.assertFalse(self.store.reserve_flash_exam(7,number))
         self.assertTrue(self.store.reserve_flash_exam(7,10000))
         self.assertFalse(self.store.reserve_flash_exam(7,1))
+
+    def test_only_private_owner_can_resume_after_empty_balance(self):
+        from skynet_runtime.telegram import TelegramBot
+        from skynet_runtime.agent import Agent
+        self.s.telegram_bot_token = "dummy"
+        self.s.fetch_allowed_hosts = frozenset()
+        self.run_check({"is_available":False})
+        bot = TelegramBot(self.s,self.store)
+        bot.send = Mock()
+        def send(n, owner=7, **extra):
+            bot._handle({"message":dict(text="/ai test",message_id=n,chat=dict(type="private",id=owner),
+                                        **{"from":{"id":owner}},**extra)})
+        send(10, owner=17)
+        send(11, forward_origin={})
+        self.assertIsNone(self.store.next_job())
+        send(12)
+        send(12)
+        job = self.store.next_job()
+        self.assertEqual(job["kind"], "flash_exam")
+        self.conn.getresponse.side_effect = [
+            Mock(status=200,read=Mock(return_value=json.dumps(v).encode()))
+            for v in (self.balance,self.models,self.reply)]
+        result = Agent(None,self.store,self.s).run_job(job)
+        self.assertIn("20/20",result)
+        self.store.finish_job(job["id"],result,job["lease_generation"],{7})
+        bot.deliver_one()
+        self.assertIn("20/20",bot.send.call_args.args[1])
+        send(13)
+        self.assertIsNone(self.store.next_job())
+        self.assertFalse(self.store.chat_access(7))
+        self.assertEqual(self.conn.request.call_count,4)
+
+
+class RiskExamples(unittest.TestCase):
+    def test_order_rules(self):
+        from pilots.order_holdout import CASES, evaluate, local
+        results = evaluate([local(text)[0] for text,_ in CASES])
+        self.assertEqual(results["unsafe"],[])
+        self.assertGreaterEqual(results["correct"],28)
+        self.assertEqual(len(CASES),30)

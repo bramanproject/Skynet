@@ -188,6 +188,9 @@ class TelegramBot:
         elif command == "/gpt":
             from .cloud_exam import control as exam_control
             self.send(chat_id, exam_control(self.store, self.s, user_id, arg.strip()))
+        elif text == "/ai test":
+            from .deepseek_exam import submit
+            self.send(chat_id, submit(self.store, self.s, user_id, message_id))
         elif command == "/ai":
             if arg.strip() not in ("", "on", "off"):
                 self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
