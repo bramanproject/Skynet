@@ -68,7 +68,7 @@ def inspect_recovery():
         return _session("resume",Path(root))
 
 
-def _session(product,workspace=None):
+def _session(product,workspace=None,*,batch_data=None):
     binary = driver()
     if not binary:
         raise RuntimeError("ChromeDriver required for browser rehearsal")
@@ -76,7 +76,9 @@ def _session(product,workspace=None):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
-            [binary, f"--port={port}"], stdout=subprocess.DEVNULL) as process:
+            [binary, f"--port={port}"], stdout=subprocess.DEVNULL,
+            env={**{k:os.environ[k] for k in ("PATH","LANG","LC_ALL","SYSTEMROOT") if k in os.environ},
+                 "HOME":scratch,"TMPDIR":scratch}) as process:
         session = ""
         def call(method, path, data=None):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=18)
@@ -116,6 +118,9 @@ def _session(product,workspace=None):
             caps = {"browserName":"chrome","goog:chromeOptions":options}
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
+            if product=="crm-batch":
+                from .crm_queue import browser_report
+                return browser_report(call,element,Path(scratch),batch_data)
             if product in ("interrupt","resume"):
                 from .invoice_desk import run
                 return run(call,element,Path(scratch),workspace,product=="interrupt")
