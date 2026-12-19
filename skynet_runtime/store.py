@@ -1513,3 +1513,17 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('learning:v1',?)",
                             (json.dumps(snapshot),))
             return True
+
+    def sales_snapshot(self, owner):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key=?",(f"sales:v1:{owner}",)).fetchone()
+            return json.loads(row[0]) if row else {}
+
+    def save_sales(self, owner, previous, snapshot):
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.is_paused() or previous != self.sales_snapshot(owner):
+                return False
+            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                            (f"sales:v1:{owner}",json.dumps(snapshot,ensure_ascii=False)))
+            return True

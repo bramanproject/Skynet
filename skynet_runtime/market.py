@@ -281,7 +281,7 @@ def collect(store, settings, job, now):
         state.update(status=status, reason=reason, stats=stats, blocked=status == "blocked")
         if status != "ok":
             failures = min(5, state.get("failures", 0)+1)
-            state.update(failures=failures, due=stamp+min(21600, INTERVAL * 2**failures))
+            state.update(failures=failures, dry_runs=0, due=stamp+min(21600, INTERVAL * 2**failures))
             return 0
         old = state.get("cards", {})
         fresh = {k:v for k,v in old.items() if k not in seen and 0 <= stamp-v["at"] < LIFETIME}
@@ -291,7 +291,8 @@ def collect(store, settings, job, now):
         fresh.update(selected)
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
         new = len(cards.keys() - old.keys())
-        state.update(cards=cards, success=stamp, failures=0, new=new)
+        state.update(cards=cards, success=stamp, failures=0, new=new, latest=list(selected),
+                     dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
         return new
 
     new = store.update_market(settle,feed)
@@ -454,6 +455,8 @@ def funnel(store,settings,owner):
         stats = state["stats"]
         when = _time(state["success"]) if state.get("success") else "время неизвестно"
         lines.append(f"{name} · {when} · получено {stats['read']}, совпадений {stats['match']}.")
+        if state.get("dry_runs",0)>=3:
+            lines.append(f"Успешных проверок подряд без совпадений — {state['dry_runs']}.")
         reasons = stats.get("outcomes")
         if not stats["read"]:
             lines.append("Площадка вернула пустой список до отбора.")

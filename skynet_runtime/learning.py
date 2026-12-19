@@ -13,6 +13,7 @@ SKILLS = {
     "order-margin": ("Расчёт заказа", "1.0.0", "skynet_runtime.director.estimate"),
 }
 GAPS = {
+    "market-coverage": ("Мало подходящих заказов", "Сравнить причины отсева и проверить дополнительную открытую площадку. Не отключать фильтры."),
     "market-authorized-access": ("Доступ к площадкам", "Найти официальный API или разрешённую выгрузку. Проверить права и стоимость."),
     "market-verification": ("Проверка сайтом", "Найти поддерживаемый способ продолжить сессию и проверить результат у сервиса."),
     "market-feed-format": ("Чтение источников", "Сверить формат ответов с документацией и обновить тесты чтения."),
@@ -104,6 +105,11 @@ def update(store, settings, now):
                 break
             dates.add(old["day"])
         evidence["repair-"+key] = dates
+    for source in enabled(settings):
+        feed = store.market_state(source)
+        if (feed.get("status")=="ok" and feed.get("dry_runs",0)>=3
+                and 0<=now.timestamp()-feed.get("success",0)<7200):
+            evidence.setdefault("market-coverage",set()).add(FEEDS[source][2])
     for source,state in blockers(store,settings):
         if state.get("reason") == "challenge":
             gap = "market-verification"

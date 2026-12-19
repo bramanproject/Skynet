@@ -13,6 +13,8 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "как ты зарабатываешь": "/sales", "что с продажами": "/sales", "продажи": "/sales",
+    "покажи предложения клиентам": "/sales", "примеры услуг": "/sales demo",
     "почему нет заказов": "/screening", "как идет поиск": "/screening", "почему нет клиентов": "/screening",
     "лаборатория": "/lab", "как ты учишься": "/lab", "результаты обучения": "/lab",
     "чему ты научился": "/learn", "чему научился": "/learn", "как идет обучение": "/learn",
@@ -197,6 +199,9 @@ class TelegramBot:
             self.send(chat_id, handler(self.store,self.s,user_id))
         elif command == "/invoice":
             self.send(chat_id,invoice(arg))
+        elif command == "/sales":
+            from .sales import panel
+            self.send(chat_id,panel(self.store,self.s,user_id,arg))
         elif command == "/screening":
             from .market import funnel
             self.send(chat_id, funnel(self.store,self.s,user_id))
@@ -262,7 +267,7 @@ class TelegramBot:
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/lab — эксперименты · /learn — навыки · /access — что мешает доступу\n"
                 "/ops — все направления · /overview — как дела у компании?\n"
-                "/work — заказы · /screening — причины отсева\n"
+                "/sales — предложения · /work — заказы · /screening — причины отсева\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
                 "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
                 "/diary — семь выпусков · /funnel — результаты канала\n"
