@@ -1445,7 +1445,18 @@ class Store:
             row = self.db.execute("SELECT value FROM settings WHERE key=?", (feed+"-rss:v1",)).fetchone()
             return json.loads(row[0]) if row else {}
 
-    def update_market(self, change, feed="fl"):
+    def market_histories(self, feeds):
+        """Read the selected feed windows in one SQLite snapshot, separately from hot card state."""
+        keys = {"market-window:v1:"+feed:feed for feed in feeds}
+        if not keys:
+            return {}
+        with self._db_lock:
+            slots = ",".join("?" for _ in keys)
+            rows = self.db.execute(f"SELECT key,value FROM settings WHERE key IN ({slots})",
+                                   tuple(keys)).fetchall()
+            return {keys[row[0]]:json.loads(row[1]) for row in rows}
+
+    def update_market(self, change, feed="fl", *, observation=None):
         """Serialize short, local changes only. Never run I/O inside the transaction."""
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -1454,6 +1465,12 @@ class Store:
             if result is not None:
                 self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
                                 (feed+"-rss:v1", json.dumps(state, ensure_ascii=False)))
+                if observation is not None:
+                    from .market_window import append
+                    history = self.market_histories((feed,)).get(feed,[])
+                    window = append(history,observation)
+                    self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                                    ("market-window:v1:"+feed,json.dumps(window,separators=(",",":"))))
             return result
 
     def learning_snapshot(self):

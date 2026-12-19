@@ -9,7 +9,7 @@ import logging
 import re
 from xml.etree import ElementTree as ET
 
-from . import wwr
+from . import wwr, market_window
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
@@ -300,7 +300,8 @@ def collect(store, settings, job, now):
                      dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
         return new
 
-    new = store.update_market(settle,feed)
+    sample = market_window.observation(feed,stamp,seen,selected) if status=="ok" else None
+    new = store.update_market(settle,feed,observation=sample)
     if new is None:
         return "Сохранена более новая проверка."
     log.info("Project feed=%s status=%s reason=%s read=%d links=%d dated=%d fresh=%d match=%d new=%d", feed,status,reason,
@@ -451,13 +452,23 @@ REASONS = {
 }
 
 
-def funnel(store,settings,owner):
+def daily_stats(store,settings,now):
+    return market_window.summarize(store.market_histories(enabled(settings)),_stamp(now))
+
+
+def funnel(store,settings,owner,now=None):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
-    lines = ["Поиск · последний ответ каждой ленты. Время МСК. Вакансии и заказы считаются отдельно."]
+    totals = daily_stats(store,settings,now or datetime.now(timezone.utc))
+    lines = [market_window.headline(totals),
+             "Повторы между лентами учтены один раз. Текущий отбор — /work.",
+             "Последний ответ каждой ленты · МСК"]
     for key in enabled(settings):
         state = store.market_state(key)
         name = FEEDS[key][0]
+        if key in totals["feeds"]:
+            runs,links,matches = totals["feeds"][key]
+            lines.append(f"{name} · за 24 ч проверок {runs}, уникальных карточек {links}, прошли отбор {matches}.")
         if not eligible(state,None):
             lines.append(name+" · "+("доступ остановлен" if state.get("blocked") else "нет подтверждённой выборки"))
             continue

@@ -15,12 +15,14 @@ def review(store, settings, owner, now):
     cash = store.financial_summary("RUB")
     lines = ["Skynet · план работы", f"Карточек за сегодня по UTC — {len(cards)}. По профилю — {len(candidates)}.",
              f"Новых пересылок за сутки — {activity['received']}. Предложений на рассмотрении — {pending}."]
-    from .market import enabled, overview
+    from .market import enabled, overview, daily_stats
+    from .market_window import headline
     market = enabled(settings)
     if market:
         headlines, matches, stopped = overview(store, settings, owner, now)
         lines[1] = f"Отдельная проверка полных карточек FL.ru за сегодня по UTC — {len(cards)}."
         lines.append(f"Автопоиск · в отборе {len(matches)} за 48 часов. Заказы — /work. Предложения — /sales.")
+        lines.append(headline(daily_stats(store,settings,now)))
         lines.extend(headlines)
     if store.is_paused():
         action = "Запуск задач на паузе. Проверь очередь перед возобновлением."
