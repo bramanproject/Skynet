@@ -151,7 +151,7 @@ class TelegramBot:
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
         funded = getattr(self.s, "funded_model_ready", True)
-        from .direct_chat import ready, control, SECRET
+        from .direct_chat import ready, control, SECRET, CONTACT
         direct = ready(self.s) and self.store.chat_access(user_id)
         from .director import estimate
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
@@ -219,7 +219,7 @@ class TelegramBot:
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
-                "/ai — подключение личного диалога с DeepSeek\n"
+                "/ai — связь, тест и лимиты DeepSeek · /ai off — отключить\n"
                 "/progress — готово, в работе, в очереди и сбои\n"
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
@@ -276,6 +276,9 @@ class TelegramBot:
                 return
             if len(text) > 4000 or SECRET.search(text):
                 self.send(chat_id, "Вопрос не отправлен. Убери ключи и пароли, оставь до 4000 символов.")
+                return
+            if CONTACT.search(text):
+                self.send(chat_id, "Убери телефон или почту из вопроса. Для местной проверки заказа используй /check.")
                 return
             self.store.enqueue("deepseek_chat", {"telegram_chat_id":chat_id,
                 "telegram_user_id":user_id, "text":text}, lane="core", priority=10,

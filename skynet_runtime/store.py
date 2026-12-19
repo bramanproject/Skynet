@@ -1226,6 +1226,42 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
                             (f"review:{owner}", json.dumps(dict(day=day, report=report), ensure_ascii=False)))
 
+    def grant_chat_once(self, owner):
+        """Never override a Telegram opt-out or extend a previous term."""
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("SELECT 1 FROM settings WHERE key IN ('chat_owner','chat_expiry')").fetchone():
+                return False
+            if self.flash_exam(owner).get("status") != "scored":
+                return False
+            expiry = (datetime.fromisoformat(self.now()) + timedelta(days=30)).isoformat()
+            self.db.executemany("INSERT INTO settings VALUES(?, ?)",
+                                [("chat_owner", str(owner)), ("chat_expiry", expiry)])
+            return True
+
+    def dialogue_counts(self, owner):
+        with self._db_lock:
+            end = datetime.fromisoformat(self.now())
+            period = (owner, (end-timedelta(days=1)).isoformat(), end.isoformat())
+            jobs = self.db.execute("""
+                SELECT count(CASE WHEN status='done' THEN 1 END),
+                       count(CASE WHEN status IN ('failed','dead_letter') THEN 1 END)
+                FROM jobs WHERE owner_telegram_user_id=?
+                AND kind NOT IN ('deepseek_chat','owner_brief','cloud_exam','flash_exam')
+                AND finished_at>=? AND finished_at<?""", period).fetchone()
+            orders = self.db.execute("""
+                SELECT count(*), count(CASE WHEN status IN ('manual','unverified') THEN 1 END)
+                FROM owner_notices WHERE owner=? AND received>=? AND received<?""", period).fetchone()
+            return dict(done=jobs[0], failed=jobs[1], received=orders[0], review=orders[1])
+
+    def chat_spent_micros(self, day):
+        with self._db_lock:
+            total, daily = self.db.execute("""
+                SELECT coalesce(sum(round(estimated_usd*1000000)),0),
+                       coalesce(sum(CASE WHEN day=? THEN round(estimated_usd*1000000) END),0)
+                FROM usage WHERE provider='deepseek-pilot'""",(day,)).fetchone()
+            return int(total), int(daily)
+
     def set_chat_access(self, owner, enabled):
         with self._db_lock, self.db:
             if enabled:
@@ -1242,7 +1278,7 @@ class Store:
             return None
 
     def reserve_direct_chat(self, owner, job_id, micros):
-        if type(micros) is not int or not 0 < micros <= 150000:
+        if type(micros) is not int or not 0 < micros <= 100000:
             return False
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -1250,18 +1286,29 @@ class Store:
             if not self.chat_access(owner) or self.is_paused():
                 return False
             day = now[:10]
-            total, daily = self.db.execute("""
-                SELECT coalesce(sum(round(estimated_usd*1000000)),0),
-                       coalesce(sum(CASE WHEN day=? THEN round(estimated_usd*1000000) END),0)
-                FROM usage WHERE provider='deepseek-pilot'""",(day,)).fetchone()
-            if total+micros > 3000000 or daily+micros > 150000:
+            total, daily = self.chat_spent_micros(day)
+            if total+micros > 1000000 or daily+micros > 100000:
                 return False
             if not self.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",
                                    ("deepseek-job:"+str(job_id),now)).rowcount:
                 return False
-            self.db.execute("""INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at)
-                VALUES('deepseek-pilot','deepseek-flash',?,0,0,?,?)""",(day,micros/1000000,now))
+            row_id = self.db.execute("""INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at)
+                VALUES('deepseek-pilot','deepseek-flash',?,0,0,?,?)""",(day,micros/1000000,now)).lastrowid
+            self.db.execute("UPDATE settings SET value=? WHERE key=?",
+                            ("usage:"+str(row_id),"deepseek-job:"+str(job_id)))
             return True
+
+    def settle_chat(self, job_id, inputs, outputs):
+        # Only release the surplus of a confirmed response at peak uncached rates.
+        if not all(type(x) is int and x > 0 for x in (inputs,outputs)):
+            return
+        micros = (inputs*3 + outputs*12 + 9)//10
+        with self._db_lock, self.db:
+            self.db.execute("""UPDATE usage SET input_tokens=?,output_tokens=?,estimated_usd=?
+                WHERE provider='deepseek-pilot' AND input_tokens=0 AND output_tokens=0
+                AND round(estimated_usd*1000000)>=?
+                AND 'usage:'||id=(SELECT value FROM settings WHERE key=?)""",
+                (inputs,outputs,micros/1000000,micros,"deepseek-job:"+str(job_id)))
 
     def reserve_free_probe(self):
         # One durable reservation per UTC day, including failed attempts.
@@ -1299,11 +1346,6 @@ class Store:
         with self._db_lock:
             return {key.rsplit(":",1)[1]:json.loads(value) for key,value in self.db.execute(
                 "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key", (f"order-exam-v1:{owner}:*",))}
-
-    def claim_flash_recovery(self):
-        with self._db_lock, self.db:
-            return self.db.execute("INSERT OR IGNORE INTO settings VALUES('flash-recovery-dec19',?)",
-                                   (self.now(),)).rowcount == 1
 
     def begin_flash_exam(self, owner):
         # Only explicit approval may resume a balance-only failure.

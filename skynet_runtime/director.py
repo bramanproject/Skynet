@@ -106,7 +106,7 @@ def operations(store, settings, owner, now):
             age = now - datetime.fromisoformat(row["fetched_at"])
             current += int(timedelta(0) <= age <= timedelta(hours=24))
     if ready(settings) and store.chat_access(owner):
-        ai = "DeepSeek разрешён в пульте, доступность API не проверялась"
+        ai = "DeepSeek разрешён в личном пульте, состояние и лимиты — /ai"
     elif settings.funded_model_ready:
         ai = "платная модель настроена, доступность API не проверялась"
     else:

@@ -2,7 +2,6 @@
 import http.client
 import json
 import logging
-import os
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -128,18 +127,6 @@ def run_once(store, settings, log):
     state["checked"] = store.now()
     store.finish_flash_exam(owner, state)
     log.info("Flash exam v1 %s", json.dumps(state, separators=(",",":")))
-
-
-def recover_approved_exam(store, settings, log):
-    # One release-scoped, operator-requested recovery after the balance-only preflight.
-    if (os.getenv("SKYNET_FLASH_EXAM") != "resume-dec19-v1"
-            or store.today() != "2026-12-19" or not ready(settings) or store.is_paused()):
-        return
-    owner, = settings.telegram_allowed_user_ids
-    row = store.flash_exam(owner)
-    if row.get("status") == "balance" and row.get("attempted") is False:
-        if store.claim_flash_recovery():
-            run_once(store, settings, log)
 
 
 def moscow(iso):

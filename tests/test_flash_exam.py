@@ -170,26 +170,6 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.conn.request.call_args.args[:2],("GET","/user/balance"))
         self.assertFalse(self.store.chat_access(7))
 
-    def test_release_recovery(self):
-        from skynet_runtime.deepseek_exam import recover_approved_exam
-        import os
-        self.run_check({"is_available":False})
-        self.reply["usage"] = {"prompt_tokens":1000,"completion_tokens":200}
-        self.conn.getresponse.side_effect = [Mock(status=200, read=Mock(return_value=json.dumps(v).encode()))
-                                              for v in (self.balance,self.models,self.reply)]
-        with patch.dict(os.environ, SKYNET_FLASH_EXAM="resume-dec19-v1"):
-            with patch.object(self.store,"today",return_value="2026-12-20"):
-                recover_approved_exam(self.store,self.s,self.log)
-                self.assertEqual(self.conn.request.call_count,1)
-            with patch.object(self.store,"today",return_value="2026-12-19"):
-                for _ in range(2):
-                    recover_approved_exam(self.store,self.s,self.log)
-        self.assertEqual(self.conn.request.call_count,4)
-        self.assertEqual(self.store.flash_exam(7)["peak_micros"],540)
-        self.assertEqual(self.store.usage_today()[0],1)
-        self.assertFalse(self.store.chat_access(7))
-
-
 class RiskExamples(unittest.TestCase):
     def test_order_rules(self):
         from pilots.order_holdout import CASES, evaluate, local

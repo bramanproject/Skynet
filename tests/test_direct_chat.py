@@ -101,9 +101,9 @@ class Chat(unittest.TestCase):
     def test_expiry_and_budget(self):
         with patch.object(self.store,"now",return_value="2026-12-01T12:00:00+00:00"):
             self.send("/ai on")
-        for i in range(1,21):
+        for i in range(1,11):
             with patch.object(self.store,"now",return_value=f"2026-12-{i:02}T13:00:00+00:00"):
-                self.assertTrue(self.store.reserve_direct_chat(42,i,150000))
+                self.assertTrue(self.store.reserve_direct_chat(42,i,100000))
                 self.assertFalse(self.store.reserve_direct_chat(42,100,1))
         with patch.object(self.store,"now",return_value="2026-12-21T12:00:00+00:00"):
             self.assertFalse(self.store.reserve_direct_chat(42,101,1))
@@ -141,6 +141,60 @@ class Chat(unittest.TestCase):
         self.assertIn("№234",report)
         self.assertNotIn("№123",report)
         self.http.assert_not_called()
+
+    def test_release_owner_consent_and_persistent_off(self):
+        from skynet_runtime.direct_chat import activate_approved_pilot
+        with patch.dict(os.environ, SKYNET_OWNER_PILOT="dec19-30d-1usd"), patch.object(self.store,"today",return_value="2026-12-19"):
+            activate_approved_pilot(self.store,self.s,Mock())
+            self.assertFalse(self.store.chat_access(42))
+            self.store.begin_flash_exam(42)
+            self.store.finish_flash_exam(42,{"status":"scored"})
+            activate_approved_pilot(self.store,self.s,Mock())
+            self.assertTrue(self.store.chat_access(42))
+            self.assertFalse(self.store.chat_access(41))
+            self.send("/AI OFF")
+            with patch.object(self.store,"today",return_value="2026-12-19"):
+                activate_approved_pilot(self.store,self.s,Mock())
+            self.assertFalse(self.store.chat_access(42))
+            reopened = Store(self.store.path)
+            self.addCleanup(reopened.close)
+            self.assertFalse(reopened.grant_chat_once(42))
+            self.assertFalse(reopened.chat_access(42))
+        self.http.assert_not_called()
+
+    def test_only_counts_in_context(self):
+        self.send("/ai on")
+        self.store.save_notice(42,"22","https://www.fl.ru/projects/22/private.html","unverified")
+        self.store.save_notice(44,"33","https://www.fl.ru/projects/33/other.html","manual")
+        self.send("План продаж на сегодня",2)
+        self.agent.run_job(self.store.next_job())
+        body = json.loads(self.conn.request.call_args.args[2])
+        context = body["messages"][0]["content"]
+        self.assertIn("сохранено 1",context)
+        for hidden in ("private.html", "other.html","synthetic-key"):
+            self.assertNotIn(hidden,context)
+
+    def test_peak_cost_only_on_success(self):
+        self.send("/ai on")
+        self.send("Привет",2)
+        job = self.store.next_job()
+        r = self.conn.getresponse.return_value
+        data = json.loads(r.read.return_value)
+        data["usage"] = {"prompt_tokens":700,"completion_tokens":100}
+        r.read.return_value = json.dumps(data).encode()
+        self.assertEqual(self.agent.run_job(job),"ответ")
+        self.assertEqual(self.store.chat_spent_micros(self.store.today()),(330,330))
+        self.store.settle_chat(job["id"],1,1)
+        self.assertEqual(self.store.chat_spent_micros(self.store.today()),(330,330))
+        self.assertFalse(self.store.reserve_direct_chat(42,job["id"],100))
+
+    def test_contacts_stay_local(self):
+        self.send("/ai on")
+        self.send("Спроси demo@example.test",2)
+        self.send("Телефон +7 555 123-45-67",3)
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
 
 class CRMWorker(unittest.TestCase):
     def test_demo(self):
