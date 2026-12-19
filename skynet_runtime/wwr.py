@@ -18,6 +18,30 @@ RESTRICTED = re.compile(r"\b(?:full[- ]time|permanent|us only|usa only|eu only|u
 WORLD = {"anywhere in the world","worldwide","global","anywhere","remote worldwide"}
 
 
+TRACKING = re.compile(r"utm_(source|medium|campaign|content|term)=[a-zA-Z0-9._~-]{1,80}")
+
+
+def listing_link(item):
+    """Only keep canonical HTTPS listing URLs. Never log rejected values."""
+    links = item.findall("link")
+    if len(links) != 1 or len(links[0]) or not (links[0].text or "").strip():
+        return None, "link_field"
+    raw = links[0].text.strip()
+    if len(raw)>750 or SECRET.search(raw) or CONTACT.search(raw):
+        return None, "link_policy"
+    base,sep,query = raw.partition("?")
+    if not base.startswith("https://weworkremotely.com/"):
+        return None, "link_origin"
+    if not LINK.fullmatch(base):
+        return None, "link_path"
+    if sep:
+        parts = query.split("&")
+        if (len(parts)>5 or not all(TRACKING.fullmatch(part) for part in parts)
+                or len({part.partition("=")[0] for part in parts})!=len(parts)):
+            return None, "link_query"
+    return base.rstrip("/"), None
+
+
 def parse(raw,now):
     from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE
     if len(raw)>LIMIT or b"\x00" in raw or re.search(br"<!\s*(?:doctype|entity)",raw,re.I):
@@ -32,9 +56,9 @@ def parse(raw,now):
     outcomes = {}
     seen,dated,fresh,selected = set(),set(),set(),{}
     for index,item in enumerate(items):
-        url = (item.findtext("link") or "").strip()
-        if not LINK.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
-            outcomes[index] = "invalid"
+        url,reason = listing_link(item)
+        if reason:
+            outcomes[index] = reason
             continue
         key = "r"+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
         if key in seen:

@@ -445,6 +445,9 @@ def panel(store, settings, owner, arg="", now=None):
     return "\n\n".join(lines)
 
 REASONS = {
+    "link_field":"нет однозначной ссылки", "link_origin":"неожиданный адрес источника",
+    "link_path":"неизвестный путь вакансии", "link_query":"неизвестные параметры ссылки",
+    "link_policy":"ссылка не прошла проверку",
     "invalid":"неверная ссылка или запись", "duplicate":"повтор ссылки", "date":"нет точной даты",
     "age":"вне последних 48 часов", "fields":"неполные поля", "kind":"формат занятости",
     "expired":"истёк срок", "region":"регион", "zone":"часовой пояс",
@@ -471,6 +474,10 @@ def funnel(store,settings,owner,now=None):
             lines.append(f"{name} · за 24 ч проверок {runs}, уникальных карточек {links}, прошли отбор {matches}.")
         if not eligible(state,None):
             lines.append(name+" · "+("доступ остановлен" if state.get("blocked") else "нет подтверждённой выборки"))
+            if key=="wwr" and state.get("status")=="format":
+                counts = state.get("stats",{}).get("outcomes",{})
+                lines.extend(f"• {label} — {counts[code]}" for code,label in REASONS.items()
+                             if counts.get(code) and (code.startswith("link_") or code in ("date","invalid","duplicate")))
             continue
         stats = state["stats"]
         when = _time(state["success"]) if state.get("success") else "время неизвестно"

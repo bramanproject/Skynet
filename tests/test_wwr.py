@@ -50,6 +50,30 @@ class WwrTests(unittest.TestCase):
         self.assertEqual(next(iter(rows.values()))["topics"],["API"])
         self.assertEqual(len(rows),1)
 
+    def test_tracking_does_not_change_identity(self):
+        tagged = item("job/?utm_source=wwr&amp;utm_medium=rss")
+        self.assertEqual(wwr.parse(feed(tagged),NOW),wwr.parse(feed(item("job")),NOW))
+        stats,seen,selected = wwr.parse(feed(tagged,item("job")),NOW)
+        self.assertEqual((stats["outcomes"],len(seen),selected),({"duplicate":2},1,{}))
+
+    def test_format_failure_explained_without_storing_links(self):
+        rows = [item("hidden?utm_source=a&amp;utm_source=b"),item("hidden?url=x"),
+                item("hidden?utm_medium=%2F"),item("hidden#abc"),item("hidden/../test"),
+                item("hidden").replace(ROOT,ROOT.replace(".com/",".com.example/")),
+                item("hidden").replace("</link>","</link><link/>"),item("hidden?token=abc")]
+        self.assertTrue(market.schedule(self.db,self.s,NOW,"wwr"))
+        with patch.object(market,"fetch_https",return_value=dict(final_url=wwr.URL,body=feed(*rows),
+                content_type="application/rss+xml")):
+            with self.assertRaisesRegex(RuntimeError,"wwr format"):
+                market.collect(self.db,self.s,self.db.next_job(),NOW)
+        state = self.db.market_state("wwr")
+        self.assertEqual(state["stats"]["outcomes"],dict(link_query=3,link_path=2,link_origin=1,
+                                                       link_field=1,link_policy=1))
+        report = market.funnel(self.db,self.s,42,NOW)
+        self.assertIn("неизвестные параметры ссылки — 3",report)
+        self.assertNotIn("hidden",str(state)+report)
+        self.assertIsNone(market.schedule(self.db,self.s,NOW+timedelta(minutes=59),"wwr"))
+
     def test_limits(self):
         for raw in [b"<!DOCTYPE rss><rss><channel/></rss>",b"x"*(wwr.LIMIT+1),feed(item()*251),b"\x00",b"<html/>"]:
             with self.assertRaises(ValueError):
