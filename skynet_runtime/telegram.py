@@ -17,6 +17,7 @@ _LOCAL = {
     "есть новые заказы": "/work", "есть ли новые заказы": "/work",
     "нашел заказы": "/work", "что ты нашел по заказам": "/work", "есть заказы": "/work",
     "покажи новые заказы": "/work", "какие заказы нашел": "/work",
+    "проверка счета": "/invoice", "покажи проверку счета": "/invoice",
     "качество ответов": "/quality", "память": "/memory",
     "все направления": "/ops", "отчет по всем направлениям": "/ops",
     "что сейчас работает": "/ops", "как продвигается скайнет": "/ops",
@@ -176,6 +177,10 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
+        elif command == "/invoice":
+            from pilots.invoice_review import demo
+            self.send(chat_id, demo() if arg.strip().casefold() in ("","demo") else
+                      "Только учебный пример — /invoice. Не отправляй счета или реквизиты в чат.")
         elif command == "/work":
             from .market import panel
             self.send(chat_id, panel(self.store, self.s, user_id, arg))
@@ -246,6 +251,7 @@ class TelegramBot:
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/invoice — пример сверки счёта поставщика\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
