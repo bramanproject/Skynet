@@ -116,7 +116,7 @@ def verify(rows):
         raise RuntimeError("Probe mismatch")
 
 
-def planner(store, settings, now):
+def planner(store, settings, now, category="planning"):
     # No automatic fallback to owner chat, generic model jobs or another provider.
     from dataclasses import replace
     from .model_guarded import OpenAICompatibleClient
@@ -127,7 +127,8 @@ def planner(store, settings, now):
         until = datetime.fromisoformat(settings.probe_until)
     except ValueError:
         return None
-    if until.utcoffset() is None or now >= until:
+    from datetime import timedelta
+    if until.utcoffset() is None or now >= until or until-now > timedelta(days=30):
         return None
     # DeepSeek Flash peak cache-miss rates checked 2026-12-19. No caller-supplied URLs.
     isolated = replace(settings,openai_base_url="https://api.deepseek.com",
@@ -136,7 +137,7 @@ def planner(store, settings, now):
                        max_calls_per_day=settings.probe_calls,max_output_tokens=256,
                        input_usd_per_1m=0.30,output_usd_per_1m=1.20)
     if isolated.funded_model_ready:
-        return OpenAICompatibleClient(isolated,store)
+        return OpenAICompatibleClient(isolated,store,trial=(settings.probe_until,category))
     return None
 
 

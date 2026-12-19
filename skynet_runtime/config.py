@@ -45,6 +45,7 @@ class Settings:
     probe_monthly: float = 0
     probe_calls: int = 0
     probe_until: str = ""
+    director_trial: bool = False
 
     @classmethod
     def from_env(cls):
@@ -67,7 +68,8 @@ class Settings:
                    probe_daily=_float("SKYNET_PROBE_DAILY_USD",0),
                    probe_monthly=_float("SKYNET_PROBE_MONTHLY_USD",0),
                    probe_calls=_int("SKYNET_PROBE_CALLS_PER_DAY",0,0,1000),
-                   probe_until=os.getenv("SKYNET_PROBE_UNTIL_UTC","").strip())
+                   probe_until=os.getenv("SKYNET_PROBE_UNTIL_UTC","").strip(),
+                   director_trial=os.getenv("SKYNET_DIRECTOR_TRIAL","").strip()=="1")
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)

@@ -351,6 +351,26 @@ class Store:
                                         "coalesce(sum(CASE WHEN fetched_at IS NOT NULL THEN 1 ELSE 0 END),0) AS collected "
                                         "FROM research_sources").fetchone())
 
+    def trial_backup(self):
+        from .backup import _copy_verified, _readonly
+        with self._db_lock:
+            daily = self.create_backup()
+            target = daily.parent/"director-before-trial-v1.sqlite3"
+            if target.is_symlink():
+                raise RuntimeError("Unsafe backup target")
+            if not target.exists():
+                _copy_verified(self.db,target)
+            check = _readonly(target)
+            try:
+                verify_database(check)
+            finally:
+                check.close()
+
+    def trial_reserved(self):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='director-budget:v1'").fetchone()
+            return sum(json.loads(row[0])["used"].values()) if row else 0
+
     def create_backup(self, now=None):
         with self._db_lock:
             return snapshot(self.db, self.path, now=now)
@@ -1136,7 +1156,7 @@ class Store:
                 self.db.rollback()
                 raise
 
-    def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget):
+    def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget, *, trial=None):
         """Atomically reserve one API call and its conservative estimated cost."""
         if not all(math.isfinite(v) and v > 0 for v in (estimated_cost, daily_budget, monthly_budget)):
             return None
@@ -1155,6 +1175,29 @@ class Store:
                 monthly_reserved=self.db.execute("SELECT COALESCE(SUM(estimated_usd),0) FROM model_reservations WHERE day LIKE ?",(month,)).fetchone()[0]
                 if monthly_used + monthly_reserved + estimated_cost > monthly_budget:
                     self.db.rollback(); return None
+                if trial is not None:
+                    until,category = trial
+                    expiry = datetime.fromisoformat(until)
+                    now = datetime.now(timezone.utc)
+                    if (expiry.tzinfo is None or not now < expiry <= now+timedelta(days=30)
+                            or self.is_paused()):
+                        self.db.rollback()
+                        return None
+                    # Fixed window, no month rollover. Count dispatched worst-case amounts even on timeout.
+                    caps = {"planning":10,"analysis":15,"engineering":25}
+                    key = "director-budget:v1"
+                    record = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                    ledger = json.loads(record[0]) if record else {"until":until,"used":{}}
+                    used = ledger["used"]
+                    micros = math.ceil(estimated_cost*1_000_000)
+                    if (ledger["until"]!=until or category not in caps or
+                            used.get(category,0)+micros>caps[category]*1_000_000 or
+                            sum(used.values())+micros>50_000_000):
+                        self.db.rollback()
+                        return None
+                    used[category] = used.get(category,0)+micros
+                    self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                                    (key,json.dumps(ledger)))
                 cur=self.db.execute("INSERT INTO model_reservations(day,estimated_usd,created_at) VALUES(?,?,?)",(day,estimated_cost,self.now()))
                 self.db.commit(); return cur.lastrowid
             except Exception:
@@ -1530,6 +1573,12 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('learning:v1',?)",
                             (json.dumps(snapshot),))
             return True
+
+    def trial_results(self, owner):
+        with self._db_lock:
+            return [dict(row) for row in self.db.execute(
+                "SELECT id,status,result FROM jobs WHERE kind='director_trial' AND owner_telegram_user_id=? "
+                "ORDER BY id DESC LIMIT 3",(owner,))]
 
     def probe_status(self, owner, key):
         with self._db_lock:

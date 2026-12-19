@@ -190,6 +190,9 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
+        elif command == "/trial":
+            from .trial import panel
+            self.send(chat_id,panel(self.store,self.s,user_id))
         elif command == "/lab":
             from .skill_lab import panel
             self.send(chat_id, panel(self.store,self.s,user_id))
@@ -275,7 +278,7 @@ class TelegramBot:
                 "/tools — находки с Хабра и Hacker News\n"
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
-                "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"

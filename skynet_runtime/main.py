@@ -89,6 +89,11 @@ def main():
     )
     log = logging.getLogger("skynet")
     store = Store(s.db_path)
+    if s.director_trial:
+        store.trial_backup()
+        log.info("Director trial verified local backup before worker startup")
+        from .work_probe import planner
+        log.info("Director trial configured=%s until=%s",bool(planner(store,s,datetime.now(timezone.utc))),s.probe_until)
     log.info("SQLite ready schema=%d funded_model=%s telegram=%s configured_sources=%d",
              SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(configured_sources(s)))
     if s.telegram_bot_token and not s.telegram_ready:
@@ -186,6 +191,8 @@ def main():
                 prepare_sales(store,s,now)
                 from .work_probe import schedule as schedule_probes
                 schedule_probes(store,s,now)
+                from .trial import schedule as schedule_trial
+                schedule_trial(store,s,now)
             except Exception as exc:
                 log.warning("Sales cycle failed type=%s",type(exc).__name__)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()

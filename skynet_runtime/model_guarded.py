@@ -14,7 +14,8 @@ class ModelNotConfigured(RuntimeError):
 
 
 class OpenAICompatibleClient:
-    def __init__(self, settings, store):
+    def __init__(self, settings, store, *, trial=None):
+        self.trial = trial
         self.s = settings
         self.store = store
 
@@ -54,8 +55,11 @@ class OpenAICompatibleClient:
             estimated_input_tokens * self.s.input_usd_per_1m
             + self.s.max_output_tokens * self.s.output_usd_per_1m
         ) / 1_000_000
+        if self.trial:
+            estimated_cost += 1024*self.s.input_usd_per_1m/1_000_000
         reservation = self.store.reserve_usage(
-            estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd, self.s.monthly_budget_usd
+            estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd, self.s.monthly_budget_usd,
+            **({"trial":self.trial} if self.trial else {})
         )
         if reservation is None:
             raise BudgetExceeded("Daily/monthly model-call or estimated spend limit reached; request was not sent.")
