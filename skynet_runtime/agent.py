@@ -157,6 +157,9 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "desk_review":
+            from .desk_loop import execute
+            return execute(self.store,self.settings,job)
         if job["kind"] == "director_trial":
             from .trial import execute
             return execute(self.store,self.settings,job,datetime.now(timezone.utc))

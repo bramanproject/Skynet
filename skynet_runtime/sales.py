@@ -193,6 +193,13 @@ def panel(store,settings,owner,arg="",now=None):
                 if check:
                     status = progress(store,owner,offer["signature"])
                     lines.append(f"Учебная проверка · {status} · /result {check['id']}")
+                if getattr(settings,"director_trial",False):
+                    review = store.desk_result(owner,offer["signature"])
+                    if review and review["status"]=="done" and review["result"]:
+                        from .desk_loop import REJECTED
+                        lines.append(review["result"].removeprefix(REJECTED))
+                        if review["result"].startswith(REJECTED):
+                            continue
                 if n.startswith("r"):
                     lines.append("Источник · We Work Remotely")
                 lines += [row["url"], "Первый этап · "+offer["step"],

@@ -140,6 +140,7 @@ def main():
     next_backup_attempt = 0.0
     next_learning = 0.0
     next_sales = 0.0
+    next_desk = 0.0
     last_daily_date = None
     last_commercial_date = None
     collection_ids = []
@@ -195,6 +196,14 @@ def main():
                 schedule_trial(store,s,now)
             except Exception as exc:
                 log.warning("Sales cycle failed type=%s",type(exc).__name__)
+        if (last_backup_date == now.date().isoformat() and s.telegram_ready
+                and time.monotonic() >= next_desk and not store.is_paused()):
+            next_desk = time.monotonic() + 300
+            try:
+                from .desk_loop import schedule as schedule_desk
+                schedule_desk(store,s,now)
+            except Exception as exc:
+                log.warning("Desk scheduler failed type=%s",type(exc).__name__)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

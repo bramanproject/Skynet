@@ -1574,6 +1574,13 @@ class Store:
                             (json.dumps(snapshot),))
             return True
 
+    def desk_result(self, owner, signature):
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT status,result FROM jobs WHERE kind='desk_review' AND owner_telegram_user_id=? AND idempotency_key=?",
+                (owner,f"desk:v1:{owner}:{signature}")).fetchone()
+            return dict(row) if row else None
+
     def trial_results(self, owner):
         with self._db_lock:
             return [dict(row) for row in self.db.execute(
