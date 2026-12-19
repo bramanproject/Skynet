@@ -124,6 +124,12 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        short = text.split(maxsplit=1)
+        if short[0] in ("/check", "/models"):
+            from .model_choice import check, panel
+            arg = short[1] if len(short) == 2 else ""
+            self.send(chat_id, check(arg) if short[0] == "/check" else panel(self.store, user_id, arg))
+            return
         if text == "/exam":
             from pilots.order_exam import prompt
             self.send(chat_id, "Скопируй следующее сообщение в новый чат модели. Вставь ответ сюда целиком. "
@@ -194,6 +200,7 @@ class TelegramBot:
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/check текст заказа — местная проверка · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
                 "/ai — подключение личного диалога с DeepSeek\n"

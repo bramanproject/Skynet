@@ -87,3 +87,29 @@ class PanelExam(unittest.TestCase):
         self.assertIn("Нужен",self.bot.send.call_args.args[1])
         self.assertIsNone(self.store.next_job())
         self.http.assert_not_called()
+
+    def test_comparison_namespaced_no_inference(self):
+        body = json.dumps({str(i):v for i,(_,v) in enumerate(CASES,1)})
+        self.send("/models gpt "+body,uid=17)
+        self.send("/models haiku "+body,forward_origin={})
+        self.send("/models bad "+body)
+        self.assertFalse(self.store.exam_answers(42))
+        for name in ("gpt", "gemini"):
+            self.send("/models "+name+" "+body)
+        self.assertIn("Совместно",self.bot.send.call_args.args[1])
+        self.assertEqual(set(self.store.exam_answers(42)), {"gemini","gpt"})
+        self.assertFalse(self.store.exam_answers(420))
+        self.send('/models gpt {"1":"draft"}')
+        self.assertEqual(len(self.store.exam_answers(42)["gpt"]),20)
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_private_check(self):
+        self.send("/check CSV, отклик стоит 300 рублей")
+        self.assertIn("плата", self.bot.send.call_args.args[1])
+        self.send("/check Проверить Excel, отклик бесплатный")
+        self.assertIn("черновик", self.bot.send.call_args.args[1])
+        self.send("/check API пароль: NEVER_PRINT")
+        self.assertNotIn("NEVER_PRINT",self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()

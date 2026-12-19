@@ -1289,3 +1289,13 @@ class Store:
         with self._db_lock:
             return {int(k.split(":")[-1]): json.loads(v) for k, v in self.db.execute(
                 "SELECT key,value FROM settings WHERE key GLOB ?", (f"diary:{owner}:[1-7]",))}
+
+    def save_exam_answers(self, owner, name, answers):
+        with self._db_lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                            (f"order-exam-v1:{owner}:{name}", json.dumps(answers)))
+
+    def exam_answers(self, owner):
+        with self._db_lock:
+            return {key.rsplit(":",1)[1]:json.loads(value) for key,value in self.db.execute(
+                "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key", (f"order-exam-v1:{owner}:*",))}
