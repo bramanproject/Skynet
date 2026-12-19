@@ -13,6 +13,8 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "чему ты научился": "/learn", "чему научился": "/learn", "как идет обучение": "/learn",
+    "что мешает": "/access", "проблемы доступа": "/access",
     "что нашел": "/work", "новые заказы": "/work", "что нашел по заказам": "/work",
     "есть новые заказы": "/work", "есть ли новые заказы": "/work",
     "нашел заказы": "/work", "что ты нашел по заказам": "/work", "есть заказы": "/work",
@@ -177,6 +179,10 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
+        elif command in ("/learn", "/access"):
+            from .learning import report, access
+            handler = report if command == "/learn" else access
+            self.send(chat_id, handler(self.store,self.s,user_id))
         elif command == "/invoice":
             from pilots.invoice_review import demo
             self.send(chat_id, demo() if arg.strip().casefold() in ("","demo") else
@@ -241,6 +247,7 @@ class TelegramBot:
             self.send(chat_id,
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
+                "/learn — навыки и пробелы · /access — что мешает доступу\n"
                 "/ops — все направления · /overview — как дела у компании?\n"
                 "/work — новые заказы и первый этап\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"

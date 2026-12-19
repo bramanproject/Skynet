@@ -1,0 +1,118 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from unittest.mock import Mock, patch
+
+from skynet_runtime import learning as learn
+from skynet_runtime.config import Settings
+from skynet_runtime.store import Store
+from skynet_runtime.telegram import TelegramBot
+
+NOW = datetime(2026,12,19,tzinfo=timezone.utc)
+GAP = "market-authorized-access"
+
+
+class LearningTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)/"db"
+        self.db = Store(self.path)
+        self.addCleanup(self.db.close)
+        with patch.dict(os.environ,{"TELEGRAM_ALLOWED_USER_IDS":"42","TELEGRAM_BOT_TOKEN":"test",
+                "SKYNET_PROJECT_FEED":"1","SKYNET_EXTRA_PROJECT_FEEDS":"wl,dev,contract,him"},clear=True):
+            self.s = Settings.from_env()
+
+    def tick(self,day=0):
+        return learn.update(self.db,self.s,NOW+timedelta(days=day))
+
+    def block(self,*keys,reason="denied"):
+        for key in keys:
+            self.db.update_market(lambda state:state.update(status="blocked",blocked=True,
+                reason=reason,detail="private customer text") or True,key)
+
+    def test_local_restart_and_stale_writer(self):
+        with patch("socket.socket",side_effect=AssertionError):
+            self.assertTrue(self.tick())
+        self.assertEqual(self.db.learning_snapshot()["checks"],dict.fromkeys(learn.SKILLS,True))
+        self.assertFalse(self.db.apply_learning({}, {}, {}, {}))
+        db = Store(self.path)
+        self.addCleanup(db.close)
+        with patch.object(learn,"exercise") as exercise:
+            self.assertFalse(learn.update(db,self.s,NOW))
+            exercise.assert_not_called()
+        self.assertEqual(len(db.find_capabilities("-","reviewed")),4)
+
+    def test_distinct_hosts_and_dedup(self):
+        self.block("contract","dev")
+        self.tick()
+        self.assertEqual(self.db.learning_snapshot()["actions"][GAP],"observe")
+        self.block("fl")
+        self.tick()
+        self.assertFalse(self.tick())
+        self.tick(1)
+        self.assertEqual(len(self.db.list_capability_proposals()),1)
+        self.assertNotIn("private",str(self.db.learning_snapshot()))
+        self.assertNotIn("private",learn.access(self.db,self.s,42))
+        self.assertIn("отказ",learn.access(self.db,self.s,42))
+        self.assertIn("очереди",learn.priority(self.db))
+
+    def test_reuse_and_permissions(self):
+        self.db.register_capability("crm-csv","CRM","disabled tool","2","disabled")
+        self.db.register_capability(GAP,"API","approved tool","3","active")
+        self.block("fl","wl")
+        self.tick()
+        self.assertEqual(self.db.learning_snapshot()["actions"][GAP],"reuse")
+        self.assertEqual(self.db.find_capabilities("CRM")[0]["status"],"disabled")
+        self.assertFalse(self.db.list_capability_proposals())
+
+    def test_knowledge_and_challenge(self):
+        self.db.record_knowledge("market-verification","session","engineering","test")
+        self.block("fl","wl",reason="challenge")
+        self.tick()
+        self.assertIn("knowledge",self.db.learning_snapshot()["actions"].values())
+        self.assertIn("запросил проверку",learn.access(self.db,self.s,42))
+        self.assertFalse(self.db.list_capability_proposals())
+
+    def test_failure_recovery_and_history(self):
+        real = learn.exercise
+        def flaky(key,seed):
+            if key=="invoice-check":
+                raise ValueError("private customer text")
+            return real(key,seed)
+        with patch.object(learn,"exercise",flaky):
+            self.tick()
+            self.assertFalse(self.db.list_capability_proposals())
+            self.tick(1)
+            self.assertEqual(len(self.db.list_capability_proposals()),1)
+            self.assertIn("сбой",learn.priority(self.db))
+            self.assertNotIn("private",str(self.db.learning_snapshot()))
+        self.tick(2)
+        self.assertIn("снова проходит",learn.report(self.db,self.s,42))
+        for day in range(3,33):
+            self.tick(day)
+        self.assertEqual(len(self.db.learning_snapshot()["history"]),29)
+
+    def test_pause_and_owner(self):
+        self.db.set_paused(True)
+        self.assertFalse(self.tick())
+        self.assertFalse(self.db.learning_snapshot())
+        for handler in (learn.report,learn.access):
+            with self.assertRaises(PermissionError):
+                handler(self.db,self.s,43)
+
+    def test_shortcuts(self):
+        self.tick()
+        bot = TelegramBot(self.s,self.db)
+        def send(text,user=42,**extra):
+            bot.send = Mock()
+            bot._handle({"message":dict(text=text,message_id=2,chat=dict(type="private",id=user),
+                                        **{"from":{"id":user}},**extra)})
+            return bot.send.call_args.args[1] if bot.send.called else ""
+        for text,label in [("Чему ты научился?","Самопроверка"),("/access","Доступ к источникам")]:
+            self.assertIn(label,send(text))
+            self.assertNotIn(label,send(text,forward_origin={}))
+            self.assertNotIn(label,send(text,43))
+        self.assertIsNone(self.db.next_job())

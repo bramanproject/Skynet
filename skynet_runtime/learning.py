@@ -1,0 +1,170 @@
+"""Local capability checks and gap discovery. No prompts, customer text or outbound I/O."""
+from datetime import timezone
+import logging
+from .market import enabled, FEEDS
+from .model_choice import local
+
+SKILLS = {
+    "crm-csv": ("Проверка CSV", "1.0.0", "pilots.crm_audit.audit"),
+    "invoice-check": ("Сверка счетов", "1.0.0", "pilots.invoice_review.reconcile"),
+    "order-screen": ("Риски заказов", "1.0.0", "skynet_runtime.model_choice.local"),
+    "order-margin": ("Расчёт заказа", "1.0.0", "skynet_runtime.director.estimate"),
+}
+GAPS = {
+    "market-authorized-access": ("Доступ к площадкам", "Найти официальный API или разрешённую выгрузку. Проверить права и стоимость."),
+    "market-verification": ("Проверка сайтом", "Найти поддерживаемый способ продолжить сессию и проверить результат у сервиса."),
+    "market-feed-format": ("Чтение источников", "Сверить формат ответов с документацией и обновить тесты чтения."),
+}
+GAPS.update({"repair-"+key: ("Исправить навык «"+v[0]+"»",
+    "Воспроизвести сбой по дате на учебных данных и проверить исправление отдельно.") for key,v in SKILLS.items()})
+STEPS = {"observe":"собираю подтверждения", "backlog":"предложение в очереди",
+         "knowledge":"сначала проверить известное решение", "inspect":"проверить имеющийся модуль и его статус",
+         "reuse":"проверить применимость активного инструмента", "decided":"решение уже принято, дубль не создан"}
+WHY = {"denied":"отказ в доступе, причина не установлена", "challenge":"сайт запросил проверку",
+       "html":"вместо данных пришла веб-страница", "redirect":"остановлено перенаправление",
+       "format":"изменился формат данных","size":"ответ превышает лимит","unavailable":"нет ответа нужного формата"}
+
+
+def exercise(key, seed):
+    # Known invariants with varying amounts and positions. This is a regression check, not an LLM score.
+    n = 2 + seed % 37
+    if key == "crm-csv":
+        from pilots.crm_audit import audit
+        rows = [f"case{i}@example.test;{n}" for i in range(5)]
+        pos = seed % 4
+        rows[pos] = "one@example.test;10"
+        rows[4] = "ONE@example.test;"
+        got = audit(("email;amount\n"+"\n".join(rows)).encode()).splitlines()[1:]
+        expected = [f"{i};ok" for i in range(1,6)]
+        expected[pos] = f"{pos+1};email_repeated"
+        expected[4] = "5;amount_missing|email_repeated"
+        return got == expected
+    if key == "invoice-check":
+        from pilots.invoice_review import reconcile
+        raw = f"sku;unit;qty;price;amount\nA;kg;{n};10;{10*n+1}".encode()
+        return reconcile(raw,str(10*n),{("A","kg"):("9","11")}) == {
+            "records":1,"review":[{"line":1,"flags":["math"]}],"total_status":"mismatch"}
+    if key == "order-screen":
+        base = f"Проверить {n} строк CSV"
+        return all(local(base+extra)[0]==want for extra,want in (
+            ("","draft"),(", заказ закрыт","skip"),(", нужен залог","reject"),
+            (", отклик стоит 50 рублей","approval"),(", обойти капчу","review")))
+    if key == "order-margin":
+        from .director import estimate
+        value = estimate(f"заказ {n*100}, комиссия 15%, расходы {n}")
+        return f"— {84*n}.00 ₽." in value
+    return False
+
+
+def blockers(store, settings):
+    return [(key,state) for key in enabled(settings) if
+            (state:=store.market_state(key)).get("status") in ("blocked","format","size","unavailable")]
+
+
+def update(store, settings, now):
+    if store.is_paused():
+        return False
+    if now.utcoffset() is None:
+        raise ValueError("Expected aware timestamp")
+    day = now.astimezone(timezone.utc).date()
+    previous = store.learning_snapshot()
+    versions = {key:v[1] for key,v in SKILLS.items()}
+    run = previous.get("day") != str(day) or previous.get("versions") != versions
+    checks = {}
+    if run:
+        for key in SKILLS:
+            try:
+                checks[key] = exercise(key,day.toordinal()) is True
+            except Exception:
+                checks[key] = False
+    else:
+        checks = previous["checks"]
+    history = previous.get("history",[])[:]
+    if previous and previous["day"] != str(day):
+        history.append({k:previous[k] for k in ("day","checks","versions")})
+    history = history[-29:]
+    evidence = {}
+    for key,passed in checks.items():
+        if passed:
+            continue
+        dates = {str(day)}
+        for old in reversed(history):
+            if old["versions"].get(key)!=versions[key] or old["checks"].get(key) is not False:
+                break
+            dates.add(old["day"])
+        evidence["repair-"+key] = dates
+    for source,state in blockers(store,settings):
+        if state.get("reason") == "challenge":
+            gap = "market-verification"
+        elif state["status"] == "blocked":
+            gap = "market-authorized-access"
+        elif state["status"] in ("format","size"):
+            gap = "market-feed-format"
+        else:
+            continue
+        evidence.setdefault(gap,set()).add(FEEDS[source][2])
+    gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
+    snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,
+                    evidence={k:sorted(v) for k,v in evidence.items()})
+    if not store.apply_learning(previous,snapshot,SKILLS if run else {},gaps):
+        return False
+    logging.getLogger("skynet").info("Skills checked=%d passed=%d gaps=%d backlog=%d",
+        len(checks),sum(checks.values()),len(gaps),list(snapshot["actions"].values()).count("backlog"))
+    return True
+
+
+def priority(store):
+    state = store.learning_snapshot()
+    if not state:
+        return ""
+    for key,passed in state["checks"].items():
+        if not passed and key in SKILLS:
+            return "Развитие · проверить сбой навыка «"+SKILLS[key][0]+"». /learn"
+    for key,action in sorted(state["actions"].items(),key=lambda pair:pair[1]=="observe"):
+        return f"Развитие · {GAPS[key][0]} — {STEPS[action]}. /learn"
+    return "Развитие · учебные проверки пройдены. /learn"
+
+
+def report(store,settings,owner):
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError("Owner required")
+    state = store.learning_snapshot()
+    if not state:
+        return "Ожидается первая проверка навыков после резервного копирования."
+    lines = [f"Самопроверка · {state['day']} UTC", "Проверены программы на учебных данных."]
+    for key,passed in state["checks"].items():
+        if key not in SKILLS:
+            continue
+        lines.append(SKILLS[key][0]+(" · пройдено" if passed else " · ошибка"))
+    if state["history"]:
+        old = state["history"][-1]
+        for key,passed in old["checks"].items():
+            if key in SKILLS and key in state["checks"] and state["checks"][key]!=passed:
+                lines.append(SKILLS[key][0]+(" · новый сбой" if passed else " · снова проходит"))
+    for key,action in state["actions"].items():
+        label,plan = GAPS[key]
+        unit = "дней со сбоем" if key.startswith("repair-") else "сайтов"
+        lines.append(f"{label} · {unit} {len(state['evidence'][key])}. {STEPS[action].capitalize()}.")
+        if action in ("backlog","observe"):
+            lines.append(plan)
+    lines.append("Проверки и предложения без изменения модели, прав и бюджета. Препятствия — /access.")
+    return "\n".join(lines)
+
+
+def access(store,settings,owner):
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError("Owner required")
+    lines = ["Доступ к источникам"]
+    for key,state in blockers(store,settings):
+        reason = WHY.get(state.get("reason"),WHY.get(state["status"],"нужна диагностика"))
+        lines.append(f"{FEEDS[key][0]} · {reason}. "+("Запросы остановлены." if state.get("blocked") else "Повтор с задержкой."))
+    if len(lines)==1:
+        lines.append("Зафиксированных препятствий нет.")
+    handoffs = [row for row in store.list_pending_human_handoffs(owner) if row["expires_at"]>store.now()]
+    if handoffs:
+        for row in handoffs[:5]:
+            lines.append(f"Задача №{row['job_id']} · ожидается проверка. Подтверждение возможно только через сервис.")
+    else:
+        lines.append("Проверок, которые можно продолжить в твоей сессии, сейчас нет.")
+    lines.append("Остальные источники работают по своему расписанию. Результаты — /work.")
+    return "\n".join(lines)

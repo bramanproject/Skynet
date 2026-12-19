@@ -134,6 +134,14 @@ class MarketTests(unittest.TestCase):
         data = '<?xml version="1.0" encoding="windows-1251"?>'+feed(item(title="Связать таблицу с CRM")).decode()
         self.assertEqual(market.parse(data.encode("cp1251"),NOW)[0]["match"],1)
 
+    def test_challenge_distinct_from_denial(self):
+        self.load.side_effect = market.ChallengeRequired("challenge")
+        with self.assertRaisesRegex(RuntimeError,"blocked"):
+            self.run_slot()
+        self.assertEqual(self.store.market_state()["reason"],"challenge")
+        self.assertIsNone(market.schedule(self.store,self.s,NOW+timedelta(days=2)))
+        self.assertIsNone(self.store.claim_notification())
+
     def test_denial_stops_and_does_not_message(self):
         self.load.side_effect = SafeFetchError("Public source access denied")
         with self.assertRaisesRegex(RuntimeError,"blocked"):

@@ -46,7 +46,11 @@ def review(store, settings, owner, now):
                   "в ChatGPT и отобрать один заказ с понятным первым этапом.")
     else:
         action = "Проверить свежесть источников и наличие открытых заказов по профилю."
-    lines.append("Приоритет — " + action)
+    from .learning import priority
+    skill = priority(store)
+    if skill:
+        lines.append(skill)
+    lines.append(("По заказам — " if skill else "Приоритет — ") + action)
     if cash["pending_entries"]:
         lines.append(f"Проверить неподтверждённые записи в рублях — {cash['pending_entries']}.")
     if not cash["confirmed_inflows_minor"]:

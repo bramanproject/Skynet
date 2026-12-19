@@ -1455,3 +1455,61 @@ class Store:
                 self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
                                 (feed+"-rss:v1", json.dumps(state, ensure_ascii=False)))
             return result
+
+    def learning_snapshot(self):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='learning:v1'").fetchone()
+            return json.loads(row[0]) if row else {}
+
+    def apply_learning(self, previous, snapshot, skills, gaps):
+        """CAS protects against concurrent observers. Only fixed application labels are passed in."""
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.is_paused() or previous != self.learning_snapshot():
+                return False
+            now = self.now()
+            for key,(label, version, evidence) in skills.items():
+                passed = snapshot["checks"][key]
+                # No changes to existing registry permissions, versions or approval decisions.
+                if passed:
+                    self.db.execute("""INSERT OR IGNORE INTO capabilities
+                        (capability_id,name,description,version,status,permissions,dependencies,
+                         test_evidence,last_verified_at,created_at,updated_at)
+                        VALUES(?,?,?,?,'reviewed','[]','[]',?,?,?,?)""",
+                        (key,label,"Локальная проверка на учебных данных",version,evidence,now,now,now))
+                    self.db.execute("""UPDATE capabilities SET last_verified_at=?,updated_at=?
+                        WHERE capability_id=? AND version=? AND test_evidence=? AND status='reviewed'""",
+                        (now,now,key,version,evidence))
+                note_key = "self-check:"+key+":"+version
+                if not self.db.execute("SELECT 1 FROM knowledge_items WHERE knowledge_key=?",(note_key,)).fetchone():
+                    self.db.execute("""INSERT INTO knowledge_items
+                        (knowledge_key,title,category,content,source_refs,confidence,created_at,updated_at)
+                        VALUES(?,?,'engineering',?,?,1.0,?,?)""",
+                        (note_key,label,"Повторная проверка через "+evidence,json.dumps([evidence]),now,now))
+            actions = {}
+            for key,(title,problem,refs) in gaps.items():
+                # A proposed, disabled or retired tool must never be reactivated by this process.
+                existing = self.db.execute("SELECT status FROM capabilities WHERE capability_id=?",(key,)).fetchone()
+                known = self.db.execute("""SELECT 1 FROM knowledge_items WHERE knowledge_key=?
+                    AND (expires_at IS NULL OR expires_at>?)""",(key,now)).fetchone()
+                prior = self.db.execute("""SELECT id,status,recurrence_count FROM capability_proposals
+                    WHERE capability_id=? ORDER BY id DESC LIMIT 1""",(key,)).fetchone()
+                if existing:
+                    actions[key] = "reuse" if existing[0]=="active" else "inspect"
+                elif known:
+                    actions[key] = "knowledge"
+                elif prior:
+                    actions[key] = "backlog" if prior["status"]=="proposed" else "decided"
+                elif len(refs)>=2:
+                    self.db.execute("""INSERT INTO capability_proposals
+                        (capability_id,title,problem,source_refs,recurrence_count,status,created_at,updated_at)
+                        VALUES(?,?,?,?,?,'proposed',?,?)""",(key,title,problem,json.dumps(refs),len(refs),now,now))
+                    actions[key] = "backlog"
+                else:
+                    actions[key] = "observe"
+            snapshot["actions"] = actions
+            if snapshot == previous:
+                return False
+            self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('learning:v1',?)",
+                            (json.dumps(snapshot),))
+            return True

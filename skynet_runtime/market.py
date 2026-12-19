@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
-from .safe_fetch import SafeFetchError, fetch_https
+from .safe_fetch import ChallengeRequired, SafeFetchError, fetch_https
 
 URL = "https://www.fl.ru/rss/all.xml"
 FEEDS = {
@@ -237,6 +237,8 @@ def collect(store, settings, job, now):
             status,reason = "format","mime"
         if stats:
             status,reason = ("format","fields") if stats["read"] and not stats["dated"] else ("ok","parsed")
+    except ChallengeRequired:
+        status,reason = "blocked","challenge"
     except SafeFetchError as exc:
         if str(exc) == "Public source access denied":
             status,reason = "blocked","denied"
@@ -308,7 +310,7 @@ def headline(state, owner, now, feed="fl"):
         stats = state["stats"]
         lead = f"просмотрено {stats['read']}, за 48 ч {stats['fresh']}, новых совпадений {state['new']}"
     elif status == "blocked":
-        lead = {"denied":"серверу отказано в доступе", "html":"вместо ленты получена веб-страница",
+        lead = {"challenge":"сайт запросил проверку · /access", "denied":"серверу отказано в доступе", "html":"вместо ленты получена веб-страница",
                 "redirect":"перенаправление остановлено"}.get(state.get("reason"),"доступ остановлен")
     elif status == "running" and _stamp(now) < state["due"]:
         lead = "идёт проверка"

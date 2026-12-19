@@ -48,6 +48,18 @@ class FakeConnection:
 
 
 class SafeFetchTests(unittest.TestCase):
+    @patch("skynet_runtime.safe_fetch._PinnedHTTPSConnection", FakeConnection)
+    @patch("skynet_runtime.safe_fetch.socket.getaddrinfo", return_value=[(2,1,6,"",("93.184.216.34",443))])
+    def test_provider_signal(self, lookup):
+        from skynet_runtime.safe_fetch import ChallengeRequired
+        for code in (200,403):
+            response = FakeResponse(code,{"cf-mitigated":"challenge"},b"private")
+            FakeConnection.responses = [response]
+            with self.assertRaises(ChallengeRequired):
+                fetch_https("https://docs.example.org/",{"docs.example.org"},max_bytes=100)
+            self.assertEqual(response.body,b"private")
+            self.assertTrue(response.closed)
+
     def setUp(self):
         FakeConnection.responses = []
         FakeConnection.created = []

@@ -1,5 +1,9 @@
 # SKYNET 0.4.0 runtime foundation
 
+## 2026-12-19 · Самостоятельность и проверка навыков
+
+/learn или «Чему ты научился?» показывает учебные проверки и текущие пробелы. /access или «Что мешает?» показывает препятствия. Обе команды доступны владельцу в личном пульте, работают без модели. /pause останавливает новые проверки. [Этапы и границы](research/AUTONOMY_2026-12-19.md)
+
 A limited server pilot exists; this code is the runtime foundation, not a verified revenue-generating system. It includes a SQLite queue, event/usage ledger, daily UTC scheduler, configurable OpenAI-compatible Chat Completions client, atomic local spend reservations, Telegram owner allowlist and pause/resume/status/task commands.
 
 ## Configure

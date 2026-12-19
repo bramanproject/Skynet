@@ -20,6 +20,10 @@ class SafeFetchError(ValueError):
     pass
 
 
+class ChallengeRequired(SafeFetchError):
+    """Explicit provider challenge. A bare 403 is not evidence of one."""
+
+
 def _canonical_host(host: str) -> str:
     if not host:
         raise SafeFetchError("URL hostname is required")
@@ -114,6 +118,9 @@ def fetch_https(
                 headers={"Host": host, "User-Agent": "SkynetResearchBot/0.4"},
             )
             response = connection.getresponse()
+            if response.getheader("cf-mitigated") == "challenge":
+                response.close()
+                raise ChallengeRequired("Provider challenge required")
             if response.status in _REDIRECT_CODES:
                 location = response.getheader("Location")
                 response.close()
