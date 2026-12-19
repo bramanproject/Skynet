@@ -68,7 +68,7 @@ def candidates(store,settings,owner,now,available=None):
         votes = state.get("votes",{}).get(str(owner),{})
         cards = state.get("cards",{})
         hidden.update(cards[k]["url"] for k,(_,label) in votes.items() if label<0 and k in cards)
-        if not market.eligible(state,now) or not 0<=stamp-state.get("success",0)<(7200 if key=="him" else 3600):
+        if not market.eligible(state,now) or not 0<=stamp-state.get("success",0)<(7200 if key in ("him","wwr") else 3600):
             continue
         merged["votes"][str(owner)].update(votes)
         merged["cards"].update({k:cards[k] for k in state.get("latest",[]) if k in cards})
@@ -76,7 +76,7 @@ def candidates(store,settings,owner,now,available=None):
     # First prefer individual projects, then explicitly marked contract vacancies.
     seen = set(hidden)
     selected = []
-    for number,row in sorted(ranked,key=lambda pair:pair[0].startswith(("c","h"))):
+    for number,row in sorted(ranked,key=lambda pair:pair[0].startswith(("c","h","r"))):
         if row["url"] in seen or not row["topics"] or row["topics"][0] not in PITCH:
             continue
         if available is not None and row["topics"][0] not in available:
@@ -95,7 +95,7 @@ def signature(number,row):
 
 def prepare(number,row,example):
     topic = row["topics"][0]
-    english = number.startswith(("d","h","c"))
+    english = number.startswith(("d","h","c","r"))
     letter = "Hello! "+PITCH[topic][1] if english else "Здравствуйте! "+market.QUESTIONS[topic]
     return dict(number=number,signature=signature(number,row),topic=topic,example=example,
                 step=market.STEPS[topic],draft=letter)
@@ -163,9 +163,11 @@ def panel(store,settings,owner,arg="",now=None):
         for offer in offers:
             n = offer["number"]
             row = live[offer["signature"]]
-            kind = "Контрактная вакансия" if n.startswith(("c","h")) else "Проект"
+            kind = "Контрактная вакансия" if n.startswith(("c","h","r")) else "Проект"
             lines.append(f"{kind} · {offer['topic']} · /sales {n}")
             if n==choice:
+                if n.startswith("r"):
+                    lines.append("Источник · We Work Remotely")
                 lines += [row["url"], "Первый этап · "+offer["step"],
                           "Учебный пример · "+offer["example"], "Черновик · "+offer["draft"]]
         lines.append("До отклика сверить ТЗ, статус, цену отклика и условия работы с командой.")

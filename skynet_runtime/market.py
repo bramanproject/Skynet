@@ -9,6 +9,7 @@ import logging
 import re
 from xml.etree import ElementTree as ET
 
+from . import wwr
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
@@ -16,6 +17,7 @@ from .safe_fetch import ChallengeRequired, SafeFetchError, fetch_https
 
 URL = "https://www.fl.ru/rss/all.xml"
 FEEDS = {
+    "wwr": ("We Work Remotely",wwr.URL,"weworkremotely.com"),
     "fl": ("FL.ru RSS", URL, "www.fl.ru"),
     "wl": ("Weblancer", "https://www.weblancer.net/rss/jobs.rss", "www.weblancer.net"),
     "him": ("Himalayas", "https://himalayas.app/jobs/api/search?country=RU&employment_type=Contractor&sort=recent&ai_training=hide",
@@ -68,7 +70,7 @@ def _plain(text):
 
 def enabled(settings):
     feeds = ("fl",) if getattr(settings, "project_feed", False) else ()
-    return feeds + tuple(key for key in ("wl","dev","contract","him") if key in getattr(settings,"extra_feeds",()))
+    return feeds + tuple(key for key in ("wl","dev","contract","him","wwr") if key in getattr(settings,"extra_feeds",()))
 
 
 def parse(body, now, feed="fl"):
@@ -230,7 +232,7 @@ def collect(store, settings, job, now):
 
     def reserve(state):
         if _due(state, stamp) and not store.is_paused():
-            state.update(attempt=stamp, due=stamp+(3600 if feed=="him" else INTERVAL), status="running",reason="started",blocked=False)
+            state.update(attempt=stamp, due=stamp+(3600 if feed in ("him","wwr") else INTERVAL), status="running",reason="started",blocked=False)
             return True
     if not store.update_market(reserve,feed):
         return "Проверка уже зарезервирована."
@@ -243,7 +245,7 @@ def collect(store, settings, job, now):
         opts = {"text_limit":200000} if json_feed else {"public_source":True,"include_bytes":True}
         if feed=="him":
             opts = {"include_bytes":True}
-        response = fetch_https(url, {host}, max_bytes=768000 if feed=="him" else 200000,
+        response = fetch_https(url, {host}, max_bytes=wwr.LIMIT if feed=="wwr" else 768000 if feed=="him" else 200000,
                                timeout=12, max_redirects=0, **opts)
         mime = (response.get("content_type") or "").split(";")[0].strip().lower()
         if response["final_url"] != url:
@@ -252,7 +254,10 @@ def collect(store, settings, job, now):
             stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed)
         elif not json_feed and (mime in ("application/rss+xml", "text/xml", "application/xml")
                 or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
-            stats, seen, selected = parse(response["body"], now,feed)
+            if feed=="wwr":
+                stats,seen,selected = wwr.parse(response["body"],now)
+            else:
+                stats, seen, selected = parse(response["body"], now,feed)
         elif mime=="text/html":
             status,reason = "blocked","html"
         else:
@@ -286,7 +291,7 @@ def collect(store, settings, job, now):
         old = state.get("cards", {})
         fresh = {k:v for k,v in old.items() if k not in seen and 0 <= stamp-v["at"] < LIFETIME}
         # Only show listings present in the latest successful contractor snapshot.
-        if feed=="him" or state.get("failures"):
+        if feed in ("him","wwr") or state.get("failures"):
             fresh.clear()
         fresh.update(selected)
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
@@ -300,6 +305,8 @@ def collect(store, settings, job, now):
         return "Сохранена более новая проверка."
     log.info("Project feed=%s status=%s reason=%s read=%d links=%d dated=%d fresh=%d match=%d new=%d", feed,status,reason,
              *(stats.get(k, 0) for k in ("read","links","dated","fresh","match")), new)
+    if feed=="wwr" and stats:
+        log.info("WWR screening %s",stats["outcomes"])
     if status != "ok":
         raise RuntimeError("Project feed " + feed + " " + status)
     return f"{name} · просмотрено {stats['read']}, новых совпадений {new}."
@@ -370,7 +377,7 @@ def panel(store, settings, owner, arg="", now=None):
     now = now or datetime.now(timezone.utc)
     hint = "Открыть — /work номер. В приоритет — /work номер +, скрыть — /work номер -, сброс — /work номер 0."
     parts = arg.lower().replace("−","-").split()
-    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dch][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
+    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dchr][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
         return hint
     if len(parts) == 2:
         number, action = parts
@@ -397,7 +404,7 @@ def panel(store, settings, owner, arg="", now=None):
                 votes.pop(remove)
                 examples.pop(remove,None)
             return True
-        feed = {"w":"wl","d":"dev","c":"contract","h":"him"}.get(number[0],"fl")
+        feed = {"w":"wl","d":"dev","c":"contract","h":"him","r":"wwr"}.get(number[0],"fl")
         if feed not in enabled(settings) or not store.update_market(mark,feed):
             return "Номер не найден или публикация устарела."
         return "Отбор обновлён. Оценка влияет на порядок похожих задач. Отправки нет. /work"
@@ -412,14 +419,16 @@ def panel(store, settings, owner, arg="", now=None):
         topic = row["topics"][0]
         budget = f"{row['rub']:,} ₽".replace(",", " ") if row["rub"] else "бюджет уточнить"
         when = ("Himalayas · обновлено " if number.startswith("h") else "") + _time(row["at"])
+        if number.startswith("r"):
+            lines.append("Источник · We Work Remotely")
         lines.append(f"№{number} · {', '.join(row['topics'])} · {budget} · {when}\n{row['url']}")
         if i == 0:
-            if number.startswith(("c","h")):
+            if number.startswith(("c","h","r")):
                 lines.append("Контрактная вакансия. Уточни, принимает ли заказчик работу от команды.")
             lines.append("Первый этап · " + STEPS[topic])
             if topic in ("CRM","Таблицы"):
                 lines.append("Пример проверки на учебных данных — /csv demo.")
-            if number.startswith(("d","c","h")):
+            if number.startswith(("d","c","h","r")):
                 lines.append("Черновик · Hello! Could you share the scope, an anonymised input and expected "
                              "output for a small test? I would start with read-only sample data.")
             else:
