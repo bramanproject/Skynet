@@ -81,7 +81,10 @@ def update(store, settings, now):
         checks = previous["checks"]
     history = previous.get("history",[])[:]
     if previous and previous["day"] != str(day):
-        history.append({k:previous[k] for k in ("day","checks","versions")})
+        record = {k:previous[k] for k in ("day","checks","versions")}
+        if "lab" in previous:
+            record["lab"] = previous["lab"]
+        history.append(record)
     history = history[-29:]
     evidence = {}
     for key,passed in checks.items():
@@ -106,8 +109,31 @@ def update(store, settings, now):
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
     snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,
                     evidence={k:sorted(v) for k,v in evidence.items()})
+    from .skill_lab import compare, refresh, VERSION
+    lab = previous.get("lab",{})
+    if run or lab.get("version") != VERSION:
+        try:
+            lab = compare(day.toordinal())
+        except Exception:
+            lab = {"version":VERSION,"error":True}
+    snapshot["lab"] = lab
+    try:
+        snapshot["preferences"] = refresh(store,settings,previous.get("preferences",{}))
+    except Exception:
+        logging.getLogger("skynet").warning("Skill lab feedback unavailable")
+        snapshot["preferences"] = {}
     if not store.apply_learning(previous,snapshot,SKILLS if run else {},gaps):
         return False
+    if snapshot["evidence"] != previous.get("evidence",{}):
+        for gap,refs in snapshot["evidence"].items():
+            logging.getLogger("skynet").info("Skill lab gap=%s observations=%d action=%s",
+                gap,len(refs),snapshot["actions"][gap])
+    if lab.get("error"):
+        logging.getLogger("skynet").warning("Skill lab failed")
+    else:
+        logging.getLogger("skynet").info("Skill lab choice=%s baseline=%d candidate=%d total=%d passed=%s",
+            lab["choice"],lab["baseline"]["correct"],lab["candidate"]["correct"],
+            lab["candidate"]["total"],lab["passed"])
     logging.getLogger("skynet").info("Skills checked=%d passed=%d gaps=%d backlog=%d",
         len(checks),sum(checks.values()),len(gaps),list(snapshot["actions"].values()).count("backlog"))
     return True
@@ -117,6 +143,8 @@ def priority(store):
     state = store.learning_snapshot()
     if not state:
         return ""
+    if "lab" in state and not state["lab"].get("passed"):
+        return "Развитие · проверить эксперимент с источниками. /lab"
     for key,passed in state["checks"].items():
         if not passed and key in SKILLS:
             return "Развитие · проверить сбой навыка «"+SKILLS[key][0]+"». /learn"
@@ -147,6 +175,8 @@ def report(store,settings,owner):
         lines.append(f"{label} · {unit} {len(state['evidence'][key])}. {STEPS[action].capitalize()}.")
         if action in ("backlog","observe"):
             lines.append(plan)
+    if "lab" in state:
+        lines.append("Сравнение способов отбора и твои оценки — /lab.")
     lines.append("Проверки и предложения без изменения модели, прав и бюджета. Препятствия — /access.")
     return "\n".join(lines)
 

@@ -264,7 +264,7 @@ def collect(store, settings, job, now):
         old = state.get("cards", {})
         fresh = {k:v for k,v in old.items() if k not in seen and 0 <= stamp-v["at"] < LIFETIME}
         # Only show listings present in the latest successful contractor snapshot.
-        if feed=="him":
+        if feed=="him" or state.get("failures"):
             fresh.clear()
         fresh.update(selected)
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
@@ -303,8 +303,12 @@ def _time(stamp):
     return datetime.fromtimestamp(stamp, MSK).strftime("%d.%m %H:%M МСК")
 
 
+def eligible(state, now):
+    return state.get("status") == "ok" and not state.get("blocked")
+
+
 def headline(state, owner, now, feed="fl"):
-    rows = shortlist(state, owner, now)
+    rows = shortlist(state, owner, now) if eligible(state,now) else []
     status = state.get("status")
     if status == "ok":
         stats = state["stats"]
@@ -326,7 +330,8 @@ def overview(store, settings, owner, now):
     lines = []
     for key,state in states.items():
         lines.append(headline(state,owner,now,key))
-        merged["cards"].update(state.get("cards",{}))
+        if eligible(state,now):
+            merged["cards"].update(state.get("cards",{}))
         merged["votes"][str(owner)].update(state.get("votes",{}).get(str(owner),{}))
     unique = {}
     for number,row in shortlist(merged,owner,now):
@@ -341,21 +346,33 @@ def panel(store, settings, owner, arg="", now=None):
         return "Автопоиск отключён."
     now = now or datetime.now(timezone.utc)
     hint = "Открыть — /work номер. В приоритет — /work номер +, скрыть — /work номер -, сброс — /work номер 0."
-    parts = arg.lower().split()
+    parts = arg.lower().replace("−","-").split()
     if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dch][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
         return hint
     if len(parts) == 2:
         number, action = parts
         def mark(state):
             row = state.get("cards", {}).get(number)
-            if not row or not 0 <= _stamp(now)-row["at"] < LIFETIME or _stamp(now)>=row.get("expires",row["at"]+LIFETIME):
+            if action=="0" and number in state.get("votes",{}).get(str(owner),{}):
+                state["votes"][str(owner)].pop(number)
+                state.get("examples",{}).get(str(owner),{}).pop(number,None)
+                return True
+            if not eligible(state,now) or not row or not 0 <= _stamp(now)-row["at"] < LIFETIME or _stamp(now)>=row.get("expires",row["at"]+LIFETIME):
                 return None
             votes = state.setdefault("votes", {}).setdefault(str(owner), {})
+            examples = state.setdefault("examples",{}).setdefault(str(owner),{})
             votes.pop(number, None)
+            examples.pop(number,None)
             if action != "0":
-                votes[number] = [row["topics"][0], 1 if action == "+" else -1]
+                from .skill_lab import features
+                label = 1 if action == "+" else -1
+                votes[number] = [row["topics"][0],label]
+                examples[number] = [_stamp(now),features(feed,row),label,
+                                    hashlib.sha256(row["url"].encode()).hexdigest()]
             while len(votes) > 100:
-                votes.pop(next(iter(votes)))
+                remove = next(iter(votes))
+                votes.pop(remove)
+                examples.pop(remove,None)
             return True
         feed = {"w":"wl","d":"dev","c":"contract","h":"him"}.get(number[0],"fl")
         if feed not in enabled(settings) or not store.update_market(mark,feed):
