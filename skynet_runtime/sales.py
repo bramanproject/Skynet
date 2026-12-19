@@ -108,15 +108,26 @@ def update(store,settings,now):
     changed = 0
     for owner in sorted(settings.telegram_allowed_user_ids):
         previous = store.sales_snapshot(owner)
-        samples = {}
-        if previous.get("version")==VERSION and previous.get("day")==day:
-            samples = previous["samples"].copy()
-        else:
-            for topic in PITCH:
-                try:
-                    samples[topic] = sample(topic)
-                except Exception:
-                    logging.getLogger("skynet").warning("Sales sample failed index=%d",list(PITCH).index(topic))
+        current = previous.get("version")==VERSION and previous.get("day")==day
+        samples = previous["samples"].copy() if current else {}
+        retries = previous.get("retries",{}).copy() if current else {}
+        stamp = market._stamp(now)
+        for topic in PITCH:
+            if topic in samples:
+                continue
+            deadline, delay = retries.get(topic, (0, 0))
+            if stamp < deadline:
+                continue
+            try:
+                samples[topic] = sample(topic)
+            except Exception:
+                # Local checks only. Persist backoff across minute ticks and restarts.
+                delay = min(3600, max(300, delay * 2))
+                retries[topic] = [stamp + delay, delay]
+                logging.getLogger("skynet").warning("Sales sample failed index=%d retry_seconds=%d",
+                                                     list(PITCH).index(topic), delay)
+            else:
+                retries.pop(topic, None)
         rows = candidates(store,settings,owner,now,samples)
         old = {r["signature"]:r for r in previous.get("offers",[]) if previous.get("day")==day}
         offers = []
@@ -125,6 +136,8 @@ def update(store,settings,now):
             if topic in samples:
                 offers.append(old.get(signature(number,row)) or prepare(number,row,samples[topic]))
         snapshot = dict(day=day,version=VERSION,samples=samples,offers=offers)
+        if retries:
+            snapshot["retries"] = retries
         if previous==snapshot:
             continue
         if store.save_sales(owner,previous,snapshot):
@@ -144,6 +157,10 @@ def panel(store,settings,owner,arg="",now=None):
         lines.append("Новые задачи на паузе.")
     if state.get("version")!=VERSION or state.get("day")!=now.astimezone(timezone.utc).date().isoformat():
         return "\n".join(lines+["За сегодня подготовки пока нет."])
+    if state.get("retries"):
+        missing = [topic for topic in PITCH if topic in state["retries"]]
+        lines.append("Проверка примера не прошла · " + ", ".join(missing) +
+                     ". После успешной перепроверки подготовка возобновится автоматически.")
     live = {signature(n,r):r for n,r in candidates(store,settings,owner,now,state["samples"])}
     offers = [r for r in state["offers"] if r["signature"] in live]
     if arg.strip().casefold()=="demo":

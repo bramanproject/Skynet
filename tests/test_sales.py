@@ -93,6 +93,50 @@ class SalesTests(unittest.TestCase):
         self.assertNotIn("/sales 12",self.panel())
         self.assertIn("/sales 13",self.panel())
 
+    def test_retry_after_restart_restores_only_live_offers(self):
+        self.put(cards={"12":row(12),"13":row(13,"API")},latest=["12","13"])
+        with patch("pilots.crm_audit.audit",return_value="wrong"):
+            sales.update(self.db,self.s,NOW)
+        self.assertIn("Проверка примера не прошла · CRM", self.panel())
+        self.put(cards={"14":row(14),"13":row(13,"API")},latest=["14","13"])
+        later = Store(self.path)
+        self.addCleanup(later.close)
+        self.s.telegram_allowed_user_ids = {42}
+        with patch.object(sales,"sample",wraps=sales.sample) as check, patch("socket.socket",side_effect=AssertionError):
+            self.assertEqual(sales.update(later,self.s,NOW+timedelta(seconds=299)),0)
+            check.assert_not_called()
+            now = NOW+timedelta(minutes=5)
+            self.assertEqual(sales.update(later,self.s,now),1)
+            self.assertEqual(sales.update(later,self.s,now),0)
+            check.assert_called_once_with("CRM")
+        self.assertNotIn("retries", later.sales_snapshot(42))
+        panel = self.panel(now=now)
+        self.assertIn("/sales 14",panel)
+        self.assertIn("/sales 13",panel)
+        self.assertNotIn("/sales 12",panel)
+        self.assertIsNone(later.claim_notification())
+        self.assertIsNone(later.next_job())
+
+    def test_persistent_failure_backoff_pause_and_day_rollover(self):
+        self.s.telegram_allowed_user_ids = {42}
+        now = NOW
+        with patch("pilots.crm_audit.audit",side_effect=ValueError("private")) as check:
+            for minutes in (5,10,20,40,60,60):
+                self.assertEqual(sales.update(self.db,self.s,now),1)
+                state = self.db.sales_snapshot(42)
+                self.assertNotIn("private",str(state))
+                now += timedelta(minutes=minutes)
+                self.assertEqual(state["retries"]["CRM"],[int(now.timestamp()),minutes*60])
+                self.assertEqual(sales.update(self.db,self.s,now-timedelta(seconds=1)),0)
+            self.db.set_paused(True)
+            self.assertEqual(sales.update(self.db,self.s,now),0)
+            self.assertEqual(check.call_count,6)
+            self.db.set_paused(False)
+            sales.update(self.db,self.s,NOW.replace(hour=23,minute=59))
+        sales.update(self.db,self.s,NOW.replace(hour=0)+timedelta(days=1))
+        self.assertEqual(len(self.db.sales_snapshot(42)["samples"]),4)
+        self.assertNotIn("retries",self.db.sales_snapshot(42))
+
     def test_pause_no_write_and_new_day(self):
         self.db.set_paused(True)
         self.assertEqual(sales.update(self.db,self.s,NOW),0)
