@@ -124,6 +124,16 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        if text == "/exam":
+            from pilots.order_exam import prompt
+            self.send(chat_id, "Скопируй следующее сообщение в новый чат модели. Вставь ответ сюда целиком. "
+                      "Проверка локальная. Без расходов на API со стороны Skynet.")
+            self.send(chat_id, prompt())
+            return
+        if text.startswith(("{", "```json", "```{", "```\n{", "/score ", "/score\n")) or text == "/score":
+            from .cloud_exam import manual_score
+            self.send(chat_id, manual_score(text[6:] if text.startswith("/score") else text))
+            return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
         text = _LOCAL.get(phrase, text)
         command, _, arg = text.partition(" ")
@@ -184,6 +194,7 @@ class TelegramBot:
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
                 "/ai — подключение личного диалога с DeepSeek\n"
                 "/progress — готово, в работе, в очереди и сбои\n"

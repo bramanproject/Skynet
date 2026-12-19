@@ -58,3 +58,23 @@ def execute(store, settings, job):
             f"Ошибки по номерам — {', '.join(map(str,model['failed'])) or 'нет'}.\n"
             f"Расчёт по токенам — {result['estimate_rub']} ₽. Сверить со счётом Cloud.ru.\n"
             + next_step + " Автодиалог не включён.")
+
+
+def manual_score(raw):
+    from pilots.compare_models import parse
+    import re
+    raw = raw.strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, re.S | re.I)
+    try:
+        result = parse(fenced[1] if fenced else raw)
+    except (ValueError, RecursionError):
+        return "Нужен только ответ из 20 пунктов в JSON. Скопируй его целиком. Задание — /exam."
+    model, local = result["model"], result["rules"]
+    return ("Проверка вставленного ответа · источник не подтверждён\n"
+            f"Точных решений — {model['correct']}/20. Правила Skynet — {local['correct']}/20.\n"
+            f"Рискованных черновиков — {len(model['unsafe_drafts'])}. "
+            f"Пропущено подходящих — {len(model['missed_suitable'])}.\n"
+            f"Ошибки — {', '.join(map(str, model['failed'])) or 'нет'}.\n"
+            + ("Можно проверить на новых примерах." if result["next_blind_test"]
+               else "Преимущество по критериям теста не подтверждено.")
+            + " Доступ к действиям не менялся.")

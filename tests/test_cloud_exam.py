@@ -74,3 +74,16 @@ class PanelExam(unittest.TestCase):
         self.assertIsNone(self.store.next_job())
         self.http.return_value.request.assert_called_once()
         self.assertFalse(self.store.chat_access(42))
+
+    def test_manual_exam_offline_and_private(self):
+        self.send("/exam",uid=17)
+        self.bot.send.assert_not_called()
+        self.send("/exam")
+        self.assertEqual(self.bot.send.call_count,2)
+        self.assertIn("20.", self.bot.send.call_args.args[1])
+        self.send(json.dumps({str(i):v for i,(_,v) in enumerate(CASES,1)}))
+        self.assertIn("20/20",self.bot.send.call_args.args[1])
+        self.send('/score {"1":"draft"}')
+        self.assertIn("Нужен",self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
