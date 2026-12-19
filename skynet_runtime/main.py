@@ -93,6 +93,11 @@ def main():
              SCHEMA_VERSION, s.funded_model_ready, s.telegram_ready, len(configured_sources(s)))
     if s.telegram_bot_token and not s.telegram_ready:
         log.info("Telegram self-ID only. Owner commands and outbox disabled.")
+    from .direct_chat import ready as private_ready
+    if private_ready(s):
+        owner, = s.telegram_allowed_user_ids
+        log.info("Private dialogue enabled=%s expiry=%s paused=%s",
+                 bool(store.chat_access(owner)), store.chat_access(owner) or "disabled",store.is_paused())
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
@@ -120,7 +125,6 @@ def main():
             daemon=True,
         ).start()
     next_brief_check = 0.0
-    pilot_checked = False
     last_backup_date = None
     next_backup_attempt = 0.0
     last_daily_date = None
@@ -149,10 +153,6 @@ def main():
                 log.warning("Local backup failed: %s", type(exc).__name__)
                 store.event("error", "local_backup_failed", {"error_type": type(exc).__name__})
                 next_backup_attempt = time.monotonic() + 300
-        if last_backup_date and not pilot_checked:
-            from .direct_chat import activate_approved_pilot
-            pilot_checked = True
-            activate_approved_pilot(store, s, log)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

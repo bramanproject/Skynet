@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 
 from .source_registry import configured_sources
-from .direct_chat import SECRET
+from .director_core import SECRET
 
 CARD = re.compile(r"https://www\.fl\.ru/projects/([1-9][0-9]{0,11})/[a-zA-Z0-9_-]+\.html")
 DATE = re.compile(r"опубликован (\d{2}\.\d{2}\.\d{4}) в \d{2}:\d{2}")

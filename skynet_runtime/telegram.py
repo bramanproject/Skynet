@@ -13,6 +13,7 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "качество ответов": "/quality", "память": "/memory",
     "все направления": "/ops", "отчет по всем направлениям": "/ops",
     "что сейчас работает": "/ops", "как продвигается скайнет": "/ops",
     "что с гемини": "/ops", "что с gemini": "/ops",
@@ -131,10 +132,24 @@ class TelegramBot:
             body = short[1] if len(short) == 2 and text.startswith("/") else ""
             self.send(chat_id, process(text if csv_body else body))
             return
-        if short[0] in ("/check", "/models"):
+        local_command = short[0].casefold()
+        arg = short[1] if len(short) == 2 else ""
+        if local_command.startswith("запомни:") or local_command.startswith("запомни,"):
+            arg = text[len("запомни:"):].strip()
+            local_command = "/decision"
+        if local_command in ("/memory", "/goal", "/decision", "/forget", "запомни"):
+            from .director_core import memory
+            action = "/decision" if local_command.startswith("запомни") else local_command
+            self.send(chat_id, memory(self.store, user_id, action, arg, message_id))
+            return
+        if local_command in ("/bench", "/quality"):
+            from .quality import benchmark, quality
+            handler = quality if local_command == "/quality" else benchmark
+            self.send(chat_id, handler(self.store, user_id, arg))
+            return
+        if local_command in ("/check", "/models"):
             from .model_choice import check, panel
-            arg = short[1] if len(short) == 2 else ""
-            self.send(chat_id, check(arg) if short[0] == "/check" else panel(self.store, user_id, arg))
+            self.send(chat_id, check(arg) if local_command == "/check" else panel(self.store, user_id, arg))
             return
         if text == "/exam":
             from pilots.order_exam import prompt
@@ -157,6 +172,12 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
+        elif command == "/memory":
+            from .director_core import memory
+            self.send(chat_id, memory(self.store, user_id, command, "", message_id))
+        elif command == "/quality":
+            from .quality import quality
+            self.send(chat_id, quality(self.store,user_id,""))
         elif command in ("/overview", "/ops"):
             from datetime import datetime, timezone
             from .director import operations, snapshot
@@ -214,6 +235,8 @@ class TelegramBot:
                 "/diary — семь выпусков · /funnel — результаты канала\n"
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
+                "/memory — память · /goal текст — цель · /decision текст — решение\n"
+                "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
@@ -242,7 +265,10 @@ class TelegramBot:
                 saved = self.store.latest_review(user_id)
                 self.send(chat_id, f"{saved['day']} UTC\n{saved['report']}" if saved else "План ещё не сохранён.")
             else:
-                self.send(chat_id, review(self.store, self.s, user_id, datetime.now(timezone.utc)))
+                from .director_core import priority
+                notes = priority(self.store, user_id)
+                plan = review(self.store, self.s, user_id, datetime.now(timezone.utc))
+                self.send(chat_id, (notes + "\n" + plan).strip())
         elif command == "/progress":
             from .brief import progress
             self.send(chat_id, progress(self.store, self.s, user_id))

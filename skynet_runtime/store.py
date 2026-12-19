@@ -1226,19 +1226,6 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
                             (f"review:{owner}", json.dumps(dict(day=day, report=report), ensure_ascii=False)))
 
-    def grant_chat_once(self, owner):
-        """Never override a Telegram opt-out or extend a previous term."""
-        with self._db_lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            if self.db.execute("SELECT 1 FROM settings WHERE key IN ('chat_owner','chat_expiry')").fetchone():
-                return False
-            if self.flash_exam(owner).get("status") != "scored":
-                return False
-            expiry = (datetime.fromisoformat(self.now()) + timedelta(days=30)).isoformat()
-            self.db.executemany("INSERT INTO settings VALUES(?, ?)",
-                                [("chat_owner", str(owner)), ("chat_expiry", expiry)])
-            return True
-
     def dialogue_counts(self, owner):
         with self._db_lock:
             end = datetime.fromisoformat(self.now())
@@ -1387,3 +1374,66 @@ class Store:
             if self.flash_exam(owner).get("status") == "pending":
                 self.db.execute("UPDATE settings SET value=? WHERE key='flash-exam-v1'",
                                 (json.dumps(dict(state, owner=owner)),))
+
+    def director_records(self, owner):
+        if type(owner) is not int or owner <= 0:
+            raise ValueError("Owner required")
+        with self._db_lock:
+            rows = self.db.execute("SELECT value FROM settings WHERE key GLOB ?",
+                                   (f"director-note-v1:{owner}:*",)).fetchall()
+            return sorted((json.loads(row[0]) for row in rows), key=lambda r:r["id"], reverse=True)
+
+    def add_director_record(self, owner, message_id, kind, text):
+        if (type(message_id) is not int or not 0 < message_id < 10**18
+                or kind not in {"goal", "decision"} or not 1 <= len(text) <= 280):
+            raise ValueError("Invalid note")
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            records = self.director_records(owner)
+            if any(r["id"] == message_id for r in records):
+                return True
+            if len(records) >= 10:
+                return False
+            self.db.execute("INSERT INTO settings VALUES(?,?)", (f"director-note-v1:{owner}:{message_id}",
+                            json.dumps(dict(id=message_id,kind=kind,text=text,created=self.now()))))
+            return True
+
+    def remove_director_record(self, owner, number):
+        if type(owner) is not int or owner <= 0 or type(number) is not int:
+            raise ValueError("Invalid record")
+        with self._db_lock, self.db:
+            return self.db.execute("DELETE FROM settings WHERE key=?",
+                                   (f"director-note-v1:{owner}:{number}",)).rowcount == 1
+
+    def save_director_score(self, owner, version, name, result):
+        with self._db_lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                            (f"business-test:{version}:{owner}:{name}", json.dumps(result)))
+
+    def director_scores(self, owner, version):
+        with self._db_lock:
+            return {k.rsplit(":",1)[1]: json.loads(v) for k,v in self.db.execute(
+                "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key",
+                (f"business-test:{version}:{owner}:*",))}
+
+    def rate_dialogue(self, owner, job_id, rating):
+        if rating not in ("+", "-"):
+            return False
+        with self._db_lock, self.db:
+            return self.db.execute("""INSERT OR REPLACE INTO settings(key,value)
+                SELECT 'chat-rating:'||id,? FROM jobs WHERE id=? AND owner_telegram_user_id=?
+                AND kind='deepseek_chat' AND status='done'""",(rating,job_id,owner)).rowcount == 1
+
+    def dialogue_metrics(self, owner):
+        cutoff = (datetime.fromisoformat(self.now())-timedelta(days=30)).isoformat()
+        with self._db_lock:
+            rows = self.db.execute("""SELECT j.id,j.status,
+                (julianday(j.finished_at)-julianday(j.created_at))*86400 AS seconds,
+                coalesce(u.model,'Без данных о модели') AS model,u.estimated_usd,r.value AS rating
+                FROM jobs j LEFT JOIN settings s ON s.key='deepseek-job:'||j.id
+                LEFT JOIN usage u ON s.value LIKE 'usage:%' AND u.id=cast(substr(s.value,7) AS INTEGER)
+                LEFT JOIN settings r ON r.key='chat-rating:'||j.id
+                WHERE j.owner_telegram_user_id=? AND j.kind='deepseek_chat'
+                AND j.status IN ('done','failed','dead_letter') AND j.finished_at>=?
+                ORDER BY j.finished_at DESC,j.id DESC LIMIT 100""",(owner,cutoff)).fetchall()
+            return [dict(row) for row in rows]

@@ -2,7 +2,7 @@
 import json
 import re
 from .demand import CLOSED, FEE, REVIEW, SENSITIVE, TOPICS
-from .direct_chat import SECRET
+from .director_core import SECRET
 
 NAMES = {"oss":"GPT-OSS", "gpt":"GPT", "gemini":"Gemini", "haiku":"Haiku", "deepseek":"DeepSeek"}
 

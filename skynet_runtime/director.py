@@ -91,6 +91,7 @@ def operations(store, settings, owner, now):
     """Private server evidence only. No provider calls, posts or account checks."""
     import os
     from .community import FEEDS
+    from .quality import brief
     from .diary import SERIES
     from .direct_chat import ready
     from .source_registry import configured_sources
@@ -124,6 +125,7 @@ def operations(store, settings, owner, now):
         "",
         "Работа сервера · " + ("пауза новых задач" if store.is_paused() else "очередь включена"),
         f"ИИ · {ai}. Gemini не подключён.",
+        brief(store, owner),
         f"Сбор страниц вне RSS · настроено {len(sources)-len(feeds)}. Проверка — /sources.",
         f"Редакция · за 24 часа обновлено лент {current} из {len(feeds)}. Выпусков в серии {len(SERIES)}.",
         f"Канал · {channel}. Автопубликаций нет.",
