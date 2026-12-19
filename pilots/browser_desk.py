@@ -1,4 +1,5 @@
 """Offline Chrome driver for fixed, bundled synthetic forms and the CRM product."""
+import errno
 import http.client
 import json
 import os
@@ -68,6 +69,19 @@ def inspect_recovery():
         return _session("resume",Path(root))
 
 
+class BrowserProfile(tempfile.TemporaryDirectory):
+    """Allow a late Chrome profile write after WebDriver quits, without hiding errors."""
+
+    def cleanup(self):
+        for attempt in range(6):
+            try:
+                return super().cleanup()
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY or attempt == 5:
+                    raise
+                time.sleep(.05 * (2 ** attempt))
+
+
 def _session(product,workspace=None,*,batch_data=None):
     binary = driver()
     if not binary:
@@ -76,7 +90,7 @@ def _session(product,workspace=None,*,batch_data=None):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     # Chrome disallows downloads directly to the Linux home directory.
-    with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
+    with BrowserProfile() as home, tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
             [binary, f"--port={port}"], stdout=subprocess.DEVNULL,
             env={**{k:os.environ[k] for k in ("PATH","LANG","LC_ALL","SYSTEMROOT") if k in os.environ},
                  "HOME":home,"TMPDIR":home}) as process:

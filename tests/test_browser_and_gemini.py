@@ -1,8 +1,9 @@
+import errno
 import json
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from pilots.browser_desk import draft, driver, rehearse, inspect_product
 from pilots.crm_product import render
@@ -11,6 +12,34 @@ from pilots.haiku_check import EXPECTED
 
 
 class DeskTests(unittest.TestCase):
+    def test_late_chrome_write_is_removed(self):
+        from pilots.browser_desk import BrowserProfile
+        from tempfile import TemporaryDirectory
+        profile = BrowserProfile()
+        target = Path(profile.name)
+        original = TemporaryDirectory.cleanup
+        def late_write(obj):
+            if not (target/"Default").exists():
+                (target/"Default").mkdir()
+                raise OSError(errno.ENOTEMPTY,"late write")
+            original(obj)
+        with patch.object(TemporaryDirectory,"cleanup",late_write):
+            profile.cleanup()
+        self.assertFalse(target.exists())
+
+    def test_cleanup_failure_is_bounded_and_visible(self):
+        from pilots.browser_desk import BrowserProfile
+        from tempfile import TemporaryDirectory
+        for code,attempts in ((errno.ENOTEMPTY,6),(errno.EACCES,1)):
+            profile = BrowserProfile()
+            try:
+                with patch.object(TemporaryDirectory,"cleanup",side_effect=OSError(code,"busy")) as cleanup, patch("pilots.browser_desk.time.sleep"):
+                    with self.assertRaises(OSError):
+                        profile.cleanup()
+                    self.assertEqual(cleanup.call_count,attempts)
+            finally:
+                profile.cleanup()
+
     def test_local_audit(self):
         sample = Path(__file__).resolve().parents[1] / "pilots" / "crm_example.csv"
         self.assertEqual(draft(sample.read_text()), "Проверено строк — 8. Сверить записи — 2, 3, 4, 7.")
