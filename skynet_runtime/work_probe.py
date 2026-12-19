@@ -116,7 +116,31 @@ def verify(rows):
         raise RuntimeError("Probe mismatch")
 
 
-def execute(store,settings,job,model,clock=None):
+def planner(store, settings, now):
+    # No automatic fallback to owner chat, generic model jobs or another provider.
+    from dataclasses import replace
+    from .model_guarded import OpenAICompatibleClient
+    if (not getattr(settings,"probe_model",False) or settings.funded_model_ready
+            or not settings.deepseek_key or len(settings.telegram_allowed_user_ids)!=1):
+        return None
+    try:
+        until = datetime.fromisoformat(settings.probe_until)
+    except ValueError:
+        return None
+    if until.utcoffset() is None or now >= until:
+        return None
+    # DeepSeek Flash peak cache-miss rates checked 2026-12-19. No caller-supplied URLs.
+    isolated = replace(settings,openai_base_url="https://api.deepseek.com",
+                       openai_api_key=settings.deepseek_key,openai_model="deepseek-flash",
+                       daily_budget_usd=settings.probe_daily,monthly_budget_usd=settings.probe_monthly,
+                       max_calls_per_day=settings.probe_calls,max_output_tokens=256,
+                       input_usd_per_1m=0.30,output_usd_per_1m=1.20)
+    if isolated.funded_model_ready:
+        return OpenAICompatibleClient(isolated,store)
+    return None
+
+
+def execute(store,settings,job,clock=None):
     clock = clock or (lambda:datetime.now(timezone.utc))
     owner = job["owner_telegram_user_id"]
     signature = job["payload"].get("signature")
@@ -124,8 +148,7 @@ def execute(store,settings,job,model,clock=None):
     if not current:
         return "Проверка пропущена. Изменились условия или карточка."
     number, required = current
-    use_model = getattr(settings,"probe_model",False) and settings.funded_model_ready
-    rows, source = plan(required,model if use_model else None)
+    rows, source = plan(required,planner(store,settings,clock()))
     if current != eligible(store,settings,owner,clock()).get(signature):
         return "Проверка остановлена. Изменились условия или карточка."
     verify(rows)

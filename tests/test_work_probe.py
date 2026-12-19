@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 from email.utils import format_datetime
 from pathlib import Path
 import tempfile
+import json
 import unittest
 from unittest.mock import Mock, patch
 
@@ -23,8 +24,11 @@ class ProbeTests(unittest.TestCase):
         with patch.dict("os.environ",{"TELEGRAM_ALLOWED_USER_IDS":"42","TELEGRAM_BOT_TOKEN":"test",
                        "SKYNET_PROJECT_FEED":"1"},clear=True):
             self.s = Settings.from_env()
-        self.live = replace(self.s, probe_model=True, openai_model="test",openai_api_key="test",
-                            daily_budget_usd=1,monthly_budget_usd=1,input_usd_per_1m=1,output_usd_per_1m=1)
+        self.live = replace(self.s,probe_model=True,deepseek_key="dummy",probe_daily=1,
+                            probe_monthly=1,probe_calls=1,probe_until=(self.now+timedelta(days=1)).isoformat())
+        blocked = patch("urllib.request.urlopen",side_effect=AssertionError("unexpected network"))
+        blocked.start()
+        self.addCleanup(blocked.stop)
         self.model = Mock()
         self.model.complete.return_value = '["email","duplicate","ok","duplicate"]'
 
@@ -72,10 +76,12 @@ class ProbeTests(unittest.TestCase):
     def test_opt_in_and_anonymous_model_input(self):
         self.feed()
         job = self.store.next_job()
-        for config in (replace(self.live,probe_model=False),replace(self.live,monthly_budget_usd=0)):
-            probe.execute(self.store,config,job,self.model,lambda:self.now)
+        for config in (replace(self.live,probe_model=False),replace(self.live,probe_monthly=0),
+                       replace(self.live,probe_until=""),replace(self.live,probe_until=self.now.isoformat())):
+            self.assertIsNone(probe.planner(self.store,config,self.now))
         self.model.complete.assert_not_called()
-        result = probe.execute(self.store,self.live,job,self.model,lambda:self.now)
+        with patch.object(probe,"planner",return_value=self.model):
+            result = probe.execute(self.store,self.live,job,lambda:self.now)
         self.model.complete.assert_called_once_with(probe.SYSTEM,'{"required": ["duplicate", "email"]}')
         self.assertIn("план — модель",result)
         self.assertIn("повтор адреса — 2, 4",result)
@@ -84,13 +90,13 @@ class ProbeTests(unittest.TestCase):
         self.feed()
         job = self.store.next_job()
         for dt in (self.now+timedelta(hours=1), self.now+timedelta(days=1)):
-            self.assertIn("пропущена",probe.execute(self.store,self.live,job,self.model,lambda:dt))
+            self.assertIn("пропущена",probe.execute(self.store,self.live,job,lambda:dt))
         self.store.set_paused(True)
         self.assertFalse(probe.schedule(self.store,self.live,self.now))
-        self.assertIn("пропущена",probe.execute(self.store,self.live,job,self.model))
+        self.assertIn("пропущена",probe.execute(self.store,self.live,job))
         self.store.set_paused(False)
         self.assertFalse(self.feed("Только описание"))
-        self.assertIn("пропущена",probe.execute(self.store,self.live,job,self.model))
+        self.assertIn("пропущена",probe.execute(self.store,self.live,job))
         self.model.complete.assert_not_called()
 
     def test_recheck_after_planning(self):
@@ -100,8 +106,8 @@ class ProbeTests(unittest.TestCase):
             self.store.set_paused(True)
             return "[]"
         self.model.complete.side_effect = pause
-        with patch.object(probe,"verify",side_effect=AssertionError):
-            self.assertIn("остановлена",probe.execute(self.store,self.live,job,self.model))
+        with patch.object(probe,"planner",return_value=self.model), patch.object(probe,"verify",side_effect=AssertionError):
+            self.assertIn("остановлена",probe.execute(self.store,self.live,job))
 
     def test_model_cannot_inject_or_drop_checks(self):
         for bad in ('["duplicate","ok","ok","ok"]','["ok","ok","ok","run"]',
@@ -113,6 +119,29 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(rows.count("duplicate"),2)
             probe.verify(rows)
             self.assertEqual(model.complete.call_count,1)
+
+    def test_dedicated_guard_and_personal_chat_coexist(self):
+        from skynet_runtime.direct_chat import ready
+        self.assertTrue(ready(self.live))
+        self.assertFalse(self.live.funded_model_ready)
+        self.assertIsNone(probe.planner(self.store,replace(self.live,probe_calls=0),self.now))
+        client = probe.planner(self.store,self.live,self.now)
+        self.assertNotIn("dummy",repr(client.s))
+        payload = {"choices":[{"message":{"content":self.model.complete.return_value}}],
+                   "usage":{"prompt_tokens":250,"completion_tokens":30}}
+        with patch("urllib.request.urlopen") as post:
+            post.return_value.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+            self.assertEqual(probe.plan(["email","duplicate"],client)[1],"модель")
+            self.assertEqual(probe.plan(["email","duplicate"],client)[1],"локально")
+            self.assertEqual(post.call_count,1)
+            request = post.call_args.args[0]
+            self.assertEqual(request.full_url,"https://api.deepseek.com/chat/completions")
+            body = json.loads(request.data)
+            self.assertNotIn("tools",body)
+            self.assertEqual(body["thinking"]["type"],"disabled")
+            self.assertEqual(body["max_tokens"],256)
+        self.assertEqual(self.store.usage_today()[0],1)
+        self.assertTrue(ready(self.live))
 
     def test_reject_incorrect_worker_output(self):
         rows,_ = probe.plan(list(probe.PATTERNS),None)

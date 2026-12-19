@@ -39,6 +39,9 @@ class OpenAICompatibleClient:
             "max_tokens": self.s.max_output_tokens,
             "temperature": 0.2,
         }
+        if (getattr(self.s,"probe_model",False) and self.s.openai_base_url=="https://api.deepseek.com"
+                and self.s.openai_model=="deepseek-flash" and not tools):
+            request_data["thinking"] = {"type":"disabled"}
         if tools:
             request_data["tools"] = tools
             request_data["tool_choice"] = "auto"

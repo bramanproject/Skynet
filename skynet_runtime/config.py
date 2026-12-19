@@ -17,7 +17,7 @@ def _float(name, default, low=0.0):
 
 @dataclass(frozen=True)
 class Settings:
-    openai_api_key: str
+    openai_api_key: str = field(repr=False)
     openai_base_url: str
     openai_model: str
     daily_budget_usd: float
@@ -41,6 +41,10 @@ class Settings:
     project_feed: bool = False
     extra_feeds: tuple = ()
     probe_model: bool = False
+    probe_daily: float = 0
+    probe_monthly: float = 0
+    probe_calls: int = 0
+    probe_until: str = ""
 
     @classmethod
     def from_env(cls):
@@ -59,7 +63,11 @@ class Settings:
                    os.getenv("SKYNET_PROJECT_FEED","0").strip()=="1",
                    tuple(key for key in ("wl","dev","contract","him") if key in os.getenv("SKYNET_EXTRA_PROJECT_FEEDS","").split(","))
                    + (("wwr",) if os.getenv("SKYNET_WWR_FEED","0").strip()=="1" else ()),
-                   probe_model=os.getenv("SKYNET_PROBE_MODEL","0").strip()=="1")
+                   probe_model=os.getenv("SKYNET_PROBE_MODEL","0").strip()=="1",
+                   probe_daily=_float("SKYNET_PROBE_DAILY_USD",0),
+                   probe_monthly=_float("SKYNET_PROBE_MONTHLY_USD",0),
+                   probe_calls=_int("SKYNET_PROBE_CALLS_PER_DAY",0,0,1000),
+                   probe_until=os.getenv("SKYNET_PROBE_UNTIL_UTC","").strip())
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
