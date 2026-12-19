@@ -6,6 +6,7 @@ from .model_choice import local
 
 SKILLS = {
     "crm-csv": ("Проверка CSV", "1.0.0", "pilots.crm_audit.audit"),
+    "queue-recovery": ("Восстановление очереди", "1.0.0", "skynet_runtime.checkpoints.exercise"),
     "invoice-queue": ("Очередь счетов", "1.0.0", "skynet_runtime.invoice_worker.exercise"),
     "invoice-check": ("Сверка счетов", "1.0.0", "pilots.invoice_review.reconcile"),
     "order-screen": ("Риски заказов", "1.0.0", "skynet_runtime.model_choice.local"),
@@ -40,6 +41,9 @@ def exercise(key, seed):
         expected[pos] = f"{pos+1};email_repeated"
         expected[4] = "5;amount_missing|email_repeated"
         return got == expected
+    if key == "queue-recovery":
+        from .checkpoints import exercise as recovery_test
+        return recovery_test(seed)
     if key == "invoice-queue":
         from .invoice_worker import exercise as invoice_test
         return invoice_test(seed)

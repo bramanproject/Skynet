@@ -1,5 +1,7 @@
 """Fixed offline Chrome fixture. Never accepts arbitrary URLs, paths or instructions."""
 from pathlib import Path
+from contextlib import closing
+from skynet_runtime.checkpoints import Checkpoints, InterruptedRun
 import json
 import time
 
@@ -24,8 +26,11 @@ for(const [id,total,csv] of __FIXTURES__){
   const save=document.createElement('button');
   save.textContent='Сохранить отчёт';
   const record=document.createElement('output');
+  record.textContent=localStorage.getItem(id)||'';
   save.onclick=()=>{
+    localStorage.setItem('attempts',String(Number(localStorage.getItem('attempts'))+1));
     if(record.textContent || !field.value) return;
+    localStorage.setItem(id,field.value);
     record.textContent=field.value;
     field.disabled=save.disabled=true;
   };
@@ -35,12 +40,12 @@ for(const [id,total,csv] of __FIXTURES__){
 </script>"""
 
 
-def run(call,element,folder:Path):
+def run(call,element,folder:Path,workspace=None,interrupt=False):
     rows = [["case1","350",HEADER+"\nA1;шт;3;120;350"],
             ["case2","17","damaged"],
             ["case3","2,56",HEADER+"\nB2;кг;0,125;10,20;1,28\nB2;КГ;0,125;10,20;1,28"],
             ["case4","310",HEADER+"\nC3;м;2;150;300"]]
-    page = folder/"desk.html"
+    page = (workspace or folder)/"desk.html"
     page.write_text(PAGE.replace("__FIXTURES__",json.dumps(rows)),encoding="utf-8")
     call("POST","/url",{"url":page.as_uri()})
     pending = call("POST","/execute/sync",{"script":"return Array.from(document.querySelectorAll('section'),s=>s.id)","args":[]})
@@ -64,8 +69,23 @@ def run(call,element,folder:Path):
         call("POST",element("#"+key+" textarea")+"/value",{"text":content})
         call("POST",element("#"+key+" button")+"/click",{})
 
-    first = run_queue(pending,download,save,readback)
-    second = run_queue(pending,download,save,readback)
+        if interrupt:
+            raise InterruptedRun()
+
+    if workspace is not None:
+        with closing(Checkpoints(workspace/"journal.db","invoice-v1")) as journal:
+            if not interrupt and journal.totals()!={"pending":1}:
+                raise RuntimeError("Expected one uncertain write")
+            first = run_queue(pending,download,save,readback,journal=journal)
+            second = run_queue(pending,download,save,readback,journal=journal)
+            if journal.totals()!={"verified":3}:
+                raise RuntimeError("Incomplete checkpoint recovery")
+    else:
+        first = run_queue(pending,download,save,readback)
+        second = run_queue(pending,download,save,readback)
+    attempts = call("POST","/execute/sync",{"script":"return Number(localStorage.getItem('attempts'))","args":[]})
+    if attempts!=3:
+        raise RuntimeError("Unexpected number of clicks")
     if readback("case2"):
         raise RuntimeError("Bad CSV was accepted")
     expected = {"case1":("matches",["math"]), "case3":("matches",["repeat","repeat"]),

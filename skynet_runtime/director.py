@@ -37,7 +37,7 @@ def review(store, settings, owner, now):
         action = "Разобрать сбои за сутки до повторного запуска. Проверить, не было ли списания."
     elif market:
         action = ("Проверить доступ к RSS. Автопоиск остановлен." if stopped else
-                  "Продолжать поиск. В свежей подборке пока нет подходящих заказов.")
+                  "Продолжать поиск. Причины отсева по каждой площадке — /screening.")
     elif getattr(settings, "community_feeds", False) and not settings.evidence_sources:
         action = ("На сервере подключены только ленты инструментов. Оцени находки в /tools. "
                   "Заказы ищутся отдельно в ChatGPT.")

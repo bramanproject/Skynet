@@ -68,7 +68,7 @@ def receipt(raw,declared):
     return hashlib.sha256(declared.encode()+b"\x00"+raw).hexdigest(),content
 
 
-def run_queue(pending, download, save, readback):
+def run_queue(pending, download, save, readback, *, journal=None):
     """Adapters expose only records in a fixed offline desk. Ambiguous writes never retry."""
     counts = dict(checked=0,invalid=0,existing=0,failed=0)
     if not isinstance(pending,list) or len(pending)>10:
@@ -88,7 +88,12 @@ def run_queue(pending, download, save, readback):
                 continue
             expected = signature+" "+content
             previous = readback(key)
-            if previous:
+            if journal is not None:
+                decision = journal.decide(key,expected,previous)
+                if decision!="write":
+                    counts["existing" if decision=="existing" else "failed"] += 1
+                    continue
+            elif previous:
                 counts["existing" if previous==expected else "failed"] += 1
                 continue
             try:
@@ -96,7 +101,11 @@ def run_queue(pending, download, save, readback):
             except (TimeoutError,RuntimeError):
                 # The click may have committed even if the driver timed out.
                 pass
-            counts["checked" if readback(key)==expected else "failed"] += 1
+            observed = readback(key)
+            verified = observed==expected
+            if verified and journal is not None:
+                verified = journal.decide(key,expected,observed)=="existing"
+            counts["checked" if verified else "failed"] += 1
         except (OSError,RuntimeError,ValueError):
             counts["failed"] += 1
     return counts

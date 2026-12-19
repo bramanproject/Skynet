@@ -56,7 +56,19 @@ def inspect_invoices():
     return _session("invoices")
 
 
-def _session(product):
+def inspect_recovery():
+    from skynet_runtime.checkpoints import InterruptedRun
+    with tempfile.TemporaryDirectory() as root:
+        try:
+            _session("interrupt",Path(root))
+        except InterruptedRun:
+            pass
+        else:
+            raise RuntimeError("Interruption did not occur")
+        return _session("resume",Path(root))
+
+
+def _session(product,workspace=None):
     binary = driver()
     if not binary:
         raise RuntimeError("ChromeDriver required for browser rehearsal")
@@ -96,12 +108,17 @@ def _session(product):
                 raise RuntimeError("Driver unavailable")
             options = {"args":["--headless=new","--disable-background-networking",
                                "--host-resolver-rules=MAP * ~NOTFOUND","--disable-sync"]}
+            if workspace is not None:
+                options["args"].append("--user-data-dir="+str(workspace/"profile"))
             if product:
                 options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False,
                                     "profile.default_content_setting_values.automatic_downloads":1}
             caps = {"browserName":"chrome","goog:chromeOptions":options}
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
+            if product in ("interrupt","resume"):
+                from .invoice_desk import run
+                return run(call,element,Path(scratch),workspace,product=="interrupt")
             if product=="invoices":
                 from .invoice_desk import run
                 return run(call,element,Path(scratch))

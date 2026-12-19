@@ -255,8 +255,31 @@ class MarketTests(unittest.TestCase):
         state = self.store.market_state("dev")
         self.assertEqual(state["stats"]["match"],1)
         number, = state["cards"]
+        self.assertEqual(state["stats"]["outcomes"],dict(match=1,policy=1,kind=2,region=1,invalid=1,age=1))
+        self.assertIn("регион — 1",market.funnel(self.store,self.s,42))
+        self.assertNotIn("deposit",market.funnel(self.store,self.s,42))
+        with self.assertRaises(PermissionError):
+            market.funnel(self.store,self.s,77)
         self.assertIn("Hello!",market.panel(self.store,self.s,42,number,NOW))
         self.assertNotIn("CRM automation",str(state))
+
+    def test_duplicate_group_and_invalid_dates(self):
+        item = dict(url="https://devremotely.com/jobs/test",title="CRM",date_published=NOW.isoformat(),
+                    _job=dict(remote=True,type="freelance",location="Worldwide"))
+        items = [item,item,item,dict(item,url=item["url"]+"2",date_published=None)]
+        stats,_,picks = market.parse_jobs(json.dumps({"items":items}),NOW)
+        self.assertFalse(picks)
+        self.assertEqual(stats["outcomes"],dict(duplicate=3,date=1))
+
+    def test_funnel_empty_and_private_alias(self):
+        self.s = replace(self.s,project_feed=False,extra_feeds=("dev",))
+        self.store.update_market(lambda s:s.update(status="ok",stats={"read":0,"match":0}) or True,"dev")
+        bot = TelegramBot(self.s,self.store)
+        bot.send = Mock()
+        bot._handle({"message":{"text":"Почему нет заказов?","message_id":2,"from":{"id":42},
+                               "chat":{"id":42,"type":"private"}}})
+        self.assertIn("пустой список до отбора",bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
 
     def test_contract_is_separate_from_freelance(self):
         with patch.dict(os.environ, {"SKYNET_EXTRA_PROJECT_FEEDS":"wl,dev,contract,other"},clear=True):
@@ -289,6 +312,8 @@ class MarketTests(unittest.TestCase):
         market.collect(self.store,self.s,self.store.next_job(),NOW)
         self.assertIsNone(market.schedule(self.store,self.s,NOW+timedelta(minutes=59),"him"))
         self.assertTrue(market.schedule(self.store,self.s,NOW+timedelta(minutes=60),"him"))
+        counts = self.store.market_state("him")["stats"]["outcomes"]
+        self.assertEqual(counts,dict(match=1,kind=1,expired=1,region=1,zone=1,topic=1,age=1,invalid=1))
         cards = self.store.market_state("him")["cards"]
         self.assertEqual(len(cards),1)
         n, = cards

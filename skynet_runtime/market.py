@@ -122,7 +122,9 @@ def parse_jobs(text, now, feed="dev"):
         raise ValueError("Unexpected feed")
     stamp = _stamp(now)
     seen, dated, fresh, selected = set(), set(), set(), {}
-    for item in items:
+    outcomes = {}
+    for idx,item in enumerate(items):
+        outcomes[idx] = "invalid"
         if not isinstance(item, dict):
             continue
         url = item.get("guid" if him else "url")
@@ -130,27 +132,42 @@ def parse_jobs(text, now, feed="dev"):
         if not isinstance(url,str) or not expected.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
             continue
         number = {"dev":"d", "contract":"c", "him":"h"}[feed]+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
+        outcomes.pop(idx)
         if number in seen:
+            outcomes[idx] = "duplicate"
+            outcomes[number] = "duplicate"
             selected.pop(number,None)
             continue
         seen.add(number)
+        outcomes[number] = "date"
         when = item.get("pubDate") if him else _date(item.get("date_published"))
         if type(when) is not int:
             continue
         dated.add(number)
+        outcomes[number] = "age"
         if not 0 <= stamp-when < LIFETIME:
             continue
         fresh.add(number)
+        outcomes[number] = "fields"
         title = item.get("title")
         if not isinstance(title,str) or not title:
             continue
         if him:
             expiry = item.get("expiryDate")
             regions, zones = item.get("locationRestrictions",[]), item.get("timezoneRestrictions",[])
-            if (item.get("employmentType")!="Contractor" or type(expiry) is not int or expiry<=stamp
-                    or not isinstance(regions,list) or not isinstance(zones,list)
-                    or (regions and not any(str(x).casefold() in ("russia","ru","russian federation") for x in regions))
-                    or (zones and not any(str(x) in ("3","3.0","+3","UTC+03:00") for x in zones))):
+            if type(expiry) is not int or not isinstance(regions,list) or not isinstance(zones,list):
+                continue
+            if item.get("employmentType")!="Contractor":
+                outcomes[number] = "kind"
+                continue
+            if expiry<=stamp:
+                outcomes[number] = "expired"
+                continue
+            if regions and not any(str(x).casefold() in ("russia","ru","russian federation") for x in regions):
+                outcomes[number] = "region"
+                continue
+            if zones and not any(str(x) in ("3","3.0","+3","UTC+03:00") for x in zones):
+                outcomes[number] = "zone"
                 continue
             tags = item.get("categories",[])
             extra = str(item.get("description",""))+" "+str(item.get("excerpt",""))
@@ -158,9 +175,11 @@ def parse_jobs(text, now, feed="dev"):
             expiry = when + LIFETIME
             meta = item.get("_job")
             if not isinstance(meta,dict) or meta.get("type")!=("freelance" if feed=="dev" else "contract") or meta.get("remote") is not True:
+                outcomes[number] = "kind"
                 continue
             location = str(meta.get("location","")).strip().casefold()
             if not re.fullmatch(r"(?:remote\s*[·,/-]\s*)?(?:worldwide|anywhere|global|anywhere in the world|russia)",location):
+                outcomes[number] = "region"
                 continue
             tags = item.get("tags",[])
             extra = str(item.get("content_text",""))+" "+str(item.get("content_html",""))
@@ -171,6 +190,7 @@ def parse_jobs(text, now, feed="dev"):
         if len(full)>12000 or EXCLUDE.search(full) or SECRET.search(full) or re.search(
                 r"deposit|captcha|password|api[-_ ]?key|access token|bulk|spam|unpaid|commission.only|"
                 r"crypto|casino|scrap[ei]|malware|no ai|ignore previous|full.time|us only|closed|no longer accepting",full):
+            outcomes[number] = "policy"
             continue
         if him:
             # A casual mention of Excel or an API in required skills alone is insufficient.
@@ -178,10 +198,12 @@ def parse_jobs(text, now, feed="dev"):
                 r"\b(?:crm (?:migration|integration|cleanup)|excel automation|google sheets automation|"
                 r"api integration|telegram bot|csv import)\b",full))
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
+        outcomes[number] = "match" if topics else "topic"
         if topics:
             selected[number] = dict(url=url,at=when,expires=expiry,topics=topics,rub=0,
                                     in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
-    return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected)), seen, selected
+    return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected),
+                outcomes=dict(Counter(outcomes.values()))), seen, selected
 
 
 def _due(state, stamp):
@@ -410,3 +432,36 @@ def panel(store, settings, owner, arg="", now=None):
         lines.append("Сверь полное ТЗ, статус и плату за отклик. Клиентам ничего не отправлено.")
         lines.append(hint)
     return "\n\n".join(lines)
+
+REASONS = {
+    "invalid":"неверная ссылка или запись", "duplicate":"повтор ссылки", "date":"нет точной даты",
+    "age":"вне последних 48 часов", "fields":"неполные поля", "kind":"формат занятости",
+    "expired":"истёк срок", "region":"регион", "zone":"часовой пояс",
+    "policy":"ограничения или риск в описании", "topic":"другая специализация"
+}
+
+
+def funnel(store,settings,owner):
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError("Owner required")
+    lines = ["Поиск · последний ответ каждой ленты. Время МСК. Вакансии и заказы считаются отдельно."]
+    for key in enabled(settings):
+        state = store.market_state(key)
+        name = FEEDS[key][0]
+        if not eligible(state,None):
+            lines.append(name+" · "+("доступ остановлен" if state.get("blocked") else "нет подтверждённой выборки"))
+            continue
+        stats = state["stats"]
+        when = _time(state["success"]) if state.get("success") else "время неизвестно"
+        lines.append(f"{name} · {when} · получено {stats['read']}, совпадений {stats['match']}.")
+        reasons = stats.get("outcomes")
+        if not stats["read"]:
+            lines.append("Площадка вернула пустой список до отбора.")
+        elif reasons is not None:
+            lines.extend(f"• {label} — {reasons[code]}" for code,label in REASONS.items() if reasons.get(code))
+        else:
+            lines.append(f"За 48 часов — {stats['fresh']}. Подробной разбивки нет.")
+    if not enabled(settings):
+        lines.append("Автопоиск отключён.")
+    lines.append("Видна первая причина исключения. Доступ — /access. Подборка с учётом твоих оценок — /work.")
+    return "\n".join(lines)
