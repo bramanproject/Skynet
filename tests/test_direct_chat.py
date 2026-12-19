@@ -62,7 +62,7 @@ class Chat(unittest.TestCase):
             self.assertEqual(len(data["messages"]),2*(n-1))
             self.assertEqual(data["model"],"deepseek-flash")
             self.assertEqual({t["function"]["name"] for t in data["tools"]},
-                             {"list_files","module_outline","work_status"})
+                             {"list_files","module_outline","work_status","read_file"})
             self.store.finish_job(job["id"],result,job["lease_generation"],{42})
             self.bot.deliver_one()
             self.bot.send.assert_called_with(42,"ответ")
@@ -77,7 +77,7 @@ class Chat(unittest.TestCase):
 
     def test_gemini_reproduction_and_native_tools(self):
         self.send("/ai on")
-        self.send("Ты видишь свой код?",2)
+        self.send("Объясни, как ты видишь свой код?",2)
         job = self.store.next_job()
         self.assertEqual(job["kind"],"deepseek_chat")
         r = self.conn.getresponse.return_value
@@ -186,6 +186,108 @@ class Chat(unittest.TestCase):
         workshop.tick(self.store,self.s,42)
         self.assertTrue(workshop.product(self.store,42))
         self.http.assert_not_called()
+
+    def test_live_followups_use_server_facts_even_with_chat(self):
+        self.send("/ai on")
+        with patch.dict(os.environ,{"RAILWAY_GIT_COMMIT_SHA":"a"*40,"SKYNET_GITHUB_TOKEN":""}):
+            for n,phrase in enumerate(("А сейчас видишь свой код?",
+                "То есть ты и строить на гитхабе не можешь? И строить скайнет не можешь? И развиваться сам не можешь?"),2):
+                self.send(phrase,n)
+                answer = self.bot.send.call_args.args[1]
+                for required in ("Agent.run_job","a"*12,"Права записи нет","Мастерская выключена"):
+                    self.assertIn(required,answer)
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_read_range_and_stale_context(self):
+        from skynet_runtime.director_core import read_file, installed_modules, module_outline
+        point = module_outline(installed_modules()["agent.py"])["Agent.run_job"]
+        self.assertIn("def run_job",read_file("agent.py",point,point))
+        for args in (("../agent.py",1,1),("agent.py",1,41),("agent.py",True,4),("agent.py",0,1)):
+            self.assertIn("до 40",read_file(*args))
+        root = Path(self.store.path).parent
+        (root/"sample.py").write_text('def call():\\n    answer = """hidden\\nsecret""" # hidden\\n    return answer'.replace("\\n","\n"))
+        with patch("skynet_runtime.director_core._PACKAGE",root):
+            excerpt = read_file("sample.py",3,4)
+            self.assertIn("return answer",excerpt)
+            self.assertNotIn("secret",excerpt)
+            self.assertNotIn("hidden",excerpt)
+        self.send("/ai on")
+        self.send("Старый контекст",2)
+        job = self.store.next_job()
+        self.store.finish_job(job["id"],"OLD_DENIAL",job["lease_generation"])
+        self.send("Объясни работу Agent.run_job в agent.py",3)
+        r = self.conn.getresponse.return_value
+        r.read.side_effect = [self.tool_reply(("read_file",dict(file_path="agent.py",start_line=point,end_line=point+2))),
+                              r.read.return_value]
+        self.agent.run_job(self.store.next_job())
+        body = json.loads(self.conn.request.call_args.args[2])
+        self.assertNotIn("OLD_DENIAL",str(body))
+        self.assertEqual(body["messages"][-1]["role"],"tool")
+        self.assertIn("def run_job",body["messages"][-1]["content"])
+
+    def test_intent_not_a_question_or_negation(self):
+        from skynet_runtime import workshop
+        for n,q in enumerate(("Строй Скайнет?","Не строй Скайнет","Строй Скайнет и купи сервер","Скажи «строй Скайнет»"),1):
+            self.send(q,n)
+            self.assertFalse(workshop.state(self.store,42))
+        self.send("Скайнет, запусти сборку Linevia, пожалуйста!",7)
+        self.assertTrue(workshop.state(self.store,42)["enabled"])
+        self.send("Останови мастерскую?",8)
+        self.assertTrue(workshop.state(self.store,42)["enabled"])
+
+    def test_owner_snapshot(self):
+        from skynet_runtime.workshop import desktop
+        with self.assertRaises(PermissionError):
+            desktop(self.store,self.s,13)
+        with patch("urllib.request.urlopen") as post:
+            post.return_value.__enter__.return_value.read.return_value=b'{"ok":true}'
+            self.send("Пришли рабочий стол",1,user=7)
+            self.send("Пришли рабочий стол",2)
+            post.assert_called_once()
+            data = post.call_args.args[0].data
+            self.assertIn(b'Skynet-Desk.html',data)
+            self.assertIn(b'overviewPane',data)
+            self.assertNotIn(b'synthetic-key',data)
+
+    def test_release_pinned_to_one_product_and_consumed_once(self):
+        from skynet_runtime import release
+        self.send("Строй Скайнет",1)
+        with patch.dict(os.environ,{"SKYNET_GITHUB_TOKEN":"", "RAILWAY_GIT_BRANCH":release._BRANCH,
+                                    "RAILWAY_GIT_COMMIT_SHA":"b"*40}):
+            self.send("/release",2)
+            self.assertIn("Права записи нет",self.bot.send.call_args.args[1])
+            self.http.assert_not_called()
+            os.environ["SKYNET_GITHUB_TOKEN"]="test-only"
+            self.send("Подготовь коммит Linevia",3)
+            prompt = self.bot.send.call_args.args[1]
+            command = prompt.split("«Подтверждаю GitHub ")[1].split("»")[0]
+            self.send("Подтверждаю GitHub "+command+"?",4)
+            self.send("Подтверждаю GitHub "+command,5,user=17)
+            self.http.assert_not_called()
+            self.conn.getresponse.return_value.read.return_value = json.dumps(
+                {"data":{"createCommitOnBranch":{"commit":{"oid":"a"*40}}}}).encode()
+            self.send("Подтверждаю GitHub "+command,6)
+            self.assertIn("a"*40,self.bot.send.call_args.args[1])
+            self.send("Подтверждаю GitHub "+command,7)
+            self.conn.request.assert_called_once()
+            data = json.loads(self.conn.request.call_args.args[2])["variables"]["input"]
+            self.assertEqual(data["expectedHeadOid"],"b"*40)
+            self.assertEqual(data["branch"]["branchName"],release._BRANCH)
+            self.assertEqual([f["path"] for f in data["fileChanges"]["additions"]],["deliver/Linevia-CRM.html"])
+
+    def test_release_rejects_expired_or_changed_version(self):
+        from skynet_runtime import release
+        self.send("Строй Скайнет",1)
+        with patch.dict(os.environ,{"SKYNET_GITHUB_TOKEN":"fake", "RAILWAY_GIT_BRANCH":release._BRANCH,
+                                    "RAILWAY_GIT_COMMIT_SHA":"b"*40}):
+            self.send("/release",2)
+            confirm = "Подтверждаю GitHub "+self.bot.send.call_args.args[1].split("«Подтверждаю GitHub ")[1].split("»")[0]
+            with patch("skynet_runtime.release.time.time",return_value=1e11):
+                self.send(confirm,3)
+            os.environ["RAILWAY_GIT_COMMIT_SHA"]="c"*40
+            self.send(confirm,4)
+            self.http.assert_not_called()
 
     def test_owner_and_secret_checks(self):
         self.send("/ai on",user=17)

@@ -31,7 +31,7 @@ def control(store, settings, owner, action):
             "\nПробный срок 30 дней без автопродления. Расчётные пределы $0,10 в сутки UTC и $1 за срок. "
             f"С учётом резервов осталось на сегодня ${max(0,min(100000-daily,1000000-total))/1e6:.4f}, "
             f"на срок ${max(0,1000000-total)/1e6:.4f}. Это лимиты Skynet.\n"
-            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и числа задач и заявок. По вопросам о системе доступны имена модулей, функций и статистика работы. "
+            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и числа задач и заявок. По вопросам о системе доступны структура и фрагменты кода без комментариев и литералов, статистика работы. "
             "Не присылай секреты. Остановить — /ai off.")
 
 
@@ -45,26 +45,40 @@ def ask(store, settings, job):
     if not question.strip() or len(question) > 4000 or SECRET.search(question) or CONTACT.search(question):
         raise ValueError("Invalid private question")
     messages = [{"role":"system", "content":context(store,owner)}]
-    for turn in store.recent_owner_dialogue(owner, job["id"], kind="deepseek_chat"):
+    from .director_core import code_question
+    query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
+    technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
+    for turn in () if technical else store.recent_owner_dialogue(owner, job["id"], kind="deepseek_chat"):
         history = turn["user"] + " " + turn["assistant"]
         if not SECRET.search(history) and not CONTACT.search(history):
             messages.extend([{"role":"user","content":turn["user"]},
                              {"role":"assistant","content":turn["assistant"]}])
     messages.append({"role":"user","content":question})
-    from .director_core import code_question
-    query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
-    technical = query is not None or re.search(r"\.py\b|github|гитхаб|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
     fallback = ""
     if technical:
         match = re.search(r"(?<![a-z0-9_])([a-z][a-z0-9_]{0,63}\.py)\b",question,re.I)
         arg = match[1].lower() if match else "files"
         from .director_core import code_panel
         evidence = code_panel(settings,owner,arg)
+        if match:
+            from .director_core import read_file, installed_modules, module_outline
+            path = installed_modules().get(arg)
+            if path:
+                try:
+                    symbols = module_outline(path)
+                    point = next((v for k,v in symbols.items() if re.search(
+                        r"(?<!\w)"+re.escape(k.split(".")[-1])+r"(?!\w)",question,re.I)),1)
+                    evidence += "\n"+read_file(arg,point,point+19)
+                except (OSError,ValueError,SyntaxError,RecursionError):
+                    pass
+        logging.getLogger("skynet").info("Code route grounded module=%s",bool(match))
         messages[0]["content"] += "\nУже проверено локально, данные установленной версии —\n"+evidence
         fallback = "Ответ модели недоступен. Проверено на сервере\n"+evidence
     try:
         answer = _dialogue(store,settings,owner,job["id"],messages)
         if technical:
+            if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
+                return "Сверка с установленной версией\n"+evidence
             label = "список модулей" if arg=="files" else arg
             return "Проверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])+"\n\n"+answer
         return answer
@@ -84,6 +98,8 @@ TOOLS = [
     _schema("list_files","Список установленных модулей Skynet и версия",{}),
     _schema("module_outline","Классы, функции и номера строк установленного модуля, без текста исходника",
             {"filename":{"type":"string","description":"Имя модуля, например agent.py"}}),
+    _schema("read_file","До 40 строк из установленного модуля, без литералов и комментариев",
+            {"file_path":{"type":"string"},"start_line":{"type":"integer"},"end_line":{"type":"integer"}}),
     _schema("work_status","Состояние работы, продукта, задач и поиска за 24 часа",{}),
 ]
 
@@ -95,10 +111,13 @@ def _tool(store,settings,owner,name,args):
     if (name=="module_outline" and isinstance(args,dict) and set(args)=={"filename"}
             and isinstance(args["filename"],str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}\.py",args["filename"])):
         return code_panel(settings,owner,args["filename"])
+    if name=="read_file" and isinstance(args,dict) and set(args)=={"file_path","start_line","end_line"}:
+        from .director_core import read_file
+        return read_file(**args)
     if name=="work_status" and args=={}:
-        from . import market, market_window, workshop
+        from . import market, market_window, workshop, release
         stats = market.daily_stats(store,settings,datetime.now(timezone.utc))
-        return (workshop.status(store,owner)+"\n"+market_window.headline(stats)
+        return (release.runtime(store)+"\n"+workshop.status(store,owner)+"\n"+market_window.headline(stats)
                 +"\nСчётчики очереди "+json.dumps(store.status()["jobs"]))
     return "Запрос отклонён. Инструмент или параметры недоступны."
 
@@ -106,6 +125,7 @@ def _tool(store,settings,owner,name,args):
 def _dialogue(store,settings,owner,jid,messages):
     choice = _request(store,settings,owner,jid,messages,True)
     msg = choice["message"]
+    logging.getLogger("skynet").info("Private tools selected=%s",choice.get("finish_reason")=="tool_calls")
     if choice.get("finish_reason")=="tool_calls":
         calls = msg.get("tool_calls")
         if not isinstance(calls,list) or not 1<=len(calls)<=3:

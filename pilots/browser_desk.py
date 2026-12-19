@@ -253,6 +253,29 @@ def _test_product(call,element,folder):
             raise RuntimeError("Horizontal overflow")
     if js("performance.getEntriesByType('resource').some(r=>/^https?:/.test(r.name))"):
         raise RuntimeError("Unexpected network request")
+    from skynet_runtime.workshop import desktop_page
+    workspace = folder/"desk.html"
+    workspace.write_bytes(desktop_page("UTC",17,2,1,"Проверка","Версия"))
+    call("POST","/url",{"url":workspace.as_uri()})
+    if not js("document.querySelector('#toolPane').hidden"):
+        raise RuntimeError("Desktop opened wrong pane")
+    click("#toolTab")
+    click("#demo")
+    if snapshot()!=initial:
+        raise RuntimeError("Desktop worker sample mismatch")
+    click("#serverTab")
+    if not js("document.querySelector('#serverPane').innerText.includes('Версия')"):
+        raise RuntimeError("Server snapshot missing")
+    click("#overviewTab")
+    if not js("document.querySelector('#overviewPane').innerText.includes('17')"):
+        raise RuntimeError("Desktop metrics missing")
+    for width in (390,1024):
+        call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
+             "params":{"width":width,"height":900,"deviceScaleFactor":1,"mobile":width==390}})
+        if js("document.documentElement.scrollWidth")>width:
+            raise RuntimeError("Desktop overflow")
+    if js("performance.getEntriesByType('resource').some(r=>/^https?:/.test(r.name))"):
+        raise RuntimeError("Unexpected desktop network request")
     return initial
 
 

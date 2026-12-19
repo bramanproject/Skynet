@@ -1,0 +1,96 @@
+"""Private release of a single reproducible product, never arbitrary model content."""
+import base64
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import time
+from pathlib import Path
+
+from .director_core import _BRANCH, _REPO, installed_revision
+from .workshop import product
+
+TARGET = "deliver/Linevia-CRM.html"
+MUTATION = """mutation Save($input:CreateCommitOnBranchInput!) {
+ createCommitOnBranch(input:$input){commit{oid}} }"""
+
+
+def access():
+    return ("GitHub · подготовка коммита Linevia доступна. Права проверяются при отправке."
+            if os.getenv("SKYNET_GITHUB_TOKEN") else
+            "GitHub · могу подготовить Linevia. Права записи нет. Доступ этого чата не передаётся боту.")
+
+
+def runtime(store):
+    from .director_core import installed_modules
+    return ("Railway · "+(installed_revision()[:12] or "версия не определена")
+            +f" · модулей {len(installed_modules())}. "
+            +("Очередь на паузе." if store.is_paused() else "Очередь включена.")
+            +" Управление инфраструктурой через API не подключено.\n"+access())
+
+
+def _commit(payload,sha):
+    body = {"branch":{"repositoryNameWithOwner":_REPO,"branchName":_BRANCH},
+            "expectedHeadOid":sha,"message":{"headline":"Build standalone Linevia CRM from verified template"},
+            "fileChanges":{"additions":[{"path":TARGET,"contents":base64.b64encode(payload).decode()}]}}
+    conn = http.client.HTTPSConnection("api.github.com",timeout=12)
+    try:
+        conn.request("POST","/graphql",json.dumps({"query":MUTATION,"variables":{"input":body}}).encode(),
+                     {"Authorization":"Bearer "+os.environ["SKYNET_GITHUB_TOKEN"],"User-Agent":"Skynet-Linevia",
+                      "Content-Type":"application/json"})
+        response = conn.getresponse()
+        if response.status!=200:
+            raise ValueError
+        data = json.loads(response.read(65537))
+        if data.get("errors"):
+            raise ValueError
+        oid = data["data"]["createCommitOnBranch"]["commit"]["oid"]
+        if not re.fullmatch("[0-9a-f]{40}",oid):
+            raise ValueError
+        return oid
+    finally:
+        conn.close()
+
+
+def handle(store,settings,owner,phrase):
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError
+    if phrase in {"проверь railway","проверь рилвэй","статус railway","проверь github","/runtime"}:
+        return runtime(store)
+    confirm = re.fullmatch(r"подтверждаю github ([a-f0-9]{12})",phrase)
+    if not confirm and phrase not in {"подготовь коммит linevia","собери linevia для github","/release"}:
+        return None
+    sha = installed_revision()
+    if store.is_paused() or not sha or os.getenv("RAILWAY_GIT_BRANCH")!=_BRANCH:
+        return "Проверь паузу и версию рабочей ветки. Коммит не создан."
+    payload = product(store,owner)
+    if not payload:
+        return "Сначала запусти сборку фразой «Строй Скайнет»."
+    digest = hashlib.sha256(payload).hexdigest()
+    source = Path(__file__).resolve().parents[1]/TARGET
+    if source.is_file() and source.read_bytes()==payload:
+        return "В установленной версии Linevia уже совпадает со сборкой."
+    summary = f"{_REPO} · {_BRANCH} · база {sha[:12]}\nТолько {TARGET}, {len(payload)} байт, SHA256 {digest}."
+    if not os.getenv("SKYNET_GITHUB_TOKEN"):
+        return summary+"\n"+access()
+    key = f"linevia-release:v1:{owner}"
+    with store._db_lock,store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        if not confirm:
+            code = secrets.token_hex(6)
+            store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                             (key,json.dumps([code,sha,digest,time.time()+600])))
+            return summary+"\nСначала проверь файл через «Пришли продукт». Коммит может запустить CI и автодеплой. В течение 10 минут напиши «Подтверждаю GitHub "+code+"»."
+        row = store.db.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+        expected = json.loads(row[0]) if row else None
+        if (not expected or expected[:3]!=[confirm[1],sha,digest] or time.time()>=expected[3]
+                or store.is_paused()):
+            return "Подтверждение недействительно. Коммит не запрошен."
+        store.db.execute("DELETE FROM settings WHERE key=?",(key,))
+    try:
+        oid = _commit(payload,sha)
+    except (ValueError,KeyError,TypeError,AttributeError,OSError,http.client.HTTPException,RecursionError):
+        return "GitHub не подтвердил коммит. Проверь ветку перед новой попыткой. Автоповтора нет."
+    return f"GitHub подтвердил коммит https://github.com/{_REPO}/commit/{oid}. Установка на сервер не проверена."

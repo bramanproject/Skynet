@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import logging
+import re
 
 from . import market, sales
 from .director_core import installed_revision
@@ -115,3 +116,72 @@ def product(store,owner):
     if hashlib.sha256(payload).hexdigest()!=data.get("digest") or payload!=_render().encode():
         return None
     return payload
+
+def intent(phrase):
+    # Explicit imperatives only. No fuzzy matching of quoted, negated or multi-action messages.
+    clean = re.sub(r"^(?:скайнет[, ]+|skynet[, ]+)?(?:пожалуйста[, ]+)?","",phrase)
+    clean = re.sub(r"(?:,? пожалуйста| прямо сейчас| сейчас)$","",clean)
+    if clean in START or clean in {"запусти мастерскую linevia","собери linevia","начинай сборку linevia",
+                                  "собери продукт","запусти сборку linevia","начни строить skynet"}:
+        return True
+    if clean in STOP or clean in {"останови сборку linevia","выключи мастерскую"}:
+        return False
+    return None
+
+
+def desktop(store,settings,owner):
+    """Self-contained owner workspace with a dated snapshot and a working local CSV tool."""
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError
+    from html import escape
+    from .release import runtime
+    now = datetime.now(timezone.utc)
+    stats = market.daily_stats(store,settings,now)
+    counts = store.status()["jobs"]
+    return desktop_page(now.strftime("%d.%m.%Y %H:%M UTC"),stats["links"],stats["projects"],
+                        counts.get("queued",0),escape(status(store,owner)),escape(runtime(store)))
+
+
+def desktop_page(stamp,links,projects,queued,build,server):
+    page = _render()
+    head = """<style>
+    #workspace{max-width:1000px;margin:auto;padding:24px}
+    #workspace nav{display:flex;gap:8px;flex-wrap:wrap}
+    #workspace .brand{font:bold 13px system-ui;letter-spacing:3px}
+    #workspace .stamp{font-size:12px;color:#526578;letter-spacing:0}
+    #workspace button{cursor:pointer}#workspace [aria-pressed=true]{background:#123244;color:white}
+    #workspace article{white-space:pre-line;line-height:1.6;margin-top:12px;overflow-wrap:anywhere}
+    #workspace .kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    #workspace .kpi b{display:block;font-size:clamp(22px,5vw,40px);color:#85edce}
+    #workspace .kpi span{font-size:13px;overflow-wrap:anywhere}
+    @media(max-width:560px){#workspace{padding:14px}#workspace button{padding:10px;font-size:13px}}
+    @media print{#workspace{display:none}}
+    </style></head>"""
+    body = f"""<div id="workspace">
+    <header><span class="brand">SKYNET / DESK</span><span class="stamp">Снимок · {stamp}</span></header>
+    <nav aria-label="Рабочее место">
+      <button id="overviewTab" aria-pressed="true">Сводка</button>
+      <button id="toolTab" aria-pressed="false">Аудит CSV</button>
+      <button id="serverTab" aria-pressed="false">Сервер</button>
+    </nav>
+    <div id="overviewPane"><section><small>Поиск за сутки и текущая очередь</small>
+      <div class="kpi"><span><b>{links}</b>Ссылок</span><span><b>{projects}</b>Проектов в отборе</span><span><b>{queued}</b>В очереди</span></div>
+    </section><article>{build}</article>
+    <p>Для проверки до 10 таблиц откройте «Аудит CSV». Данные остаются в браузере.</p></div>
+    <div id="serverPane" hidden><article>{server}</article>
+    <p>Это автономная копия. Для обновления попросите в Telegram «Пришли рабочий стол».</p></div>
+    </div><main id="toolPane" hidden>"""
+    script = """<script>
+    for(const id of ["overview","tool","server"]){
+      document.getElementById(id+"Tab").onclick=()=>{
+        for(const key of ["overview","tool","server"]){
+          document.getElementById(key+"Tab").setAttribute("aria-pressed",String(id===key));
+          document.getElementById(key+"Pane").hidden=id!==key;
+        }
+      };
+    }
+    </script></body>"""
+    if any(page.count(tag)!=1 for tag in ("</head>","<main>","</body>")):
+        raise ValueError("Desktop template mismatch")
+    return page.replace("</head>",head).replace("<main>",body).replace("</body>",script).replace(
+        "<title>Linevia · Аудит таблицы</title>","<title>Skynet · Рабочее место</title>").encode()

@@ -16,7 +16,7 @@ _LOCAL = {
     "поставь на паузу": "/pause", "приостанови работу": "/pause",
     "возобнови работу": "/resume", "сними паузу": "/resume",
     "покажи очередь": "/tasks", "покажи задачи": "/tasks",
-    "как работает сотрудник": "/desk", "покажи рабочий стол": "/desk",
+    "как работает сотрудник": "/desk",
     "как ты зарабатываешь": "/sales", "что с продажами": "/sales", "продажи": "/sales",
     "покажи предложения клиентам": "/sales", "примеры услуг": "/sales demo",
     "почему нет заказов": "/screening", "как идет поиск": "/screening", "почему нет клиентов": "/screening",
@@ -86,18 +86,20 @@ class TelegramBot:
         for i in range(0, len(text), 1800):
             self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800], "disable_web_page_preview":"true"})
 
-    def _product(self, owner):
+    def _product(self, owner, *, desk=False):
         from .workshop import product
         if owner not in self.s.telegram_allowed_user_ids:
             return
         try:
-            payload = product(self.store,owner)
+            from .workshop import desktop
+            payload = desktop(self.store,self.s,owner) if desk else product(self.store,owner)
+            filename = "Skynet-Desk.html" if desk else "Linevia.html"
             if payload is None:
                 self.send(owner,"Нет актуальной сборки. Напиши «Строй Скайнет».")
                 return
             boundary = "skynet"+hashlib.sha256(payload).hexdigest()
             body = (f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{owner}\r\n'
-                    f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="Linevia.html"\r\n'
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{filename}"\r\n'
                     'Content-Type: text/html; charset=utf-8\r\n\r\n').encode()+payload+f"\r\n--{boundary}--\r\n".encode()
             req = urllib.request.Request(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendDocument",
                      data=body,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
@@ -105,7 +107,7 @@ class TelegramBot:
                 if json.loads(response.read(65536)).get("ok") is not True:
                     raise ValueError
         except (OSError,ValueError,RuntimeError,AttributeError):
-            self.send(owner,"Не удалось подтвердить доставку Linevia. Проверь чат перед повтором.")
+            self.send(owner,"Не удалось подтвердить доставку файла. Проверь чат перед повтором.")
 
     def _enqueue_owner_text(self, chat_id, user_id, message_id, text):
         job_id = self.owner_control.submit_message(
@@ -206,13 +208,32 @@ class TelegramBot:
             return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
         from . import workshop
-        if phrase in workshop.START | workshop.STOP:
-            self.send(user_id,workshop.control(self.store,self.s,user_id,message_id,phrase in workshop.START))
+        from . import release
+        from .director_core import capability_reply
+        if not text.startswith("/"):
+            facts = capability_reply(self.store,self.s,user_id,phrase)
+            if facts:
+                self.send(user_id,facts)
+                return
+        if "?" not in text and "？" not in text:
+            result = release.handle(self.store,self.s,user_id,phrase)
+            if result is not None:
+                self.send(user_id,result)
+                return
+        requested = workshop.intent(phrase)
+        if requested is not None and ("?" in text or "？" in text):
+            self.send(user_id,workshop.status(self.store,user_id)+"\nЭто вопрос. Состояние не менял.")
+            return
+        if requested is not None:
+            self.send(user_id,workshop.control(self.store,self.s,user_id,message_id,requested))
             return
         if phrase in workshop.REPORT:
             self.send(user_id,workshop.status(self.store,user_id))
             return
-        if phrase in workshop.DOWNLOAD:
+        if phrase in {"пришли рабочий стол","покажи рабочий стол","открой рабочий стол","/desktop"} and "?" not in text:
+            self._product(user_id,desk=True)
+            return
+        if phrase in workshop.DOWNLOAD and "?" not in text:
             self._product(user_id)
             return
         from .director_core import code_panel, code_question
@@ -325,6 +346,7 @@ class TelegramBot:
                 "/tools — находки с Хабра и Hacker News\n"
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
+                "/desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
