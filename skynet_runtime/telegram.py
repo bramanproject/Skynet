@@ -192,7 +192,11 @@ class TelegramBot:
             if arg.strip() not in ("", "on", "off"):
                 self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
             else:
-                self.send(chat_id, control(self.store, self.s, user_id, arg.strip()))
+                from .deepseek_exam import report
+                result = control(self.store, self.s, user_id, arg.strip())
+                if not arg.strip():
+                    result = (report(self.store, user_id) + "\n" + result).strip()
+                self.send(chat_id, result)
         elif command == "/id":
             self.send(chat_id, f"Ваш Telegram ID\n{user_id}")
         elif command in ("/start", "/help", "/panel") or (not funded and not direct and text.casefold() == "привет"):

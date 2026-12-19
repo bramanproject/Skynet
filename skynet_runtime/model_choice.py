@@ -82,14 +82,18 @@ def panel(store, owner, arg):
         except (ValueError, RecursionError):
             return "Формат — /models gpt и ответ JSON из /exam. Метки — " + ", ".join(NAMES)
         store.save_exam_answers(owner,name,answers)
+    from .deepseek_exam import report
+    verified = report(store, owner)
     entries = store.exam_answers(owner)
     results, best = evaluate_group(entries)
     lines = ["Отбор заявок · 20 учебных примеров", "Точно / опасных черновиков / упущено подходящих"]
     for name,row in results.items():
         lines.append(f"{names[name]} · {row['correct']} / {len(row['unsafe_drafts'])} / {len(row['missed_suitable'])}")
+    if verified:
+        lines.append(verified)
     if entries:
-        lines.append(f"Лучший результат на этом наборе — {names[best]}. Метки моделей указаны вручную.")
-    else:
+        lines.append(f"Лучший результат среди правил и ручных меток — {names[best]}. Метки моделей указаны вручную.")
+    elif not verified:
         lines.append("Ответов моделей пока нет. Сравнивать ещё рано.")
     lines.append("Это знакомые примеры. Доступ к API не включается.\n/exam — задание. Сохранить ответ — /models gpt или /models gemini и JSON через пробел.")
     return "\n".join(lines)

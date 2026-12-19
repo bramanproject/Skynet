@@ -120,6 +120,7 @@ def main():
             daemon=True,
         ).start()
     next_brief_check = 0.0
+    flash_checked = False
     last_backup_date = None
     next_backup_attempt = 0.0
     last_daily_date = None
@@ -148,6 +149,11 @@ def main():
                 log.warning("Local backup failed: %s", type(exc).__name__)
                 store.event("error", "local_backup_failed", {"error_type": type(exc).__name__})
                 next_backup_attempt = time.monotonic() + 300
+        if last_backup_date and not flash_checked and s.deepseek_key:
+            from .deepseek_exam import run_once
+            flash_checked = True
+            threading.Thread(target=run_once, args=(store, s, log), daemon=True,
+                             name="flash-exam").start()
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

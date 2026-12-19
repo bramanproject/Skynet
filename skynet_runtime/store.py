@@ -1299,3 +1299,37 @@ class Store:
         with self._db_lock:
             return {key.rsplit(":",1)[1]:json.loads(value) for key,value in self.db.execute(
                 "SELECT key,value FROM settings WHERE key GLOB ? ORDER BY key", (f"order-exam-v1:{owner}:*",))}
+
+    def begin_flash_exam(self, owner):
+        # One start across restarts and owners, including a failed preflight.
+        with self._db_lock, self.db:
+            return self.db.execute(
+                "INSERT OR IGNORE INTO settings VALUES('flash-exam-v1',?)",
+                (json.dumps(dict(owner=owner, status="pending")),)).rowcount == 1
+
+    def flash_exam(self, owner):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='flash-exam-v1'").fetchone()
+            data = json.loads(row[0]) if row else {}
+            return data if data.get("owner") == owner else {}
+
+    def reserve_flash_exam(self, owner, micros):
+        if type(micros) is not int or not 0 < micros <= 10000:
+            return False
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.is_paused() or self.flash_exam(owner).get("status") != "pending":
+                return False
+            now = self.now()
+            if not self.db.execute("INSERT OR IGNORE INTO settings VALUES('flash-attempt-v1',?)",
+                                   (now,)).rowcount:
+                return False
+            self.db.execute("""INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at)
+                VALUES('deepseek-pilot','deepseek-flash',?,0,0,?,?)""",(now[:10],micros/1000000,now))
+            return True
+
+    def finish_flash_exam(self, owner, state):
+        with self._db_lock, self.db:
+            if self.flash_exam(owner).get("status") == "pending":
+                self.db.execute("UPDATE settings SET value=? WHERE key='flash-exam-v1'",
+                                (json.dumps(dict(state, owner=owner)),))

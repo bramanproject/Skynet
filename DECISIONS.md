@@ -1,5 +1,9 @@
 # SKYNET — durable decisions
 
+## 2026-12-19 · Проверка DeepSeek Flash
+
+Владелец согласовал один запрос на 20 вымышленных заказах с расчётным пределом 0,01 USD из имеющегося баланса. Без автопополнения, переписки, инструментов и внешних действий. Отдельный допуск на сутки UTC и запись в SQLite до запроса. После запуска отключить допуск в Railway. Проверить результат в /ai или /models. Если ответа нет, не повторять автоматически. Диалог и фоновая обработка рабочих данных этим тестом не включаются. Задача следующего этапа — независимое сравнение на новых примерах, проверка качества черновиков и экономии времени.
+
 This file is the durable record of owner-approved direction. Add dated entries; do not silently rewrite old decisions. If a decision changes, append a superseding entry with the reason.
 
 ## 2026-12-18 — Project continuity and source of truth
