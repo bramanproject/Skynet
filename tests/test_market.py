@@ -90,9 +90,9 @@ class MarketTests(unittest.TestCase):
 
     def test_stale_or_injected_job_never_connects(self):
         slot = int(NOW.timestamp())//market.INTERVAL
-        for fields in [{"slot":slot-1},{"slot":slot,"url":"https://example.org"},{}]:
+        for fields in [{"feed":"fl","slot":slot-1},{"feed":"fl","slot":slot,"url":"https://example.org"},{}]:
             market.collect(self.store,self.s,{"payload":fields},NOW)
-        job = {"payload":{"slot":slot}}
+        job = {"payload":{"slot":slot,"feed":"fl"}}
         market.collect(self.store,self.s,dict(job,owner_telegram_user_id=42),NOW)
         market.collect(self.store,replace(self.s,project_feed=False),job,NOW)
         self.store.set_paused(True)
@@ -197,3 +197,55 @@ class MarketTests(unittest.TestCase):
         self.assertNotIn("private",str(metrics))
         self.assertNotIn("secret",str(metrics))
         self.assertFalse(self.store.dialogue_metrics(11))
+
+    def test_separate_sources_and_feedback(self):
+        self.s = replace(self.s,extra_feeds=("wl","dev"))
+        self.load.side_effect = SafeFetchError("Public source access denied")
+        with self.assertRaises(RuntimeError):
+            self.run_slot()
+        self.load.side_effect = None
+        self.load.return_value = dict(response(item(111,url="https://www.weblancer.net/freelance/tasks-23/excel-111/")),
+                                      final_url=market.FEEDS["wl"][1])
+        self.assertTrue(market.schedule(self.store,self.s,NOW,"wl"))
+        job = self.store.next_job()
+        market.collect(self.store,self.s,job,NOW)
+        self.assertEqual(self.load.call_args.args,(market.FEEDS["wl"][1],{"www.weblancer.net"}))
+        self.assertIsNone(market.schedule(self.store,self.s,NOW,"other"))
+        self.assertIn("№w111",market.panel(self.store,self.s,42,now=NOW))
+        market.panel(self.store,self.s,42,"w111 -",NOW)
+        self.assertNotIn("№w111",market.panel(self.store,self.s,42,now=NOW))
+        self.assertNotIn("votes",self.store.market_state())
+        self.assertTrue(self.store.market_state()["blocked"])
+        self.assertIsNone(market.schedule(self.store,self.s,NOW+timedelta(days=1),"fl"))
+
+    def test_recover_xml_with_mislabeled_mime_but_never_follow_html(self):
+        self.load.return_value = dict(response(item()),content_type="text/html")
+        self.run_slot()
+        self.assertIn("111",self.store.market_state()["cards"])
+        self.load.return_value["body"]=b"<html>blocked</html>"
+        with self.assertRaisesRegex(RuntimeError,"blocked"):
+            self.run_slot(NOW+timedelta(minutes=31))
+        self.assertEqual(self.store.market_state()["reason"],"html")
+
+    def test_filtered_json(self):
+        self.s = replace(self.s,project_feed=False,extra_feeds=("dev",))
+        url = "https://devremotely.com/jobs/"
+        meta = dict(type="freelance",remote=True, location="Remote · Worldwide")
+        project = dict(title="CRM automation",url=url+"data",tags=["API"],_job=meta,
+                       date_published="2026-12-19T05:00:00.000Z")
+        items = [project,dict(project,url=url+"unsafe",content_text="Please pay a deposit first"),
+                 dict(project,url=url+"onsite",_job=dict(meta,remote=False)),
+                 dict(project,url=url+"limited",_job=dict(meta,location="United States")),
+                 dict(project,url=url+"career",_job=dict(meta,type="full_time")),
+                 dict(project,url="https://evil.test/path"),dict(project,url=url+"old",date_published="2026-11-01T05:10:00Z")]
+        self.load.return_value = dict(content_type="application/feed+json",status=200,final_url=market.FEEDS["dev"][1],
+                                      text=json.dumps({"items":items}))
+        self.assertTrue(market.schedule(self.store,self.s,NOW,"dev"))
+        job = self.store.next_job()
+        market.collect(self.store,self.s,job,NOW)
+        self.assertEqual(self.load.call_args.args,(market.FEEDS["dev"][1],{"devremotely.com"}))
+        state = self.store.market_state("dev")
+        self.assertEqual(state["stats"]["match"],1)
+        number, = state["cards"]
+        self.assertIn("Hello!",market.panel(self.store,self.s,42,number,NOW))
+        self.assertNotIn("CRM automation",str(state))

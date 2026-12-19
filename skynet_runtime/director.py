@@ -15,12 +15,11 @@ def review(store, settings, owner, now):
     cash = store.financial_summary("RUB")
     lines = ["Skynet · план работы", f"Карточек за сегодня по UTC — {len(cards)}. По профилю — {len(candidates)}.",
              f"Новых пересылок за сутки — {activity['received']}. Предложений на рассмотрении — {pending}."]
-    market = getattr(settings, "project_feed", False)
+    from .market import enabled, overview
+    market = enabled(settings)
     if market:
-        from .market import headline, shortlist
-        state = store.market_state()
-        matches = shortlist(state, owner, now)
-        lines.append(headline(state, owner, now))
+        headlines, matches, stopped = overview(store, settings, owner, now)
+        lines.extend(headlines)
     if store.is_paused():
         action = "Запуск задач на паузе. Проверь очередь перед возобновлением."
     elif candidates:
@@ -35,7 +34,7 @@ def review(store, settings, owner, now):
     elif activity["source_failed"] or activity["failed"]:
         action = "Разобрать сбои за сутки до повторного запуска. Проверить, не было ли списания."
     elif market:
-        action = ("Проверить доступ к RSS. Автопоиск остановлен." if state.get("blocked") else
+        action = ("Проверить доступ к RSS. Автопоиск остановлен." if stopped else
                   "Продолжать поиск. В свежей подборке пока нет подходящих заказов.")
     elif getattr(settings, "community_feeds", False) and not settings.evidence_sources:
         action = ("На сервере подключены только ленты инструментов. Оцени находки в /tools. "

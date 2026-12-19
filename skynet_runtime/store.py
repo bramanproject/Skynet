@@ -1440,18 +1440,18 @@ class Store:
                 ORDER BY j.finished_at DESC,j.id DESC LIMIT 100""",(owner,cutoff)).fetchall()
             return [dict(row) for row in rows]
 
-    def market_state(self):
+    def market_state(self, feed="fl"):
         with self._db_lock:
-            row = self.db.execute("SELECT value FROM settings WHERE key='fl-rss:v1'").fetchone()
+            row = self.db.execute("SELECT value FROM settings WHERE key=?", (feed+"-rss:v1",)).fetchone()
             return json.loads(row[0]) if row else {}
 
-    def update_market(self, change):
+    def update_market(self, change, feed="fl"):
         """Serialize short, local changes only. Never run I/O inside the transaction."""
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            state = self.market_state()
+            state = self.market_state(feed)
             result = change(state)
             if result is not None:
-                self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('fl-rss:v1',?)",
-                                (json.dumps(state, ensure_ascii=False),))
+                self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                                (feed+"-rss:v1", json.dumps(state, ensure_ascii=False)))
             return result

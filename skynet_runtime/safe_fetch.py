@@ -137,7 +137,7 @@ def fetch_https(
                 if declared_size < 0 or declared_size > max_bytes:
                     raise SafeFetchError("Response exceeds the configured size limit")
 
-            if public_source and response.status in (401, 403, 451):
+            if response.status in (401, 403, 451):
                 raise SafeFetchError("Public source access denied")
             if public_source and (response.status != 200 or
                                   response.getheader("Content-Encoding") not in (None, "identity")):

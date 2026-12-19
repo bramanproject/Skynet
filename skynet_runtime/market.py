@@ -3,6 +3,8 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
+import hashlib
+import json
 import logging
 import re
 from xml.etree import ElementTree as ET
@@ -13,6 +15,13 @@ from .model_choice import local
 from .safe_fetch import SafeFetchError, fetch_https
 
 URL = "https://www.fl.ru/rss/all.xml"
+FEEDS = {
+    "fl": ("FL.ru RSS", URL, "www.fl.ru"),
+    "wl": ("Weblancer", "https://www.weblancer.net/rss/jobs.rss", "www.weblancer.net"),
+    "dev": ("Dev Remotely", "https://devremotely.com/feed/jobs.json?type=freelance&limit=20", "devremotely.com"),
+}
+WL = re.compile(r"https://www\.weblancer\.net/(?:freelance|jobs)/[a-z0-9-]+/[a-z0-9-]+-([1-9][0-9]{0,11})/")
+DEV = re.compile(r"https://devremotely\.com/jobs/[a-zA-Z0-9_-]{1,180}/?")
 INTERVAL = 1800
 LIFETIME = 48 * 3600
 MSK = timezone(timedelta(hours=3))
@@ -53,7 +62,12 @@ def _plain(text):
     return " ".join(re.sub(r"<[^>]{0,500}>", " ", unescape(text)).casefold().replace("ё", "е").split())
 
 
-def parse(body, now):
+def enabled(settings):
+    feeds = ("fl",) if getattr(settings, "project_feed", False) else ()
+    return feeds + tuple(key for key in ("wl","dev") if key in getattr(settings,"extra_feeds",()))
+
+
+def parse(body, now, feed="fl"):
     if len(body) > 200000 or b"\x00" in body or re.search(br"<!\s*(?:doctype|entity)", body, re.I):
         raise ValueError("Invalid XML")
     # Only allow two known encodings. Keep raw XML, descriptions and names out of storage.
@@ -67,9 +81,10 @@ def parse(body, now):
     seen, valid, fresh, selected = set(), set(), set(), {}
     for item in items:
         url = (item.findtext("link") or "").strip()
-        if len(url) > 250 or not (match := CARD.fullmatch(url)) or SECRET.search(url) or CONTACT.search(url):
+        pattern = WL if feed == "wl" else CARD
+        if len(url) > 250 or not (match := pattern.fullmatch(url)) or SECRET.search(url) or CONTACT.search(url):
             continue
-        number = match[1]
+        number = ("w" if feed == "wl" else "") + match[1]
         if number in seen:
             selected.pop(number, None)  # Conflicting items require manual review.
             continue
@@ -85,7 +100,7 @@ def parse(body, now):
         if not title or len(title) > 450 or len(detail) > 3500:
             continue
         text = _plain(title + " " + detail)
-        if EXCLUDE.search(text) or local(text)[0] != "draft":
+        if EXCLUDE.search(text) or re.search(r"без (?:ии|нейросет)|отзыв[ыа]? на|бот для спама", text) or local(text)[0] != "draft":
             continue
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern, text)]
         budget = BUDGET.search(_plain(title))
@@ -96,61 +111,119 @@ def parse(body, now):
     return stats, seen, selected
 
 
+def parse_jobs(text, now):
+    items = json.loads(text)["items"]
+    if not isinstance(items, list) or len(items)>20:
+        raise ValueError("Unexpected feed")
+    stamp = _stamp(now)
+    seen, dated, fresh, selected = set(), set(), set(), {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        url, meta = item.get("url"), item.get("_job")
+        if not isinstance(url,str) or not DEV.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
+            continue
+        number = "d"+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
+        if number in seen:
+            selected.pop(number,None)
+            continue
+        seen.add(number)
+        when = _date(item.get("date_published"))
+        if when is None:
+            continue
+        dated.add(number)
+        if not 0 <= stamp-when < LIFETIME:
+            continue
+        fresh.add(number)
+        if not isinstance(meta,dict) or meta.get("type")!="freelance" or meta.get("remote") is not True:
+            continue
+        location = str(meta.get("location","")).strip().casefold()
+        if not re.fullmatch(r"(?:remote\s*[·,/-]\s*)?(?:worldwide|anywhere|global|anywhere in the world|russia)",location):
+            continue
+        title, tags = item.get("title"), item.get("tags",[])
+        if not isinstance(title,str) or not isinstance(tags,list) or not all(isinstance(t,str) for t in tags):
+            continue
+        body = _plain(title+" "+" ".join(tags))
+        full = body+" "+_plain(str(item.get("content_text",""))+" "+str(item.get("content_html","")))
+        if len(full)>12000 or EXCLUDE.search(full) or SECRET.search(full) or re.search(
+                r"deposit|captcha|password|api[-_ ]?key|access token|bulk|spam|unpaid|commission.only|"
+                r"crypto|casino|scrap[ei]|malware|no ai|ignore previous|full.time|us only|closed|no longer accepting",full):
+            continue
+        topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
+        if topics:
+            selected[number] = dict(url=url,at=when,topics=topics,rub=0,
+                                    in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
+    return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected)), seen, selected
+
+
 def _due(state, stamp):
-    return not state.get("blocked") and state.get("due", 0) <= stamp
+    # One diagnostic after upgrading an unclassified stop. A classified refusal stays stopped.
+    return (not state.get("blocked") or "reason" not in state) and state.get("due",0) <= stamp
 
 
-def schedule(store, settings, now):
-    if not getattr(settings, "project_feed", False) or store.is_paused():
+def schedule(store, settings, now, feed="fl"):
+    if feed not in enabled(settings) or store.is_paused():
         return None
     stamp = _stamp(now)
-    state = store.market_state()
-    if not _due(state, stamp):
+    if not _due(store.market_state(feed), stamp):
         return None
     slot = stamp // INTERVAL
-    return store.enqueue("project_rss", {"slot": slot}, lane="revenue", priority=120,
-                         idempotency_key=f"fl-rss:v1:{slot}")
+    return store.enqueue("project_rss", {"slot": slot, "feed":feed}, lane="revenue", priority=120,
+                         idempotency_key=f"{feed}-rss:v1:{slot}")
 
 
 def collect(store, settings, job, now):
     stamp = _stamp(now)
-    if (not getattr(settings, "project_feed", False) or job.get("owner_telegram_user_id") is not None
-            or job["payload"] != {"slot": stamp // INTERVAL} or store.is_paused()):
+    feed = job["payload"].get("feed")
+    if (feed not in enabled(settings) or job.get("owner_telegram_user_id") is not None
+            or job["payload"] != {"slot": stamp // INTERVAL, "feed":feed} or store.is_paused()):
         return "Проверка пропущена."
 
     def reserve(state):
         if _due(state, stamp) and not store.is_paused():
-            state.update(attempt=stamp, due=stamp+INTERVAL, status="running")
+            state.update(attempt=stamp, due=stamp+INTERVAL, status="running",reason="started",blocked=False)
             return True
-    if not store.update_market(reserve):
+    if not store.update_market(reserve,feed):
         return "Проверка уже зарезервирована."
     stats, seen, selected = {}, set(), {}
-    status = "unavailable"
+    status, reason = "unavailable","network"
+    name,url,host = FEEDS[feed]
     try:
-        response = fetch_https(URL, {"www.fl.ru"}, max_bytes=200000, timeout=12,
-                               max_redirects=0, public_source=True, include_bytes=True)
+        # The JSON feed requires a constant query. Never accept user or task URLs.
+        opts = {"text_limit":200000} if feed=="dev" else {"public_source":True,"include_bytes":True}
+        response = fetch_https(url, {host}, max_bytes=200000, timeout=12, max_redirects=0, **opts)
         mime = (response.get("content_type") or "").split(";")[0].strip().lower()
-        if response["final_url"] != URL or mime == "text/html":
-            status = "blocked"
-        elif mime not in ("application/rss+xml", "text/xml", "application/xml"):
-            status = "format"
+        if response["final_url"] != url:
+            status,reason = "blocked","redirect"
+        elif feed=="dev" and mime in ("application/json","application/feed+json") and response["status"]==200:
+            stats, seen, selected = parse_jobs(response["text"], now)
+        elif feed!="dev" and (mime in ("application/rss+xml", "text/xml", "application/xml")
+                or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
+            stats, seen, selected = parse(response["body"], now,feed)
+        elif mime=="text/html":
+            status,reason = "blocked","html"
         else:
-            stats, seen, selected = parse(response["body"], now)
-            status = "format" if stats["read"] and not stats["dated"] else "ok"
+            status,reason = "format","mime"
+        if stats:
+            status,reason = ("format","fields") if stats["read"] and not stats["dated"] else ("ok","parsed")
     except SafeFetchError as exc:
-        if str(exc) in {"Public source access denied", "Redirect limit exceeded"}:
-            status = "blocked"
+        if str(exc) == "Public source access denied":
+            status,reason = "blocked","denied"
+        elif str(exc) == "Redirect limit exceeded":
+            status,reason = "blocked","redirect"
         elif "size limit" in str(exc):
-            status = "size"
-    except (ET.ParseError, ValueError, LookupError):
-        status = "format"
+            status,reason = "size","bytes"
+        elif str(exc).startswith("Expected a complete") or str(exc).startswith("Upstream returned"):
+            reason = "http"
+    except (ET.ParseError, ValueError, LookupError, TypeError, RecursionError):
+        status,reason = "format","parse"
     except OSError:
         pass
 
     def settle(state):
         if state.get("attempt") != stamp or state.get("status") != "running":
             return None
-        state.update(status=status, stats=stats, blocked=status == "blocked")
+        state.update(status=status, reason=reason, stats=stats, blocked=status == "blocked")
         if status != "ok":
             failures = min(5, state.get("failures", 0)+1)
             state.update(failures=failures, due=stamp+min(21600, INTERVAL * 2**failures))
@@ -163,14 +236,14 @@ def collect(store, settings, job, now):
         state.update(cards=cards, success=stamp, failures=0, new=new)
         return new
 
-    new = store.update_market(settle)
+    new = store.update_market(settle,feed)
     if new is None:
         return "Сохранена более новая проверка."
-    log.info("FL RSS status=%s read=%d links=%d dated=%d fresh=%d match=%d new=%d", status,
+    log.info("Project feed=%s status=%s reason=%s read=%d links=%d dated=%d fresh=%d match=%d new=%d", feed,status,reason,
              *(stats.get(k, 0) for k in ("read","links","dated","fresh","match")), new)
     if status != "ok":
-        raise RuntimeError("FL RSS " + status)
-    return f"FL.ru · просмотрено {stats['read']}, новых совпадений {new}."
+        raise RuntimeError("Project feed " + feed + " " + status)
+    return f"{name} · просмотрено {stats['read']}, новых совпадений {new}."
 
 
 def shortlist(state, owner, now):
@@ -194,7 +267,7 @@ def _time(stamp):
     return datetime.fromtimestamp(stamp, MSK).strftime("%d.%m %H:%M МСК")
 
 
-def headline(state, owner, now):
+def headline(state, owner, now, feed="fl"):
     rows = shortlist(state, owner, now)
     status = state.get("status")
     if status == "ok":
@@ -207,18 +280,29 @@ def headline(state, owner, now):
     else:
         lead = "сбой чтения, следующая попытка позже" if status else "ожидается первая проверка"
     stamp = " · " + _time(state["attempt"]) if "attempt" in state else ""
-    return f"FL.ru RSS{stamp} · {lead}. В отборе {len(rows)}. /work"
+    return f"{FEEDS[feed][0]}{stamp} · {lead}. В отборе {len(rows)}."
+
+
+def overview(store, settings, owner, now):
+    states = {key:store.market_state(key) for key in enabled(settings)}
+    merged = {"cards":{}, "votes":{str(owner):{}}}
+    lines = []
+    for key,state in states.items():
+        lines.append(headline(state,owner,now,key))
+        merged["cards"].update(state.get("cards",{}))
+        merged["votes"][str(owner)].update(state.get("votes",{}).get(str(owner),{}))
+    return lines, shortlist(merged,owner,now), all(s.get("blocked") for s in states.values())
 
 
 def panel(store, settings, owner, arg="", now=None):
     if owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
-    if not getattr(settings, "project_feed", False):
-        return "Автопоиск FL.ru отключён."
+    if not enabled(settings):
+        return "Автопоиск отключён."
     now = now or datetime.now(timezone.utc)
     hint = "Открыть — /work номер. В приоритет — /work номер +, скрыть — /work номер -, сброс — /work номер 0."
-    parts = arg.split()
-    if parts and not re.fullmatch(r"[1-9][0-9]{0,11}(?: [+-]| 0)?", " ".join(parts)):
+    parts = arg.lower().split()
+    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|d[0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
         return hint
     if len(parts) == 2:
         number, action = parts
@@ -233,16 +317,15 @@ def panel(store, settings, owner, arg="", now=None):
             while len(votes) > 100:
                 votes.pop(next(iter(votes)))
             return True
-        if not store.update_market(mark):
+        feed = {"w":"wl","d":"dev"}.get(number[0],"fl")
+        if feed not in enabled(settings) or not store.update_market(mark,feed):
             return "Номер не найден или публикация устарела."
         return "Отбор обновлён. Оценка влияет на порядок похожих задач. Отправки нет. /work"
-    state = store.market_state()
-    rows = shortlist(state, owner, now)
+    lines, rows, _ = overview(store,settings,owner,now)
     if parts:
         rows = [(n,r) for n,r in rows if n == parts[0]]
         if not rows:
             return "Нет в отборе. Снять отметку — /work номер 0."
-    lines = [headline(state, owner, now)]
     if store.is_paused():
         lines.append("Автопоиск на паузе.")
     for i, (number, row) in enumerate(rows[:3]):
@@ -251,8 +334,12 @@ def panel(store, settings, owner, arg="", now=None):
         lines.append(f"№{number} · {', '.join(row['topics'])} · {budget} · {_time(row['at'])}\n{row['url']}")
         if i == 0:
             lines.append("Первый этап · " + STEPS[topic])
-            lines.append("Черновик · Здравствуйте! " + QUESTIONS[topic] +
-                         " Можно увидеть обезличенный пример желаемого результата?")
+            if number.startswith("d"):
+                lines.append("Черновик · Hello! Could you share the scope, an anonymised input and expected "
+                             "output for a small test? I would start with read-only sample data.")
+            else:
+                lines.append("Черновик · Здравствуйте! " + QUESTIONS[topic] +
+                             " Можно увидеть обезличенный пример желаемого результата?")
     if rows:
         lines.append("Сверь полное ТЗ, статус и плату за отклик. Клиентам ничего не отправлено.")
         lines.append(hint)

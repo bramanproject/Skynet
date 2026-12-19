@@ -141,13 +141,14 @@ def main():
     next_evidence_attempt = 0.0
     while True:
         now = datetime.now(timezone.utc)
-        if s.project_feed and time.monotonic() >= next_market_check:
+        if (s.project_feed or s.extra_feeds) and time.monotonic() >= next_market_check:
             next_market_check = time.monotonic() + 60
             try:
-                from .market import schedule
-                schedule(store, s, now)
+                from .market import schedule, enabled
+                for feed in enabled(s):
+                    schedule(store, s, now, feed)
             except Exception as exc:
-                log.warning("FL scheduler error=%s", type(exc).__name__)
+                log.warning("Project feed scheduler error=%s", type(exc).__name__)
         if time.monotonic() >= next_brief_check:
             next_brief_check = time.monotonic() + 300
             try:

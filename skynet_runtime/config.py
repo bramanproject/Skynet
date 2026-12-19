@@ -39,6 +39,7 @@ class Settings:
 
     community_feeds: bool = False
     project_feed: bool = False
+    extra_feeds: tuple = ()
 
     @classmethod
     def from_env(cls):
@@ -54,7 +55,8 @@ class Settings:
                    tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_EVIDENCE_SOURCES", "").splitlines() if x.strip()))[:5],
                    os.getenv("SKYNET_CACHED_DIGEST", "0").strip() == "1", os.getenv("DEEPSEEK_API_KEY","").strip(),
                    os.getenv("SKYNET_COMMUNITY_FEEDS","0").strip()=="1",
-                   os.getenv("SKYNET_PROJECT_FEED","0").strip()=="1")
+                   os.getenv("SKYNET_PROJECT_FEED","0").strip()=="1",
+                   tuple(key for key in ("wl","dev") if key in os.getenv("SKYNET_EXTRA_PROJECT_FEEDS","").split(",")))
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)
