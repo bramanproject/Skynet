@@ -63,7 +63,15 @@ def progress(store, settings, owner):
         lines.append(f"{label} — {total}{examples}")
     lines.append("Запуск новых задач на паузе" if store.is_paused() else "Запуск задач разрешён")
     lines.append("Источников на сервере — " + str(store.source_report()["active"]))
-    lines.append("Платная модель настроена" if settings.funded_model_ready else "Платный ИИ выключен")
+    from .direct_chat import ready
+    if ready(settings) and store.chat_access(owner):
+        lines.append("Личный диалог DeepSeek включён. Фоновые вызовы ИИ выключены.")
+    else:
+        lines.append("Платная модель настроена" if settings.funded_model_ready else "Платный ИИ выключен")
+    from .market import enabled, overview
+    if enabled(settings):
+        _, rows, stopped = overview(store,settings,owner,datetime.now(timezone.utc))
+        lines.append("Поиск остановлен. /work" if stopped else f"В отборе за 48 часов — {len(rows)}. /work")
     lines.append("Поиск ChatGPT ведётся отдельно. Здесь нет его результатов.")
     if data.get("failed") or data.get("dead_letter"):
         lines.append("Проверь сбои через /tasks и /result с номером задачи.")

@@ -18,7 +18,8 @@ URL = "https://www.fl.ru/rss/all.xml"
 FEEDS = {
     "fl": ("FL.ru RSS", URL, "www.fl.ru"),
     "wl": ("Weblancer", "https://www.weblancer.net/rss/jobs.rss", "www.weblancer.net"),
-    "dev": ("Dev Remotely", "https://devremotely.com/feed/jobs.json?type=freelance&limit=20", "devremotely.com"),
+    "contract": ("Dev Remotely · контракты", "https://devremotely.com/feed/jobs.json?type=contract&limit=20", "devremotely.com"),
+    "dev": ("Dev Remotely · фриланс", "https://devremotely.com/feed/jobs.json?type=freelance&limit=20", "devremotely.com"),
 }
 WL = re.compile(r"https://www\.weblancer\.net/(?:freelance|jobs)/[a-z0-9-]+/[a-z0-9-]+-([1-9][0-9]{0,11})/")
 DEV = re.compile(r"https://devremotely\.com/jobs/[a-zA-Z0-9_-]{1,180}/?")
@@ -64,7 +65,7 @@ def _plain(text):
 
 def enabled(settings):
     feeds = ("fl",) if getattr(settings, "project_feed", False) else ()
-    return feeds + tuple(key for key in ("wl","dev") if key in getattr(settings,"extra_feeds",()))
+    return feeds + tuple(key for key in ("wl","dev","contract") if key in getattr(settings,"extra_feeds",()))
 
 
 def parse(body, now, feed="fl"):
@@ -111,7 +112,7 @@ def parse(body, now, feed="fl"):
     return stats, seen, selected
 
 
-def parse_jobs(text, now):
+def parse_jobs(text, now, feed="dev"):
     items = json.loads(text)["items"]
     if not isinstance(items, list) or len(items)>20:
         raise ValueError("Unexpected feed")
@@ -123,7 +124,7 @@ def parse_jobs(text, now):
         url, meta = item.get("url"), item.get("_job")
         if not isinstance(url,str) or not DEV.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
             continue
-        number = "d"+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
+        number = ("d" if feed=="dev" else "c")+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
         if number in seen:
             selected.pop(number,None)
             continue
@@ -135,7 +136,7 @@ def parse_jobs(text, now):
         if not 0 <= stamp-when < LIFETIME:
             continue
         fresh.add(number)
-        if not isinstance(meta,dict) or meta.get("type")!="freelance" or meta.get("remote") is not True:
+        if not isinstance(meta,dict) or meta.get("type")!=("freelance" if feed=="dev" else "contract") or meta.get("remote") is not True:
             continue
         location = str(meta.get("location","")).strip().casefold()
         if not re.fullmatch(r"(?:remote\s*[·,/-]\s*)?(?:worldwide|anywhere|global|anywhere in the world|russia)",location):
@@ -190,14 +191,15 @@ def collect(store, settings, job, now):
     name,url,host = FEEDS[feed]
     try:
         # The JSON feed requires a constant query. Never accept user or task URLs.
-        opts = {"text_limit":200000} if feed=="dev" else {"public_source":True,"include_bytes":True}
+        json_feed = feed in ("dev","contract")
+        opts = {"text_limit":200000} if json_feed else {"public_source":True,"include_bytes":True}
         response = fetch_https(url, {host}, max_bytes=200000, timeout=12, max_redirects=0, **opts)
         mime = (response.get("content_type") or "").split(";")[0].strip().lower()
         if response["final_url"] != url:
             status,reason = "blocked","redirect"
-        elif feed=="dev" and mime in ("application/json","application/feed+json") and response["status"]==200:
-            stats, seen, selected = parse_jobs(response["text"], now)
-        elif feed!="dev" and (mime in ("application/rss+xml", "text/xml", "application/xml")
+        elif json_feed and mime in ("application/json","application/feed+json") and response["status"]==200:
+            stats, seen, selected = parse_jobs(response["text"], now,feed)
+        elif not json_feed and (mime in ("application/rss+xml", "text/xml", "application/xml")
                 or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
             stats, seen, selected = parse(response["body"], now,feed)
         elif mime=="text/html":
@@ -274,7 +276,8 @@ def headline(state, owner, now, feed="fl"):
         stats = state["stats"]
         lead = f"просмотрено {stats['read']}, за 48 ч {stats['fresh']}, новых совпадений {state['new']}"
     elif status == "blocked":
-        lead = "остановлен из-за ограничения доступа или перенаправления"
+        lead = {"denied":"серверу отказано в доступе", "html":"вместо ленты получена веб-страница",
+                "redirect":"перенаправление остановлено"}.get(state.get("reason"),"доступ остановлен")
     elif status == "running" and _stamp(now) < state["due"]:
         lead = "идёт проверка"
     else:
@@ -291,7 +294,10 @@ def overview(store, settings, owner, now):
         lines.append(headline(state,owner,now,key))
         merged["cards"].update(state.get("cards",{}))
         merged["votes"][str(owner)].update(state.get("votes",{}).get(str(owner),{}))
-    return lines, shortlist(merged,owner,now), all(s.get("blocked") for s in states.values())
+    unique = {}
+    for number,row in shortlist(merged,owner,now):
+        unique.setdefault(row["url"],(number,row))
+    return lines, list(unique.values()), all(s.get("blocked") for s in states.values())
 
 
 def panel(store, settings, owner, arg="", now=None):
@@ -302,7 +308,7 @@ def panel(store, settings, owner, arg="", now=None):
     now = now or datetime.now(timezone.utc)
     hint = "Открыть — /work номер. В приоритет — /work номер +, скрыть — /work номер -, сброс — /work номер 0."
     parts = arg.lower().split()
-    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|d[0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
+    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dc][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
         return hint
     if len(parts) == 2:
         number, action = parts
@@ -317,7 +323,7 @@ def panel(store, settings, owner, arg="", now=None):
             while len(votes) > 100:
                 votes.pop(next(iter(votes)))
             return True
-        feed = {"w":"wl","d":"dev"}.get(number[0],"fl")
+        feed = {"w":"wl","d":"dev","c":"contract"}.get(number[0],"fl")
         if feed not in enabled(settings) or not store.update_market(mark,feed):
             return "Номер не найден или публикация устарела."
         return "Отбор обновлён. Оценка влияет на порядок похожих задач. Отправки нет. /work"
@@ -334,12 +340,16 @@ def panel(store, settings, owner, arg="", now=None):
         lines.append(f"№{number} · {', '.join(row['topics'])} · {budget} · {_time(row['at'])}\n{row['url']}")
         if i == 0:
             lines.append("Первый этап · " + STEPS[topic])
-            if number.startswith("d"):
+            if number.startswith(("d","c")):
                 lines.append("Черновик · Hello! Could you share the scope, an anonymised input and expected "
                              "output for a small test? I would start with read-only sample data.")
             else:
                 lines.append("Черновик · Здравствуйте! " + QUESTIONS[topic] +
                              " Можно увидеть обезличенный пример желаемого результата?")
+    if not rows:
+        lines.append("Новых подходящих задач за 48 часов в доступных лентах нет." if any(
+            store.market_state(key).get("status")=="ok" for key in enabled(settings)) else
+            "Свежих данных для отбора пока нет.")
     if rows:
         lines.append("Сверь полное ТЗ, статус и плату за отклик. Клиентам ничего не отправлено.")
         lines.append(hint)

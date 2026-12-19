@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Skynet · Аудит таблицы</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#15263a;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;padding:28px;margin:auto}
+header,.row,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:32px}header b{letter-spacing:3px;font-size:16px}header b:before{content:"";display:inline-block;background:#15c6a1;width:11px;height:11px;border-radius:3px;margin-right:9px;transform:rotate(45deg)}
+small,summary,p{font-size:14px;color:#536478}h1{font-size:clamp(30px,5vw,45px);letter-spacing:-1.3px;line-height:1.1;margin:0}p{margin:9px 0 19px}
+button,textarea,.upload{font:inherit}button,.upload{padding:11px 16px;display:inline-block;color:#183043;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid #d0dae2;background:white}
+button:focus-visible,textarea:focus-visible,summary:focus-visible,.upload:focus-within{outline:3px solid #268cbb;outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}.upload,.primary{background:#104b4b;color:white;border-color:#104b4b}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+nav{justify-content:flex-start;margin-bottom:12px}
+details,article{border-radius:15px;background:white;border:1px solid #dce3e9;padding:15px 20px}summary{font-weight:600;cursor:pointer;color:#1a4a52}
+textarea{margin:12px 0;width:100%;font:16px/1.4 monospace;padding:10px;border-radius:10px;border:1px solid #b4c2cd;min-height:110px}
+#msg{color:#9f3c1a;margin-top:10px;font-weight:600}#msg:empty{display:none}
+section{background:#112c41;border-radius:19px;color:white;padding:24px;margin:20px 0 16px}
+section small{color:#dce6ef}#source{font-weight:600;letter-spacing:.3px;font-size:14px;color:#82e9d2}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+strong{display:block;line-height:1.25;font-size:36px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}#clear{color:#78e6cc}
+.track{height:7px;background:#375268;border-radius:8px;margin-top:15px;overflow:hidden}.track div{height:100%;background:#66e2c3}
+h2{margin:0;font-size:21px;letter-spacing:-.5px}.filters{font-size:14px;display:flex;gap:8px}.filters button{padding:7px 12px}button[aria-pressed=true]{background:#e0f7f2;border-color:#8cd9c9;color:#0d5750}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px;table-layout:fixed}th,td{text-align:left;padding:10px 5px;border-bottom:1px solid #e4ebef;vertical-align:top}
+th{color:#63768a;font-weight:500}th:first-child{width:12%}th:nth-child(2){width:42%}td:first-child{font-weight:650}
+.warn{color:#974308}.pass{color:#076c57}#note{margin:15px 0 2px}footer{margin:14px 0}footer small{max-width:560px}
+@media(max-width:600px){main{padding:20px 15px}header{margin-bottom:23px}header small{font-size:12px}nav{gap:7px}
+button,.upload{font-size:14px;padding:11px 12px}article,details,section{padding:15px}strong{font-size:28px}section small{font-size:12px}
+table{font-size:13px}th,td{padding:9px 3px}th:first-child{width:10%}th:nth-child(2){width:40%}h2{font-size:19px}}
+@media print{body{background:white}nav,details,footer,.filters,#msg,#end{display:none}main{padding:0}section,section small,#source,#clear{background:white;color:#15263a}section{padding:0}.track{display:none}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><b>SKYNET</b><small>CRM &nbsp; / &nbsp; Локальная проверка</small></header>
+<h1>Проверка перед импортом</h1>
+<p>Найдите повторы адресов и ошибки в суммах. Исходный файл останется без изменений.</p>
+<noscript>Откройте файл в браузере с JavaScript, чтобы запустить проверку.</noscript>
+<nav>
+<label class="upload">Выбрать CSV<input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"></label>
+<button id="demo">Пример</button><button id="reset">Очистить</button>
+</nav>
+<details id="entry">
+<summary>Вставить таблицу или посмотреть формат</summary>
+<p>Нужны две колонки с заголовками email и amount либо «Почта» и «Сумма». Порядок любой. Остальные колонки пропускаются. Разделитель — точка с запятой, запятая или табуляция. До 500 строк в UTF-8, до 1 МБ. Используйте обезличенные данные.</p>
+<textarea id="paste" placeholder="email;amount&#10;demo@example.test;1500" aria-label="Таблица для проверки" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
+<button class="primary" id="run">Проверить</button>
+</details>
+<div id="msg" role="alert"></div>
+<div id="results" hidden>
+<section aria-live="polite">
+<div id="source"></div>
+<div class="metrics">
+<div><small>Строк</small><strong id="total"></strong></div>
+<div><small>Сверить</small><strong id="bad"></strong></div>
+<div><small>Без замечаний*</small><strong id="clear"></strong></div>
+</div>
+<div class="track"><div id="progress"></div></div>
+</section>
+<article>
+<div class="row"><h2>Что проверить</h2>
+<div class="filters"><button id="only" aria-pressed="true">Замечания</button><button id="all" aria-pressed="false">Все</button></div></div>
+<table><thead><tr><th>№</th><th>Проверка</th><th>Действие</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="note"></p>
+</article>
+<footer><button id="download" class="primary">Скачать отчёт CSV ↓</button><small>В отчёте только номера строк, замечания и действия. Нумерация с единицы, без заголовка.</small></footer>
+<small>* Проверяется формат адреса, повтор адреса без учёта регистра и положительная сумма с точностью до копеек. Совпадение адресов может означать разные покупки. Перед объединением сверьте сделки.</small>
+</div>
+<p id="end">Файл обрабатывается в браузере. Сетевых запросов и связи с CRM нет.</p>
+</main>
+<script>
+"use strict";
+const sample=__SAMPLE__;
+const el=id=>document.getElementById(id);
+const invalid="Проверьте заголовки, кавычки и число полей в каждой строке.";
+const max=1024*1024;
+let report=[],only=true,version=0;
+function parse(text,sep){
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'){
+        if(text[i+1]==='"'){cell+='"';i++}
+        else{quoted=false;closed=true}
+      }else cell+=c;
+    }else if(c===sep||c==="\n"){
+      row.push(cell);cell="";closed=false;
+      if(row.length>100)throw Error(invalid);
+      if(c==="\n"){rows.push(row);row=[]}
+      if(rows.length>501)throw Error("Допускается не более 500 строк данных.");
+    }else if(c==='"'&&!cell&&!closed){quoted=true}
+    else if(closed||c==='"'){throw Error(invalid)}
+    else cell+=c;
+  }
+  if(quoted||row.length||cell||rows.length<2)throw Error(invalid);
+  return rows;
+}
+function audit(text){
+  if(!text||text.includes("\0")||new TextEncoder().encode(text).length>max)throw Error("Нужен непустой файл UTF-8 до 1 МБ.");
+  text=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
+  if(!text.endsWith("\n"))text+="\n";
+  const head=text.split("\n",1)[0];
+  const sep=head.includes("\t")?"\t":head.includes(";")?";":",";
+  const rows=parse(text,sep),fields=rows.shift().map(x=>x.trim().toLowerCase());
+  function index(names){
+    const hits=fields.map((s,i)=>names.includes(s)?i:-1).filter(i=>i!==-1);
+    if(hits.length!==1)throw Error("Укажите по одной колонке email и amount либо «Почта» и «Сумма».");
+    return hits[0];
+  }
+  const e=index(["почта","email","e-mail","электронная почта"]),a=index(["сумма","amount","сумма сделки"]);
+  const repeats=new Map();
+  const result=rows.map((row,i)=>{
+    if(row.length!==fields.length)throw Error("Строка № "+(i+1)+". "+invalid);
+    const email=row[e].trim().toLowerCase(),amount=row[a].trim(),issues=[],actions=[];
+    if(email.length>254||!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)){
+      issues.push(email?"Формат почты":"Нет почты");actions.push("Сверить адрес");
+    }else{
+      if(!repeats.has(email))repeats.set(email,[]);
+      repeats.get(email).push(i+1);
+    }
+    if(!/^[0-9]{1,12}([.,][0-9]{1,2})?$/.test(amount)||!/[1-9]/.test(amount)){
+      issues.push(amount?"Неверная сумма":"Нет суммы");actions.push("Сверить сумму");
+    }
+    return {n:i+1,issues,actions};
+  });
+  for(const group of repeats.values())if(group.length>1)for(const n of group){
+    result[n-1].issues.push("Повтор почты");result[n-1].actions.push("Сверить с № "+(n===group[0]?group[1]:group[0]));
+  }
+  return result;
+}
+function display(){
+  el("rows").replaceChildren();
+  el("only").setAttribute("aria-pressed",String(only));el("all").setAttribute("aria-pressed",String(!only));
+  for(const row of report){
+    if(only&&!row.issues.length)continue;
+    const tr=document.createElement("tr");
+    for(const v of [row.n,row.issues.join(" · ")||"Без замечаний",row.actions.join(" · ")||"—"]){
+      const td=document.createElement("td");td.textContent=v;tr.append(td);
+    }
+    tr.children[1].className=row.issues.length?"warn":"pass";el("rows").append(tr);
+  }
+  el("note").textContent=el("rows").children.length?"":"Замечаний нет. Можно посмотреть все строки.";
+}
+function clearResult(){
+  version++;report=[];el("results").hidden=true;el("msg").textContent="";el("rows").replaceChildren();el("file").value="";
+}
+function check(text,source){
+  clearResult();
+  try{
+    report=audit(text);el("source").textContent=source;el("total").textContent=report.length;
+    const flagged=report.filter(r=>r.issues.length).length;
+    el("bad").textContent=flagged;el("clear").textContent=report.length-flagged;
+    el("progress").style.width=(100-100*flagged/report.length)+"%";only=true;display();
+    el("paste").value="";el("entry").open=false;el("results").hidden=false;
+  }catch(err){el("msg").textContent=err.message}
+}
+el("run").onclick=()=>check(el("paste").value,"Вставленная таблица");
+el("demo").onclick=()=>check(sample,"Учебный пример · вымышленные сделки");
+el("reset").onclick=()=>{clearResult();el("paste").value="";el("entry").open=false};
+el("paste").oninput=()=>clearResult();
+el("file").onchange=async event=>{
+  const file=event.target.files[0];if(!file)return;
+  clearResult();el("paste").value="";const request=version;
+  if(file.size>max){el("msg").textContent="Допускается файл до 1 МБ.";return}
+  try{
+    const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    if(request===version)check(text,"Файл · локальный отчёт");
+  }catch{if(request===version)el("msg").textContent="Не удалось прочитать файл. Проверьте кодировку UTF-8."}
+};
+el("only").onclick=()=>{only=true;display()};el("all").onclick=()=>{only=false;display()};
+el("download").onclick=()=>{
+  if(!report.length)return;
+  const lines=["Строка;Проверка;Действие",...report.map(r=>[r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")||""].join(";"))];
+  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  link.download="Skynet-audit.csv";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+el("demo").click();
+</script>
+</body></html>

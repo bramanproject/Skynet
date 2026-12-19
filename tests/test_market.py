@@ -249,3 +249,14 @@ class MarketTests(unittest.TestCase):
         number, = state["cards"]
         self.assertIn("Hello!",market.panel(self.store,self.s,42,number,NOW))
         self.assertNotIn("CRM automation",str(state))
+
+    def test_contract_is_separate_from_freelance(self):
+        with patch.dict(os.environ, {"SKYNET_EXTRA_PROJECT_FEEDS":"wl,dev,contract,other"},clear=True):
+            self.assertEqual(market.enabled(Settings.from_env()),("wl","dev","contract"))
+        job = dict(url="https://devremotely.com/jobs/excel-consultant",title="Excel audit",
+                   date_published=NOW.isoformat(),_job=dict(remote=True,type="contract",location="Worldwide"))
+        body = json.dumps({"items":[job]})
+        self.assertEqual(market.parse_jobs(body,NOW)[0]["match"],0)
+        selected = market.parse_jobs(body,NOW,"contract")[2]
+        self.assertEqual(len(selected),1)
+        self.assertTrue(next(iter(selected)).startswith("c"))

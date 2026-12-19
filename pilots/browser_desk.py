@@ -1,4 +1,4 @@
-"""Isolated browser rehearsal. Only the bundled synthetic order form is supported."""
+"""Offline Chrome driver for fixed, bundled synthetic forms and the CRM product."""
 import http.client
 import json
 import os
@@ -7,6 +7,7 @@ import shutil
 import socket
 import subprocess
 import time
+import tempfile
 from urllib.parse import quote
 
 from .crm_audit import audit
@@ -44,13 +45,22 @@ def driver():
 
 
 def rehearse():
+    return _session(False)
+
+
+def inspect_product():
+    return _session(True)
+
+
+def _session(product):
     binary = driver()
     if not binary:
         raise RuntimeError("ChromeDriver required for browser rehearsal")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    with subprocess.Popen([binary, f"--port={port}"], stdout=subprocess.DEVNULL) as process:
+    with tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
+            [binary, f"--port={port}"], stdout=subprocess.DEVNULL) as process:
         session = ""
         def call(method, path, data=None):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=18)
@@ -82,9 +92,13 @@ def rehearse():
                 raise RuntimeError("Driver unavailable")
             options = {"args":["--headless=new","--disable-background-networking",
                                "--host-resolver-rules=MAP * ~NOTFOUND","--disable-sync"]}
+            if product:
+                options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False}
             caps = {"browserName":"chrome","goog:chromeOptions":options}
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
+            if product:
+                return _test_product(call,element,Path(scratch))
             call("POST","/url",{"url":"data:text/html;charset=utf-8,"+quote(PAGE, safe="")})
             call("POST",element("#open")+"/click",{})
             text = call("GET",element("#source")+"/text")
@@ -101,6 +115,74 @@ def rehearse():
                     call("DELETE","")
             finally:
                 process.terminate()
+
+
+def _test_product(call,element,folder):
+    from .crm_product import render
+    page = folder / "audit.html"
+    page.write_text(render(),encoding="utf-8")
+    call("POST","/url",{"url":page.as_uri()})
+
+    def click(selector):
+        call("POST",element(selector)+"/click",{})
+
+    def js(script):
+        return call("POST","/execute/sync",{"script":"return "+script,"args":[]})
+
+    def wait_until(predicate):
+        for _ in range(80):
+            if predicate():
+                return
+            time.sleep(.05)
+        raise RuntimeError("Browser did not reach expected state")
+
+    def snapshot():
+        return js("[document.querySelector('#total').textContent,document.querySelector('#bad').textContent,"
+                  "Array.from(document.querySelectorAll('#rows tr'),r=>r.cells[0].textContent)]")
+
+    initial = snapshot()
+    if initial != ["8","4",["2","3","4","7"]]:
+        raise RuntimeError("Browser disagrees with Python reference")
+    click("#all")
+    if len(snapshot()[2]) != 8:
+        raise RuntimeError("Missing records")
+    click("#reset")
+    if not js("document.querySelector('#results').hidden"):
+        raise RuntimeError("Reset failed")
+    click("summary")
+    csv = 'Сумма;Почта;Имя\n"17,55";a@example.test;"x;y"\n5;A@example.test;z\n10;=bad;test\n;other@example.test;x'
+    call("POST",element("#paste")+"/value",{"text":csv})
+    click("#run")
+    if snapshot()[:2] != ["4","4"]:
+        raise RuntimeError("Paste check failed")
+    click("#download")
+    target = folder/"Skynet-audit.csv"
+    wait_until(target.exists)
+    report = target.read_text(encoding="utf-8-sig")
+    if (len(report.splitlines()) != 5 or any(x in report for x in ("@", "=bad", "17,55", "x;y"))
+            or report.count("Повтор почты") != 2):
+        raise RuntimeError("Unexpected CSV export")
+    sample = folder/"fixture.csv"
+
+    def upload(text):
+        sample.write_text(text,encoding="utf-8")
+        call("POST",element("#file")+"/value",{"text":str(sample)})
+
+    upload('email,amount\n"a@example.test",7\nz@example.test,333')
+    wait_until(lambda: snapshot() == ["2","0",[]])
+    upload('email,amount\n"a@example.test,7')
+    wait_until(lambda: js("document.querySelector('#msg').textContent.length>0 && document.querySelector('#results').hidden"))
+    upload("email,amount\n"+"z@example.test,3\n"*501)
+    wait_until(lambda: js("document.querySelector('#msg').textContent.includes('500')"))
+    click("#demo")
+    for width in (390,1024):
+        call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
+             "params":{"width":width,"height":900,"deviceScaleFactor":1,"mobile":width==390}})
+        if js("document.documentElement.scrollWidth")>width:
+            raise RuntimeError("Horizontal overflow")
+    if js("performance.getEntriesByType('resource').some(r=>/^https?:/.test(r.name))"):
+        raise RuntimeError("Unexpected network request")
+    return initial
 
 
 if __name__ == "__main__":

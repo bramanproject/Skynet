@@ -4,7 +4,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import MagicMock
 
-from pilots.browser_desk import draft, driver, rehearse
+from pilots.browser_desk import draft, driver, rehearse, inspect_product
+from pilots.crm_product import render
 from pilots.gemini_pilot import run
 from pilots.haiku_check import EXPECTED
 
@@ -17,6 +18,18 @@ class DeskTests(unittest.TestCase):
     @unittest.skipUnless(driver() or os.getenv("RUNNER_OS") == "Linux", "Local ChromeDriver missing")
     def test_real_chrome_rehearsal(self):
         self.assertEqual(rehearse(), "Проверено строк — 8. Сверить записи — 2, 3, 4, 7.")
+
+
+    def test_product_has_no_remote_sources(self):
+        page = render()
+        self.assertIn("connect-src 'none'",page)
+        self.assertIn("one@example.test",page)
+        for phrase in ("__SAMPLE__", "http://", "https://", "localStorage", "innerHTML", "fetch("):
+            self.assertNotIn(phrase,page)
+
+    @unittest.skipUnless(driver() or os.getenv("RUNNER_OS") == "Linux", "Local ChromeDriver missing")
+    def test_browser_upload_download_and_mobile(self):
+        self.assertEqual(inspect_product(),["8","4",["2","3","4","7"]])
 
 
 class GeminiTests(unittest.TestCase):
