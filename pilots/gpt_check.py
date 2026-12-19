@@ -32,7 +32,7 @@ def unique(pairs):
     return data
 
 
-def evaluate(data):
+def evaluate(data, *, orders=False):
     if data["model"] != MODEL:
         raise ValueError
     choice, = data["choices"]
@@ -46,6 +46,9 @@ def evaluate(data):
     if not n or not 0 < m <= LIMIT:
         raise ValueError
     answers = json.loads(msg["content"], object_pairs_hook=unique)
+    if orders:
+        from .order_exam import compare
+        return dict(**compare(answers), estimate_rub=str(cost), inputs=n, outputs=m)
     if type(answers) is not dict or answers.keys() != EXPECTED.keys():
         raise ValueError
     failed = [k for k,v in EXPECTED.items() if type(answers[k]) != type(v) or answers[k] != v]
@@ -53,9 +56,28 @@ def evaluate(data):
 
 
 def run(env):
-    if env.get("SKYNET_CLOUD_PILOT") != "approved-single-test" or not env.get("CLOUD_PILOT_KEY"):
+    mode = env.get("SKYNET_CLOUD_PILOT")
+    orders = mode == "approved-order-exam"
+    if mode not in ("approved-single-test", "approved-order-exam") or not env.get("CLOUD_PILOT_KEY"):
         return {"status":"disabled"}
-    body = json.dumps(dict(model=MODEL, messages=[{"role":"user","content":PROMPT}],
+    content = PROMPT
+    if orders:
+        from .order_exam import prompt
+        from pathlib import Path
+        if env.get("SKYNET_PROVIDER_CAP_VERIFIED") != "1" or not env.get("SKYNET_EXAM_DIR"):
+            return {"status":"disabled"}
+        content = prompt()
+        if len(content.encode("utf-8")) > 8192:
+            return {"status":"oversize"}
+        # Reserve before the network call, including ambiguous delivery failures.
+        try:
+            with (Path(env["SKYNET_EXAM_DIR"]) / "orders-v1.lock").open("x") as lock:
+                lock.write("reserved")
+                lock.flush()
+                os.fsync(lock.fileno())
+        except OSError:
+            return {"status":"blocked"}
+    body = json.dumps(dict(model=MODEL, messages=[{"role":"user","content":content}],
                            max_tokens=LIMIT, stream=False), ensure_ascii=False).encode()
     conn = http.client.HTTPSConnection("foundation-models.api.cloud.ru", timeout=45)
     try:
@@ -67,7 +89,7 @@ def run(env):
         raw = response.read(65537)
         if len(raw) > 65536:
             raise ValueError
-        return evaluate(json.loads(raw, object_pairs_hook=unique))
+        return evaluate(json.loads(raw, object_pairs_hook=unique), orders=orders)
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError,
             AttributeError, RecursionError, ArithmeticError):
         return {"status":"unverified"}
