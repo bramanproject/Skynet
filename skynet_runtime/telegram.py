@@ -125,6 +125,12 @@ class TelegramBot:
             return
 
         short = text.split(maxsplit=1)
+        csv_body = text.splitlines()[0].strip().casefold() == "email;amount"
+        if csv_body or short[0].lower().split("@")[0] == "/csv" or text.casefold() == "проверь таблицу":
+            from .crm_worker import process
+            body = short[1] if len(short) == 2 and text.startswith("/") else ""
+            self.send(chat_id, process(text if csv_body else body))
+            return
         if short[0] in ("/check", "/models"):
             from .model_choice import check, panel
             arg = short[1] if len(short) == 2 else ""
@@ -200,6 +206,7 @@ class TelegramBot:
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"

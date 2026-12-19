@@ -35,6 +35,22 @@ class Chat(unittest.TestCase):
         self.bot._handle({"message":{"message_id":n,"from":{"id":user},
             "chat":{"type":"private","id":user},"text":text,**extra}})
 
+    def test_local_only_even_with_chat(self):
+        data = "/csv\nemail;amount\nprivate@example.test;123"
+        self.send(data, user=55)
+        self.bot.send.assert_not_called()
+        self.send("/ai on")
+        self.send(data)
+        reply = self.bot.send.call_args.args[1]
+        self.assertIn("Без замечаний — 1", reply)
+        self.assertNotIn("private", reply)
+        self.send(data.split("\n",1)[1])
+        self.assertIn("Без замечаний", self.bot.send.call_args.args[1])
+        self.send(data, forward_origin={})
+        self.assertNotIn("Без замечаний", self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
     def test_private_conversation(self):
         self.assertFalse(self.s.funded_model_ready)
         self.send("/ai on")
@@ -125,3 +141,24 @@ class Chat(unittest.TestCase):
         self.assertIn("№234",report)
         self.assertNotIn("№123",report)
         self.http.assert_not_called()
+
+class CRMWorker(unittest.TestCase):
+    def test_demo(self):
+        from skynet_runtime.crm_worker import process
+        out = process("demo")
+        self.assertIn("Проверить — 4", out)
+        for row in ["формат адреса — 2", "Нет суммы — 4", "Повтор адреса — 3, 7"]:
+            self.assertIn(row, out)
+        self.assertNotIn("@", out)
+
+    def test_multiple_flags_one_record(self):
+        from skynet_runtime.crm_worker import process
+        out = process("email;amount\n;0\na@example.test;123,50")
+        self.assertIn("Проверить — 1", out)
+        self.assertIn("Нет адреса — 1", out)
+        self.assertIn("Проверь сумму — 1", out)
+
+    def test_invalid_format(self):
+        from skynet_runtime.crm_worker import process, HELP
+        for text in ("", "x"*4001, "email;amount\n\"broken", "email;amount\n", "abc"):
+            self.assertEqual(process(text), HELP)
