@@ -1,5 +1,8 @@
 """Private release of a single reproducible product, never arbitrary model content."""
 import base64
+from contextlib import closing
+from datetime import datetime, timezone
+import sqlite3
 import hashlib
 import http.client
 import json
@@ -31,6 +34,21 @@ def runtime(store):
             +" Управление инфраструктурой через API не подключено.\n"+access())
 
 
+def verify_backup(store):
+    from .backup import _readonly, verify_database
+    day = datetime.now(timezone.utc).date().isoformat()
+    root = store.path.parent/"backups"
+    path = root/f"skynet-{day}.sqlite3"
+    try:
+        if root.is_symlink() or path.is_symlink() or not path.is_file():
+            return "За сегодня по UTC нет доступной резервной копии."
+        with closing(_readonly(path)) as db:
+            verify_database(db)
+        return f"Копия SQLite за {day} UTC проверена. Целостность и связи таблиц в порядке. Восстановление не запускалось."
+    except (OSError,RuntimeError,sqlite3.Error):
+        return "Не удалось подтвердить целостность копии. Рабочая база не изменена."
+
+
 def _commit(payload,sha):
     body = {"branch":{"repositoryNameWithOwner":_REPO,"branchName":_BRANCH},
             "expectedHeadOid":sha,"message":{"headline":"Build standalone Linevia CRM from verified template"},
@@ -57,6 +75,8 @@ def _commit(payload,sha):
 def handle(store,settings,owner,phrase):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError
+    if phrase in {"проверь резервную копию","проверь бэкап","проверь резервную копию на railway","/backupcheck"}:
+        return verify_backup(store)
     if phrase in {"проверь railway","проверь рилвэй","статус railway","проверь github","/runtime"}:
         return runtime(store)
     confirm = re.fullmatch(r"подтверждаю github ([a-f0-9]{12})",phrase)

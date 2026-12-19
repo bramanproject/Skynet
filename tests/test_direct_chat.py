@@ -194,7 +194,9 @@ class Chat(unittest.TestCase):
                 "То есть ты и строить на гитхабе не можешь? И строить скайнет не можешь? И развиваться сам не можешь?"),2):
                 self.send(phrase,n)
                 answer = self.bot.send.call_args.args[1]
-                for required in ("Agent.run_job","a"*12,"Права записи нет","Мастерская выключена"):
+                if n==3:
+                    self.assertIn("Мастерская выключена",answer)
+                for required in ("Agent.run_job","a"*12,"Права записи нет"):
                     self.assertIn(required,answer)
         self.assertIsNone(self.store.next_job())
         self.http.assert_not_called()
@@ -235,6 +237,19 @@ class Chat(unittest.TestCase):
         self.assertTrue(workshop.state(self.store,42)["enabled"])
         self.send("Останови мастерскую?",8)
         self.assertTrue(workshop.state(self.store,42)["enabled"])
+
+    def test_backup_check_read_only(self):
+        self.send("Проверь резервную копию на Railway")
+        self.assertIn("нет доступной",self.bot.send.call_args.args[1])
+        target = self.store.create_backup()
+        before = target.read_bytes()
+        self.send("Проверь бэкап",2)
+        self.assertIn("Целостность",self.bot.send.call_args.args[1])
+        self.assertEqual(target.read_bytes(),before)
+        target.write_bytes(b"not sqlite")
+        self.send("Проверь резервную копию",3)
+        self.assertIn("Не удалось",self.bot.send.call_args.args[1])
+        self.http.assert_not_called()
 
     def test_owner_snapshot(self):
         from skynet_runtime.workshop import desktop

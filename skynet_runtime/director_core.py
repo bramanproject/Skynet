@@ -223,8 +223,11 @@ def capability_reply(store,settings,owner,phrase):
     sample = code_panel(settings,owner,"agent.py Agent.run_job")
     symbol = next((line for line in sample.splitlines() if line.startswith("Agent.run_job · ")),None)
     LOG.info("Code route capability modules=%d symbol=%s",len(modules),bool(symbol))
-    return ("В установленной версии вижу код. Модулей Python — "+str(len(modules))+". "
-            +("Проверил agent.py — "+symbol+"." if symbol else "Не удалось проверить Agent.run_job.")
-            +"\nВерсия "+(installed_revision()[:12] or "не определена")+". Могу читать фрагменты без литералов и комментариев."
-            +"\n\n"+access()+"\n\n"+workshop.status(store,owner)
-            +"\nСобираю Linevia из шаблона на сервере. Самостоятельно менять свой движок или обучать модель пока не умею.")
+    summary = ("В установленной версии вижу код. Модулей Python — "+str(len(modules))+". "
+               +("Проверил agent.py — "+symbol+"." if symbol else "Не удалось проверить Agent.run_job.")
+               +"\nВерсия "+(installed_revision()[:12] or "не определена")+". Могу читать фрагменты без литералов и комментариев.")
+    if re.search(r"строить|развиваться|саморазви",phrase):
+        return (access()+"\n\n"+workshop.status(store,owner)
+                +"\nСобираю Linevia из шаблона на сервере. Самостоятельно менять свой движок или обучать модель пока не умею."
+                +"\n\n"+summary)
+    return summary+"\n"+access()+"\nМожно спросить «Объясни, как работает Agent.run_job в agent.py»."

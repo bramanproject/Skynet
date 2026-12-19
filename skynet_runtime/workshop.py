@@ -82,7 +82,8 @@ def tick(store,settings,owner):
         store.db.execute("BEGIN IMMEDIATE")
         if store.is_paused() or state(store,owner)!=before:
             return
-        if result.get("error") or before.get("digest")!=result.get("digest"):
+        if (result.get("error") or before.get("digest")!=result.get("digest")
+                or before.get("revision")!=result.get("revision")):
             LOG.info("Build cycle valid=%s",not result.get("error"))
         before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
         _save(store,owner,before)
