@@ -89,6 +89,9 @@ def main():
     )
     log = logging.getLogger("skynet")
     store = Store(s.db_path)
+    from .director_core import installed_revision, installed_modules
+    log.info("Runtime revision=%s modules=%d default_data_path=%s",
+             installed_revision() or "unknown",len(installed_modules()),s.db_path=="/data/skynet.sqlite3")
     if s.director_trial:
         store.trial_backup()
         log.info("Director trial verified local backup before worker startup")

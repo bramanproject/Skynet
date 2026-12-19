@@ -180,6 +180,11 @@ class TelegramBot:
             self.send(chat_id, manual_score(text[6:] if text.startswith("/score") else text))
             return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
+        from .director_core import code_panel, code_question
+        query = arg if local_command.split("@")[0]=="/code" else code_question(phrase)
+        if query is not None:
+            self.send(chat_id,code_panel(self.s,user_id,query))
+            return
         text = _LOCAL.get(phrase, text)
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
@@ -281,7 +286,7 @@ class TelegramBot:
                 "/tools — находки с Хабра и Hacker News\n"
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
-                "/desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"

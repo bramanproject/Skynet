@@ -1,4 +1,7 @@
 """Provider-independent director instructions and local, owner-only records."""
+import ast
+import os
+from pathlib import Path
 import re
 
 MISSION = "Постоянная цель — зарабатывать на выполненных заказах. Развивай самостоятельность и проверяемые навыки. Пульт готовит предложения в /sales, оплату проверяют по учёту."
@@ -6,6 +9,9 @@ MODEL_POLICY = ("Модель можно заменить. Сравнивай к
                 "риску ошибок, цене и скорости. Смена поставщика требует отдельного решения.")
 SYSTEM = ("Ты Skynet, помощник владельца по продажам и выполнению заказов. Отвечай по-русски, кратко и конкретно. "
           + MISSION + " " + MODEL_POLICY + " " +
+          "Проект bramanproject/Skynet. Пульт локально проверяет установленную версию через /code, "
+          "список модулей через /code files и определения через /code agent.py. "
+          "Ты не читаешь актуальную ветку GitHub и не меняешь файлы. Не выдумывай результат проверки. "
           "Отличай реальные результаты от планов. Разбирай затраты, риски и следующий полезный шаг. "
           "Ты можешь советовать и готовить текст. Инструментов и прав на публикацию, платежи, "
           "переписку с клиентами или изменение систем нет. Не обещай выполнение. Не запрашивай секреты. "
@@ -65,3 +71,96 @@ def memory(store, owner, command, arg, message_id):
         lines.append("Пока нет записей.")
     lines.append("/goal и текст — цель. /decision и текст — решение. /forget и номер — убрать запись.")
     return "\n".join(lines)
+
+
+# Introspect the installed package only. Queries never become filesystem paths.
+_PACKAGE = Path(__file__).resolve().parent
+_REPO = "bramanproject/Skynet"
+_PY_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}\.py")
+_BRANCH = "reconcile/0.4.0-security-hardening-current"
+
+
+def installed_revision():
+    sha = os.getenv("RAILWAY_GIT_COMMIT_SHA","")
+    return sha if re.fullmatch("[0-9a-f]{40}",sha) else ""
+
+
+def installed_modules():
+    return {p.name:p for p in sorted(_PACKAGE.glob("*.py"))
+            if _PY_NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file()}
+
+
+def module_outline(path):
+    """Show locations of definitions, never literals, comments, credentials or code bodies."""
+    with path.open("rb") as source:
+        data = source.read(256001)
+    if len(data)>256000:
+        raise ValueError
+    tree = ast.parse(data.decode("utf-8"))
+    lines = {}
+    for node in tree.body:
+        if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+            lines[node.name] = node.lineno
+            if isinstance(node,ast.ClassDef):
+                for child in node.body:
+                    if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)):
+                        lines[node.name+"."+child.name] = child.lineno
+    return lines
+
+
+def code_panel(settings,owner,arg=""):
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError
+    sha = installed_revision()
+    branch = os.getenv("RAILWAY_GIT_BRANCH","")
+    modules = installed_modules()
+    header = [f"{_REPO} · установленная копия",
+              "Версия " + (sha[:12] if sha else "не указана средой запуска")]
+    if branch in (_BRANCH,"main"):
+        header.append("Ветка "+branch)
+    if not arg:
+        from .market import enabled
+        header.extend([f"Модулей Python в skynet_runtime — {len(modules)}. Лент настроено — {len(enabled(settings))}.",
+            "Личный диалог — direct_chat.py. Проверка проектов — desk_loop.py. Сбор — market.py.",
+            "Читаю структуру установленной копии. Изменения на GitHub после установки не вижу. Права записи нет.",
+            "/code files · /code agent.py · /code agent.py Agent.run_job"])
+        if sha:
+            header.append(f"https://github.com/{_REPO}/commit/{sha}")
+    elif arg.casefold()=="files":
+        header.append("Модули skynet_runtime без __init__.py\n"+" · ".join(modules))
+    else:
+        parts = arg.split()
+        if len(parts) not in (1,2) or parts[0].removeprefix("skynet_runtime/") not in modules:
+            return "Выбери модуль из /code files. Например, /code agent.py"
+        name = parts[0].removeprefix("skynet_runtime/")
+        try:
+            lines = module_outline(modules[name])
+        except (OSError,ValueError,SyntaxError,RecursionError):
+            return "Не удалось проверить модуль установленной версии."
+        symbol = parts[1] if len(parts)==2 else None
+        if symbol and symbol not in lines:
+            return "Такого определения нет. Список — /code "+name
+        header.append(f"skynet_runtime/{name} · определений {len(lines)}")
+        items = [symbol] if symbol else list(lines)
+        header.extend(f"{key} · строка {lines[key]}" for key in items[:30])
+        if len(items)>30:
+            header.append("Показаны первые 30. Найти по имени — /code "+name+" Класс.метод")
+        if sha:
+            anchor = f"#L{lines[symbol]}" if symbol else ""
+            header.append(f"https://github.com/{_REPO}/blob/{sha}/skynet_runtime/{name}{anchor}")
+    return "\n".join(header)
+
+
+def code_question(phrase):
+    if phrase in {"какая у тебя версия","какая версия запущена","покажи свою версию",
+                  "ты видишь свой код","ты видишь свой github","как ты устроен",
+                  "у тебя есть доступ к github","какая ветка запущена","покажи свой код"}:
+        return ""
+    if phrase in {"какие у тебя файлы","покажи свои файлы","покажи свои модули"}:
+        return "files"
+    if (not phrase.startswith("/") and len(phrase)<200
+            and re.search(r"\b(?:твой|твоего|своего|свой|тебя|видишь|можешь|имеешь|запущен)\b",phrase)
+            and re.search(r"\b(?:github|гитхаб[аеу]?|репозитори[йяюе]|исходники|исходный код)\b",phrase)):
+        return ""
+    found = re.fullmatch(r"(?:покажи|проверь|что в|что есть в|какие функции в) (?:файле? )?((?:skynet_runtime/)?[a-z][a-z0-9_]*\.py)",phrase)
+    return found[1] if found else None

@@ -39,6 +39,44 @@ class DirectorCore(unittest.TestCase):
             return self.bot.send.call_args.args[1]
         return ""
 
+    def test_installed_code_without_api_or_dialogue(self):
+        self.store.set_chat_access(42,False)
+        sha = "a"*40
+        with patch.dict(os.environ,{"RAILWAY_GIT_COMMIT_SHA":sha,"RAILWAY_GIT_BRANCH":"main"}):
+            self.assertIn("/commit/"+sha,self.send("Какая версия запущена?"))
+            self.assertIn("Права записи нет",self.send("У тебя есть доступ к своему Гитхабу?"))
+            self.assertIn("agent.py",self.send("Покажи свои файлы"))
+            self.assertIn("Agent.run_job",self.send("Что в файле agent.py?"))
+            result = self.send("/code skynet_runtime/agent.py Agent.run_job")
+            self.assertIn("/blob/"+sha+"/skynet_runtime/agent.py#L",result)
+            self.assertNotIn("SYSTEM_PROMPT",result)
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_code_owner_boundary_and_no_path_or_env_disclosure(self):
+        self.assertEqual(self.send("/code",owner=77),"")
+        self.assertNotIn("bramanproject",self.send("/code",forward_origin={}))
+        with patch.dict(os.environ,{"RAILWAY_GIT_COMMIT_SHA":"untrusted","RAILWAY_GIT_BRANCH":"untrusted"}):
+            self.assertNotIn("untrusted",self.send("/code"))
+        for arg in ("../agent.py","/etc/passwd",".env","skynet_runtime/../store.py",
+                    "agent.py __dict__","agent.py Agent.run_job()","agent.py more text"):
+            self.assertNotIn("строка ",self.send("/code "+arg))
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_code_no_import_symlinks_or_literals(self):
+        root = Path(self.path).parent
+        (root/"sample.py").write_text('raise Exception("never run")\ndef read(): return "private"')
+        (root/"link.py").symlink_to(root/"sample.py")
+        (root/"broken.py").write_text("private !")
+        with patch("skynet_runtime.director_core._PACKAGE",root):
+            self.assertNotIn("link.py",self.send("/code files"))
+            result = self.send("/code sample.py")
+            self.assertIn("read · строка 2",result)
+            self.assertNotIn("private",result)
+            self.assertIn("Не удалось",self.send("/code broken.py"))
+        self.http.assert_not_called()
+
     def test_local_memory_and_live_plan(self):
         self.send("/Goal Найти студию для пилота")
         self.send("Запомни: Договорились про демонстрацию")
