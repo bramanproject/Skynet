@@ -1,5 +1,9 @@
 # SKYNET 0.4.0 — live status
 
+## 2026-12-19 · SYNTX feasibility
+
+[Haiku study](research/SYNTX_2026-12-19.md) and offline ten-case manual test added. Unlimited chat does not establish unattended API access. Seek written confirmation from SYNTX before integration. No model result, external contact, secret access, billing or deployment. Production unchanged.
+
 ## 2026-12-19 · Public community feeds live
 
 Railway 2ecee159-9f70-44b4-b27e-e23118f88b2f SUCCESS at ad28d9869cc9d298e07564f7225844db17c27d24. CI 50394424605, 192 local tests. SKYNET_COMMUNITY_FEEDS=1. Logs verified 39 Habr entries (15 retained) and 30 Hacker News entries (5 retained), local backup, Telegram enabled, funded model off. Five Telegram polling URLErrors observed, no confirmed /tools round trip. Check delivery and subsequent refresh. See [community findings](research/COMMUNITY_2026-12-19.md). No registrations, paid activity, model activation or installation of third-party tools.
