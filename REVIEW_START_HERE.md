@@ -1,5 +1,9 @@
 # SKYNET — вход для независимого ревью (18.12.2026)
 
+## 2026-12-19 · Public community feeds live
+
+Railway 2ecee159-9f70-44b4-b27e-e23118f88b2f SUCCESS at ad28d9869cc9d298e07564f7225844db17c27d24. CI 50394424605, 192 local tests. SKYNET_COMMUNITY_FEEDS=1. Logs verified 39 Habr entries (15 retained) and 30 Hacker News entries (5 retained), local backup, Telegram enabled, funded model off. Five Telegram polling URLErrors observed, no confirmed /tools round trip. Check delivery and subsequent refresh. See [community findings](research/COMMUNITY_2026-12-19.md). No registrations, paid activity, model activation or installation of third-party tools.
+
 ## 2026-12-19 · Free inference research
 
 [Free model routes](research/FREE_MODEL_ROUTES_2026-12-19.md) records the Cloudflare Workers Free GPT-OSS quota estimate, OpenRouter GLM 5.3 fallback and empty GPT-OSS free endpoint list on OpenRouter. Public research only. No live inference, new connection, expense, deployment or approval. Verify owner account eligibility and free-only billing before any synthetic pilot. Do not reuse a key across providers.
