@@ -15,6 +15,7 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 _LOCAL = {
     "как дела у компании": "/overview", "как дела у скайнета": "/overview",
     "отчет инвестору": "/overview", "что у нас": "/overview",
+    "тренды": "/radar", "каналы": "/media",
     "дневник": "/diary", "результаты канала": "/funnel",
     "покажи пост": "/post", "проверь канал": "/channel",
     "что с сервером": "/status", "как работает скайнет": "/status",
@@ -145,6 +146,12 @@ class TelegramBot:
         elif command in ("/funnel", "/stats"):
             from .diary import funnel
             self.send(chat_id, funnel(self.store, user_id, arg.strip() if command == "/stats" else None))
+        elif command in ("/media", "/radar"):
+            from .editorial import directory, radar
+            self.send(chat_id, directory() if command == "/media" else radar(self.store, self.s))
+        elif command == "/post" and arg.strip() == "meme":
+            from .editorial import MEME
+            self.send(chat_id, "Архивный пример · 18.12.2026 · без публикации\n\n" + MEME)
         elif command == "/post":
             from .channel import POSTS
             body = POSTS.get(arg.strip() or "crm")
@@ -165,6 +172,7 @@ class TelegramBot:
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/overview — как дела у компании?\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
+                "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
                 "/diary — семь выпусков · /funnel — результаты канала\n"
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"

@@ -193,3 +193,15 @@ class PrivatePanel(unittest.TestCase):
             self.assertIn("строк", self.bot.send.call_args.args[1])
         self.assertIsNone(self.store.next_job())
         api.assert_not_called()
+
+    @patch("skynet_runtime.channel.api")
+    def test_editor_only(self, api):
+        self.setup_bot("42")
+        for command in ["каналы", "тренды", "/post meme"]:
+            self.message(command, uid=17)
+        self.bot.send.assert_not_called()
+        for command, snippet in [("каналы", "DNative"), ("тренды", "RSS"), ("/post meme", "6–7")]:
+            self.message(command)
+            self.assertIn(snippet,self.bot.send.call_args.args[1])
+        api.assert_not_called()
+        self.assertIsNone(self.store.next_job())

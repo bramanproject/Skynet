@@ -95,3 +95,28 @@ class Feeds(unittest.TestCase):
         bot.send.assert_called_once()
         self.assertEqual(bot.send.call_args.args[0],42)
         self.assertIsNone(self.db.next_job())
+
+    def test_editor_desk_excludes_old_and_duplicate_stories(self):
+        from skynet_runtime.editorial import radar
+        fake = Mock()
+        def row(hours):
+            return {"fetched_at":(self.now-timedelta(hours=hours)).isoformat(),
+                    "evidence_text":json.dumps({"items":[["ИИ","32","AI"],["Автоматизация","33","CRM"]]})}
+        fake.feed_snapshot.side_effect = [row(1), row(25)]
+        result = radar(fake, self.s, self.now)
+        self.assertIn("item?id=33",result)
+        self.assertIn("нет проверки за сутки",result)
+        self.assertNotIn("articles/",result)
+        fake.feed_snapshot.side_effect = [row(1),row(1)]
+        result = radar(fake, self.s,self.now)
+        self.assertEqual(result.count("CRM"),1)
+        self.assertIn("/articles/32/",result)
+
+    def test_directory_and_drafts(self):
+        from skynet_runtime.editorial import directory
+        from skynet_runtime.channel import POSTS
+        links = [l.split()[-1] for l in directory().splitlines() if 'https://' in l]
+        self.assertEqual(len(set(links)),15)
+        self.assertNotIn("meme", POSTS)
+        self.assertNotIn("3 000",POSTS["7"])
+        self.assertNotIn("ОБРАЗЕЦ",POSTS["5"])
