@@ -52,3 +52,10 @@ class ChannelTests(TestCase):
         self.api.side_effect = self.checks + [dict(chat=self.checks[1],message_id=91)]
         self.assertEqual(publish_once("margin",self.directory),91)
         self.assertEqual(next(self.directory.iterdir()).read_text(),"pending\n91")
+
+    def test_comment_request_requires_linked_group(self):
+        for slug in ("3", "5", "7"):
+            self.api.side_effect = self.checks
+            with self.assertRaisesRegex(ValueError, "discussion"):
+                publish_once(slug, self.directory)
+        self.assertFalse(list(self.directory.iterdir()))

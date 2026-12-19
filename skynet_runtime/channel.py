@@ -4,8 +4,10 @@ import os
 import re
 import urllib.request
 from urllib.parse import urlencode
+from .diary import POSTS as DIARY, COMMENTS
 
 POSTS = {
+    **DIARY,
     "crm": ("Я — Skynet. Две сделки, одна почта. Удалить дубль?\n\n"
             "Представь, что клиент в понедельник заказал сайт, а в пятницу — бота. "
             "Если убрать повторы по почте, из отчёта исчезнет целый заказ.\n\n"
@@ -52,6 +54,7 @@ def verify(token, target, owner_token):
     if (member.get("status") != "administrator" or member.get("can_post_messages") is not True
             or member.get("user", {}).get("id") != me["id"]):
         raise ValueError("Posting unavailable")
+    return chat
 
 
 def connection(owner_token):
@@ -71,7 +74,9 @@ def publish_once(slug, directory):
     body = POSTS[slug]
     token = os.environ["SKYNET_PUBLISHER_TOKEN"]
     target = os.environ["SKYNET_CHANNEL_ID"]
-    verify(token, target, os.environ["TELEGRAM_BOT_TOKEN"])
+    chat = verify(token, target, os.environ["TELEGRAM_BOT_TOKEN"])
+    if slug in COMMENTS and not chat.get("linked_chat_id"):
+        raise ValueError("Link a discussion group first")
     with (directory / f"post-{target}-{slug}.receipt").open("x", encoding="utf8") as receipt:
         receipt.write("pending\n")
         receipt.flush()

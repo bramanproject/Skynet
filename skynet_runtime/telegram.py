@@ -15,6 +15,7 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 _LOCAL = {
     "как дела у компании": "/overview", "как дела у скайнета": "/overview",
     "отчет инвестору": "/overview", "что у нас": "/overview",
+    "дневник": "/diary", "результаты канала": "/funnel",
     "покажи пост": "/post", "проверь канал": "/channel",
     "что с сервером": "/status", "как работает скайнет": "/status",
     "как дела": "/status", "статус": "/status",
@@ -134,10 +135,20 @@ class TelegramBot:
             from datetime import datetime, timezone
             from .director import snapshot
             self.send(chat_id, snapshot(self.store, self.s, user_id, datetime.now(timezone.utc)))
+        elif command == "/reply":
+            from .diary import REPLIES
+            self.send(chat_id, "Черновик ответа · не отправлен клиенту\n\n" +
+                      REPLIES.get(arg.strip().casefold(), "/reply образец или /reply проверка"))
+        elif command == "/diary":
+            from .diary import menu
+            self.send(chat_id, menu())
+        elif command in ("/funnel", "/stats"):
+            from .diary import funnel
+            self.send(chat_id, funnel(self.store, user_id, arg.strip() if command == "/stats" else None))
         elif command == "/post":
             from .channel import POSTS
             body = POSTS.get(arg.strip() or "crm")
-            self.send(chat_id, "Черновик · публикации не было\n\n" + body if body else "Доступны /post crm и /post margin.")
+            self.send(chat_id, "Черновик · публикации не было\n\n" + body if body else "Серия — /diary. Ещё доступны /post crm и /post margin.")
         elif command == "/channel":
             from .channel import connection
             self.send(chat_id, connection(self.s.telegram_bot_token))
@@ -154,6 +165,7 @@ class TelegramBot:
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/overview — как дела у компании?\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
+                "/diary — семь выпусков · /funnel — результаты канала\n"
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"

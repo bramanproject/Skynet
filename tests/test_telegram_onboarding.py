@@ -151,3 +151,45 @@ class PrivatePanel(unittest.TestCase):
             self.message("/post publish")
             self.message("/publish")
         api.assert_not_called()
+
+    @patch("skynet_runtime.channel.api")
+    def test_diary_previews(self, api):
+        self.setup_bot("42")
+        self.message("Дневник")
+        self.assertIn("/post 7", self.bot.send.call_args.args[1])
+        for i in range(1,8):
+            self.message(f"/post {i}")
+            text = self.bot.send.call_args.args[1]
+            self.assertIn(f"{i}/7",text)
+            self.assertLess(len(text),1800)
+        api.assert_not_called()
+
+    def test_funnel_replaces_and_sums(self):
+        self.setup_bot("42")
+        for body in ["/stats 5 12 1 1 0","/stats 5 120 5 3 1","/stats 7 80 2 1 0","/funnel"]:
+            self.message(body)
+        result = self.bot.send.call_args.args[1]
+        self.assertIn("Всего · 200 / 7 / 4 / 1",result)
+        self.assertIn("20.0",result)
+        self.assertEqual(self.store.financial_summary("RUB")["confirmed_inflows_minor"],0)
+        self.assertEqual(self.store.diary_counts(421),{})
+
+    def test_funnel_rejects_invalid_input(self):
+        self.setup_bot("42")
+        for body in ["/stats 0 50 2 1 1","/stats 1 50 2 1 2","/stats 5 5 1 2 0",
+                     "/stats 7 55 1 1 1 name","/stats 5 30 1 1 -1"]:
+            self.message(body)
+        self.message("/stats 5 30 1 1 1",uid=17)
+        self.message("/stats 5 30 1 1 1",forward_origin={})
+        self.assertEqual(self.store.diary_counts(42),{})
+        self.assertEqual(self.store.diary_counts(17),{})
+
+    @patch("skynet_runtime.channel.api")
+    def test_replies_are_private_templates(self, api):
+        self.setup_bot("42")
+        for word in ["ОБРАЗЕЦ", "ПРОВЕРКА"]:
+            self.message("/reply " + word)
+            self.assertIn("не отправлен", self.bot.send.call_args.args[1])
+            self.assertIn("строк", self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+        api.assert_not_called()

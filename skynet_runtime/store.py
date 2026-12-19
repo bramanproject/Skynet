@@ -1273,3 +1273,13 @@ class Store:
         with self._db_lock:
             self.db.execute("INSERT INTO settings(key,value) VALUES('paused',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",('1' if paused else '0',)); self.db.commit()
     def close(self): self.db.close()
+
+    def set_diary_counts(self, owner, post, values):
+        with self._db_lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                            (f"diary:{owner}:{post}", json.dumps(values)))
+
+    def diary_counts(self, owner):
+        with self._db_lock:
+            return {int(k.split(":")[-1]): json.loads(v) for k, v in self.db.execute(
+                "SELECT key,value FROM settings WHERE key GLOB ?", (f"diary:{owner}:[1-7]",))}
