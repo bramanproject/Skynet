@@ -1531,6 +1531,13 @@ class Store:
                             (json.dumps(snapshot),))
             return True
 
+    def probe_status(self, owner, key):
+        with self._db_lock:
+            row = self.db.execute(
+                "SELECT id,status FROM jobs WHERE kind='work_probe' AND owner_telegram_user_id=? AND idempotency_key=?",
+                (owner,key)).fetchone()
+            return dict(row) if row else None
+
     def sales_snapshot(self, owner):
         with self._db_lock:
             row = self.db.execute("SELECT value FROM settings WHERE key=?",(f"sales:v1:{owner}",)).fetchone()

@@ -40,6 +40,7 @@ class Settings:
     community_feeds: bool = False
     project_feed: bool = False
     extra_feeds: tuple = ()
+    probe_model: bool = False
 
     @classmethod
     def from_env(cls):
@@ -57,7 +58,8 @@ class Settings:
                    os.getenv("SKYNET_COMMUNITY_FEEDS","0").strip()=="1",
                    os.getenv("SKYNET_PROJECT_FEED","0").strip()=="1",
                    tuple(key for key in ("wl","dev","contract","him") if key in os.getenv("SKYNET_EXTRA_PROJECT_FEEDS","").split(","))
-                   + (("wwr",) if os.getenv("SKYNET_WWR_FEED","0").strip()=="1" else ()))
+                   + (("wwr",) if os.getenv("SKYNET_WWR_FEED","0").strip()=="1" else ()),
+                   probe_model=os.getenv("SKYNET_PROBE_MODEL","0").strip()=="1")
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)

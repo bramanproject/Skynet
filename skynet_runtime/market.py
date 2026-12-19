@@ -9,7 +9,7 @@ import logging
 import re
 from xml.etree import ElementTree as ET
 
-from . import wwr, market_window
+from . import wwr, market_window, work_probe
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
@@ -111,7 +111,7 @@ def parse(body, now, feed="fl"):
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern, text)]
         budget = BUDGET.search(_plain(title))
         rub = int(budget[1].replace(" ", "")) if budget else 0
-        selected[number] = dict(url=url, at=when, topics=topics, rub=rub,
+        selected[number] = dict(url=url, at=when, topics=topics, rub=rub, probe=work_probe.signals(text),
                                 in_title=any(re.search(p, _plain(title)) for p, _, _ in TOPICS))
     stats = dict(read=len(items), links=len(seen), dated=len(valid), fresh=len(fresh), match=len(selected))
     return stats, seen, selected
@@ -202,7 +202,7 @@ def parse_jobs(text, now, feed="dev"):
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
         outcomes[number] = "match" if topics else "topic"
         if topics:
-            selected[number] = dict(url=url,at=when,expires=expiry,topics=topics,rub=0,
+            selected[number] = dict(url=url,at=when,expires=expiry,topics=topics,rub=0,probe=work_probe.signals(full),
                                     in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
     return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected),
                 outcomes=dict(Counter(outcomes.values()))), seen, selected

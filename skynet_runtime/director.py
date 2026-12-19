@@ -24,6 +24,10 @@ def review(store, settings, owner, now):
         lines.append(f"Автопоиск · в отборе {len(matches)} за 48 часов. Заказы — /work. Предложения — /sales.")
         lines.append(headline(daily_stats(store,settings,now)))
         lines.extend(headlines)
+        from .work_probe import overview as probe_overview
+        checks = probe_overview(store,settings,owner,now)
+        if checks:
+            lines.append(checks)
     if store.is_paused():
         action = "Запуск задач на паузе. Проверь очередь перед возобновлением."
     elif candidates:

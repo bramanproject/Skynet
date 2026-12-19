@@ -188,6 +188,11 @@ def panel(store,settings,owner,arg="",now=None):
             kind = "Контрактная вакансия" if n.startswith(("c","h","r")) else "Проект"
             lines.append(f"{kind} · {offer['topic']} · /sales {n}")
             if n==choice:
+                from .work_probe import key, progress
+                check = store.probe_status(owner,key(owner,offer["signature"]))
+                if check:
+                    status = progress(store,owner,offer["signature"])
+                    lines.append(f"Учебная проверка · {status} · /result {check['id']}")
                 if n.startswith("r"):
                     lines.append("Источник · We Work Remotely")
                 lines += [row["url"], "Первый этап · "+offer["step"],

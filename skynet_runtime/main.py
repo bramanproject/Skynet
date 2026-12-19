@@ -184,6 +184,8 @@ def main():
             try:
                 from .sales import update as prepare_sales
                 prepare_sales(store,s,now)
+                from .work_probe import schedule as schedule_probes
+                schedule_probes(store,s,now)
             except Exception as exc:
                 log.warning("Sales cycle failed type=%s",type(exc).__name__)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()

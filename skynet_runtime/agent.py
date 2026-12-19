@@ -157,6 +157,9 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "work_probe":
+            from .work_probe import execute
+            return execute(self.store,self.settings,job,self.model)
         if job["kind"] == "project_rss":
             from .market import collect
             return collect(self.store, self.settings, job, datetime.now(timezone.utc))
