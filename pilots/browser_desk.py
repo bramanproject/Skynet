@@ -75,10 +75,11 @@ def _session(product,workspace=None,*,batch_data=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    with tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
+    # Chrome disallows downloads directly to the Linux home directory.
+    with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as scratch, subprocess.Popen(
             [binary, f"--port={port}"], stdout=subprocess.DEVNULL,
             env={**{k:os.environ[k] for k in ("PATH","LANG","LC_ALL","SYSTEMROOT") if k in os.environ},
-                 "HOME":scratch,"TMPDIR":scratch}) as process:
+                 "HOME":home,"TMPDIR":home}) as process:
         session = ""
         def call(method, path, data=None):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=18)
@@ -145,6 +146,10 @@ def _session(product,workspace=None,*,batch_data=None):
                     call("DELETE","")
             finally:
                 process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
 
 
 def _test_product(call,element,folder):
