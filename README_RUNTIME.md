@@ -124,3 +124,9 @@ SKYNET_COMMUNITY_FEEDS=1 explicitly opts into two fixed RSS URLs (Hacker News fr
 Функция channel.publish_once предназначена для отдельного запуска оператором после разрешения на конкретный пост. В планировщике вызова нет. Использовать один постоянный каталог на томе /data. При наличии квитанции без ID проверить канал вручную, повторно не отправлять. Подключение к реальному каналу не проверено.
 
 See [Director memory, measurements and model comparisons](pilots/DIRECTOR_QUALITY.md).
+
+## Public project queue
+
+Set SKYNET_PROJECT_FEED=1 to check the FL.ru project RSS independently of the daily articles. One fixed public HTTPS URL, no redirects, logins, linked pages, cookies or model. Single reservation every 30 minutes or longer, no replay of stale jobs, /pause and /resume respected. Denied access, HTML or a redirect stops the collector until reviewed. Other errors back off up to six hours. /work shows the last check and up to three candidates published within 48 hours. /work NUMBER shows the local sample scope and draft. /work NUMBER + promotes, - hides and 0 clears a vote. Up to 100 ratings per owner influence only local ordering. No weight updates or autonomous contact. RSS summaries can be incomplete, check the original scope, status and response cost.
+
+The rolling SQLite cache keeps up to 160 candidate URLs, dates, topic labels and numeric ruble budgets from titles. No RSS descriptions go into storage, dialogue or notifications. No data goes to the general fetch tool. The startup dialogue audit counts completed and failed jobs and fully accepted Telegram sends across up to 100 terminal private turns over 30 days. It cannot verify reading or substantive quality. No chat bodies are logged by this audit.

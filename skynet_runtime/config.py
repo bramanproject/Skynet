@@ -38,6 +38,7 @@ class Settings:
     deepseek_key: str = field(default="", repr=False)
 
     community_feeds: bool = False
+    project_feed: bool = False
 
     @classmethod
     def from_env(cls):
@@ -52,7 +53,8 @@ class Settings:
                    frozenset(hosts), tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_COMMERCIAL_SOURCES", "").splitlines() if x.strip()))[:3], _float("OPENAI_MONTHLY_BUDGET_USD", 0),
                    tuple(dict.fromkeys(x.strip() for x in os.getenv("SKYNET_EVIDENCE_SOURCES", "").splitlines() if x.strip()))[:5],
                    os.getenv("SKYNET_CACHED_DIGEST", "0").strip() == "1", os.getenv("DEEPSEEK_API_KEY","").strip(),
-                   os.getenv("SKYNET_COMMUNITY_FEEDS","0").strip()=="1")
+                   os.getenv("SKYNET_COMMUNITY_FEEDS","0").strip()=="1",
+                   os.getenv("SKYNET_PROJECT_FEED","0").strip()=="1")
 
     @property
     def model_ready(self): return bool(self.openai_api_key and self.openai_model)

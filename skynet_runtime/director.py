@@ -15,16 +15,28 @@ def review(store, settings, owner, now):
     cash = store.financial_summary("RUB")
     lines = ["Skynet · план работы", f"Карточек за сегодня по UTC — {len(cards)}. По профилю — {len(candidates)}.",
              f"Новых пересылок за сутки — {activity['received']}. Предложений на рассмотрении — {pending}."]
+    market = getattr(settings, "project_feed", False)
+    if market:
+        from .market import headline, shortlist
+        state = store.market_state()
+        matches = shortlist(state, owner, now)
+        lines.append(headline(state, owner, now))
     if store.is_paused():
         action = "Запуск задач на паузе. Проверь очередь перед возобновлением."
     elif candidates:
         top = candidates[0]
         action = (f"Разобрать заказ №{top['id']} ({', '.join(top['topics'])}). "
                   "Проверить доступность и цену отклика, затем подготовить черновик.")
+    elif market and matches:
+        number, row = matches[0]
+        action = f"Сверить полное задание и условия отклика по {row['topics'][0]}. Черновик — /work {number}."
     elif activity["review"]:
         action = "Сверить пересланные заказы с площадкой. Уточнить бюджет и доступность отклика."
     elif activity["source_failed"] or activity["failed"]:
         action = "Разобрать сбои за сутки до повторного запуска. Проверить, не было ли списания."
+    elif market:
+        action = ("Проверить доступ к RSS. Автопоиск остановлен." if state.get("blocked") else
+                  "Продолжать поиск. В свежей подборке пока нет подходящих заказов.")
     elif getattr(settings, "community_feeds", False) and not settings.evidence_sources:
         action = ("На сервере подключены только ленты инструментов. Оцени находки в /tools. "
                   "Заказы ищутся отдельно в ChatGPT.")

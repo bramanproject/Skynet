@@ -63,6 +63,8 @@ def quality(store, owner, arg):
         voted = [r for r in ok if r["rating"] in ("+", "-")]
         positives = sum(r["rating"] == "+" for r in voted)
         lines.append(f"{model} · ответов {len(ok)}, сбоев {len(group)-len(ok)}")
+        accepted = sum(bool(r["accepted"]) for r in ok)
+        lines.append(f"Telegram принял целиком {accepted} из {len(ok)} ответов. Прочтение неизвестно.")
         if elapsed:
             lines.append(f"Медиана времени до готовности с очередью {median(elapsed):.1f} с")
         if model != "Без данных о модели":

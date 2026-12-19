@@ -157,6 +157,9 @@ class Agent:
                 f"Источник: {host}\n\n" + result[:MAX_TOOL_RESULT_CHARS])
 
     def run_job(self, job):
+        if job["kind"] == "project_rss":
+            from .market import collect
+            return collect(self.store, self.settings, job, datetime.now(timezone.utc))
         if job["kind"] == "flash_exam":
             from .deepseek_exam import execute
             return execute(self.store, self.settings, job)

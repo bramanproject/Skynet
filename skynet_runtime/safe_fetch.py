@@ -91,7 +91,7 @@ def fetch_https(
     max_bytes: int = DEFAULT_MAX_BYTES,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    *, public_source: bool = False, text_limit: int = 30000,
+    *, public_source: bool = False, text_limit: int = 30000, include_bytes: bool = False,
 ) -> dict:
     """Fetch a public allowlisted HTTPS URL, validating and pinning every hop."""
     if max_bytes < 1 or timeout < 1 or max_redirects < 0:
@@ -137,6 +137,8 @@ def fetch_https(
                 if declared_size < 0 or declared_size > max_bytes:
                     raise SafeFetchError("Response exceeds the configured size limit")
 
+            if public_source and response.status in (401, 403, 451):
+                raise SafeFetchError("Public source access denied")
             if public_source and (response.status != 200 or
                                   response.getheader("Content-Encoding") not in (None, "identity")):
                 raise SafeFetchError("Expected a complete, uncompressed public source")
@@ -156,6 +158,7 @@ def fetch_https(
                 raise SafeFetchError("Incomplete public source")
             raw = b"".join(chunks)
             return {
+                **({"body": raw} if include_bytes and public_source else {}),
                 "status": response.status,
                 "raw_sha256": hashlib.sha256(raw).hexdigest(),
                 "content_type": response.getheader("Content-Type"),

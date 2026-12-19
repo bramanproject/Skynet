@@ -13,6 +13,8 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
+    "что нашел": "/work", "новые заказы": "/work", "что нашел по заказам": "/work",
+    "покажи новые заказы": "/work", "какие заказы нашел": "/work",
     "качество ответов": "/quality", "память": "/memory",
     "все направления": "/ops", "отчет по всем направлениям": "/ops",
     "что сейчас работает": "/ops", "как продвигается скайнет": "/ops",
@@ -172,6 +174,9 @@ class TelegramBot:
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
             self.send(chat_id, calculation)
+        elif command == "/work":
+            from .market import panel
+            self.send(chat_id, panel(self.store, self.s, user_id, arg))
         elif command == "/memory":
             from .director_core import memory
             self.send(chat_id, memory(self.store, user_id, command, "", message_id))
@@ -230,6 +235,7 @@ class TelegramBot:
                 "Skynet · Личный пульт\nДоступ владельца подтверждён.\n\n"
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/ops — все направления · /overview — как дела у компании?\n"
+                "/work — новые заказы FL.ru и первый этап\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
                 "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
                 "/diary — семь выпусков · /funnel — результаты канала\n"

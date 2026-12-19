@@ -98,6 +98,11 @@ def main():
         owner, = s.telegram_allowed_user_ids
         log.info("Private dialogue enabled=%s expiry=%s paused=%s",
                  bool(store.chat_access(owner)), store.chat_access(owner) or "disabled",store.is_paused())
+        metrics = store.dialogue_metrics(owner)
+        completed = [row for row in metrics if row["status"] == "done"]
+        log.info("Dialogue 30d last100 completed=%d accepted=%d failed=%d",
+                 len(completed), sum(bool(row["accepted"]) for row in completed),
+                 len(metrics)-len(completed))
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
@@ -125,6 +130,7 @@ def main():
             daemon=True,
         ).start()
     next_brief_check = 0.0
+    next_market_check = 0.0
     last_backup_date = None
     next_backup_attempt = 0.0
     last_daily_date = None
@@ -135,6 +141,13 @@ def main():
     next_evidence_attempt = 0.0
     while True:
         now = datetime.now(timezone.utc)
+        if s.project_feed and time.monotonic() >= next_market_check:
+            next_market_check = time.monotonic() + 60
+            try:
+                from .market import schedule
+                schedule(store, s, now)
+            except Exception as exc:
+                log.warning("FL scheduler error=%s", type(exc).__name__)
         if time.monotonic() >= next_brief_check:
             next_brief_check = time.monotonic() + 300
             try:

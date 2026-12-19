@@ -1428,6 +1428,8 @@ class Store:
         cutoff = (datetime.fromisoformat(self.now())-timedelta(days=30)).isoformat()
         with self._db_lock:
             rows = self.db.execute("""SELECT j.id,j.status,
+                (SELECT min(n.status='sent') FROM notification_outbox n
+                 WHERE n.job_id=j.id AND n.recipient=j.owner_telegram_user_id) AS accepted,
                 (julianday(j.finished_at)-julianday(j.created_at))*86400 AS seconds,
                 coalesce(u.model,'Без данных о модели') AS model,u.estimated_usd,r.value AS rating
                 FROM jobs j LEFT JOIN settings s ON s.key='deepseek-job:'||j.id
@@ -1437,3 +1439,19 @@ class Store:
                 AND j.status IN ('done','failed','dead_letter') AND j.finished_at>=?
                 ORDER BY j.finished_at DESC,j.id DESC LIMIT 100""",(owner,cutoff)).fetchall()
             return [dict(row) for row in rows]
+
+    def market_state(self):
+        with self._db_lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='fl-rss:v1'").fetchone()
+            return json.loads(row[0]) if row else {}
+
+    def update_market(self, change):
+        """Serialize short, local changes only. Never run I/O inside the transaction."""
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            state = self.market_state()
+            result = change(state)
+            if result is not None:
+                self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('fl-rss:v1',?)",
+                                (json.dumps(state, ensure_ascii=False),))
+            return result
