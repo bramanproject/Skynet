@@ -14,6 +14,8 @@ MAX_OWNER_MESSAGE_CHARS = 12000
 # Exact, read-only shortcuts. Never interpret partial matches as actions.
 _LOCAL = {
     "что нашел": "/work", "новые заказы": "/work", "что нашел по заказам": "/work",
+    "есть новые заказы": "/work", "есть ли новые заказы": "/work",
+    "нашел заказы": "/work", "что ты нашел по заказам": "/work", "есть заказы": "/work",
     "покажи новые заказы": "/work", "какие заказы нашел": "/work",
     "качество ответов": "/quality", "память": "/memory",
     "все направления": "/ops", "отчет по всем направлениям": "/ops",

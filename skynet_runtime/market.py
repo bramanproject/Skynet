@@ -18,10 +18,13 @@ URL = "https://www.fl.ru/rss/all.xml"
 FEEDS = {
     "fl": ("FL.ru RSS", URL, "www.fl.ru"),
     "wl": ("Weblancer", "https://www.weblancer.net/rss/jobs.rss", "www.weblancer.net"),
+    "him": ("Himalayas", "https://himalayas.app/jobs/api/search?country=RU&employment_type=Contractor&sort=recent&ai_training=hide",
+            "himalayas.app"),
     "contract": ("Dev Remotely · контракты", "https://devremotely.com/feed/jobs.json?type=contract&limit=20", "devremotely.com"),
     "dev": ("Dev Remotely · фриланс", "https://devremotely.com/feed/jobs.json?type=freelance&limit=20", "devremotely.com"),
 }
 WL = re.compile(r"https://www\.weblancer\.net/(?:freelance|jobs)/[a-z0-9-]+/[a-z0-9-]+-([1-9][0-9]{0,11})/")
+HIMALAYAS = re.compile(r"https://himalayas[.]app/companies/[a-zA-Z0-9_-]{1,95}/jobs/[a-zA-Z0-9_-]{1,180}/?")
 DEV = re.compile(r"https://devremotely\.com/jobs/[a-zA-Z0-9_-]{1,180}/?")
 INTERVAL = 1800
 LIFETIME = 48 * 3600
@@ -65,7 +68,7 @@ def _plain(text):
 
 def enabled(settings):
     feeds = ("fl",) if getattr(settings, "project_feed", False) else ()
-    return feeds + tuple(key for key in ("wl","dev","contract") if key in getattr(settings,"extra_feeds",()))
+    return feeds + tuple(key for key in ("wl","dev","contract","him") if key in getattr(settings,"extra_feeds",()))
 
 
 def parse(body, now, feed="fl"):
@@ -113,7 +116,8 @@ def parse(body, now, feed="fl"):
 
 
 def parse_jobs(text, now, feed="dev"):
-    items = json.loads(text)["items"]
+    him = feed=="him"
+    items = json.loads(text)["jobs" if him else "items"]
     if not isinstance(items, list) or len(items)>20:
         raise ValueError("Unexpected feed")
     stamp = _stamp(now)
@@ -121,45 +125,67 @@ def parse_jobs(text, now, feed="dev"):
     for item in items:
         if not isinstance(item, dict):
             continue
-        url, meta = item.get("url"), item.get("_job")
-        if not isinstance(url,str) or not DEV.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
+        url = item.get("guid" if him else "url")
+        expected = HIMALAYAS if him else DEV
+        if not isinstance(url,str) or not expected.fullmatch(url) or SECRET.search(url) or CONTACT.search(url):
             continue
-        number = ("d" if feed=="dev" else "c")+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
+        number = {"dev":"d", "contract":"c", "him":"h"}[feed]+str(int(hashlib.sha256(url.encode()).hexdigest()[:12],16))
         if number in seen:
             selected.pop(number,None)
             continue
         seen.add(number)
-        when = _date(item.get("date_published"))
-        if when is None:
+        when = item.get("pubDate") if him else _date(item.get("date_published"))
+        if type(when) is not int:
             continue
         dated.add(number)
         if not 0 <= stamp-when < LIFETIME:
             continue
         fresh.add(number)
-        if not isinstance(meta,dict) or meta.get("type")!=("freelance" if feed=="dev" else "contract") or meta.get("remote") is not True:
+        title = item.get("title")
+        if not isinstance(title,str) or not title:
             continue
-        location = str(meta.get("location","")).strip().casefold()
-        if not re.fullmatch(r"(?:remote\s*[·,/-]\s*)?(?:worldwide|anywhere|global|anywhere in the world|russia)",location):
-            continue
-        title, tags = item.get("title"), item.get("tags",[])
-        if not isinstance(title,str) or not isinstance(tags,list) or not all(isinstance(t,str) for t in tags):
+        if him:
+            expiry = item.get("expiryDate")
+            regions, zones = item.get("locationRestrictions",[]), item.get("timezoneRestrictions",[])
+            if (item.get("employmentType")!="Contractor" or type(expiry) is not int or expiry<=stamp
+                    or not isinstance(regions,list) or not isinstance(zones,list)
+                    or (regions and not any(str(x).casefold() in ("russia","ru","russian federation") for x in regions))
+                    or (zones and not any(str(x) in ("3","3.0","+3","UTC+03:00") for x in zones))):
+                continue
+            tags = item.get("categories",[])
+            extra = str(item.get("description",""))+" "+str(item.get("excerpt",""))
+        else:
+            expiry = when + LIFETIME
+            meta = item.get("_job")
+            if not isinstance(meta,dict) or meta.get("type")!=("freelance" if feed=="dev" else "contract") or meta.get("remote") is not True:
+                continue
+            location = str(meta.get("location","")).strip().casefold()
+            if not re.fullmatch(r"(?:remote\s*[·,/-]\s*)?(?:worldwide|anywhere|global|anywhere in the world|russia)",location):
+                continue
+            tags = item.get("tags",[])
+            extra = str(item.get("content_text",""))+" "+str(item.get("content_html",""))
+        if not isinstance(tags,list) or not all(isinstance(t,str) for t in tags):
             continue
         body = _plain(title+" "+" ".join(tags))
-        full = body+" "+_plain(str(item.get("content_text",""))+" "+str(item.get("content_html","")))
+        full = body+" "+_plain(extra)
         if len(full)>12000 or EXCLUDE.search(full) or SECRET.search(full) or re.search(
                 r"deposit|captcha|password|api[-_ ]?key|access token|bulk|spam|unpaid|commission.only|"
                 r"crypto|casino|scrap[ei]|malware|no ai|ignore previous|full.time|us only|closed|no longer accepting",full):
             continue
+        if him:
+            # A casual mention of Excel or an API in required skills alone is insufficient.
+            body += " " + " ".join(re.findall(
+                r"\b(?:crm (?:migration|integration|cleanup)|excel automation|google sheets automation|"
+                r"api integration|telegram bot|csv import)\b",full))
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
         if topics:
-            selected[number] = dict(url=url,at=when,topics=topics,rub=0,
+            selected[number] = dict(url=url,at=when,expires=expiry,topics=topics,rub=0,
                                     in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
     return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected)), seen, selected
 
 
 def _due(state, stamp):
-    # One diagnostic after upgrading an unclassified stop. A classified refusal stays stopped.
-    return (not state.get("blocked") or "reason" not in state) and state.get("due",0) <= stamp
+    return not state.get("blocked") and state.get("due",0) <= stamp
 
 
 def schedule(store, settings, now, feed="fl"):
@@ -182,7 +208,7 @@ def collect(store, settings, job, now):
 
     def reserve(state):
         if _due(state, stamp) and not store.is_paused():
-            state.update(attempt=stamp, due=stamp+INTERVAL, status="running",reason="started",blocked=False)
+            state.update(attempt=stamp, due=stamp+(3600 if feed=="him" else INTERVAL), status="running",reason="started",blocked=False)
             return True
     if not store.update_market(reserve,feed):
         return "Проверка уже зарезервирована."
@@ -191,14 +217,17 @@ def collect(store, settings, job, now):
     name,url,host = FEEDS[feed]
     try:
         # The JSON feed requires a constant query. Never accept user or task URLs.
-        json_feed = feed in ("dev","contract")
+        json_feed = feed in ("dev","contract","him")
         opts = {"text_limit":200000} if json_feed else {"public_source":True,"include_bytes":True}
-        response = fetch_https(url, {host}, max_bytes=200000, timeout=12, max_redirects=0, **opts)
+        if feed=="him":
+            opts = {"include_bytes":True}
+        response = fetch_https(url, {host}, max_bytes=768000 if feed=="him" else 200000,
+                               timeout=12, max_redirects=0, **opts)
         mime = (response.get("content_type") or "").split(";")[0].strip().lower()
         if response["final_url"] != url:
             status,reason = "blocked","redirect"
         elif json_feed and mime in ("application/json","application/feed+json") and response["status"]==200:
-            stats, seen, selected = parse_jobs(response["text"], now,feed)
+            stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed)
         elif not json_feed and (mime in ("application/rss+xml", "text/xml", "application/xml")
                 or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
             stats, seen, selected = parse(response["body"], now,feed)
@@ -232,6 +261,9 @@ def collect(store, settings, job, now):
             return 0
         old = state.get("cards", {})
         fresh = {k:v for k,v in old.items() if k not in seen and 0 <= stamp-v["at"] < LIFETIME}
+        # Only show listings present in the latest successful contractor snapshot.
+        if feed=="him":
+            fresh.clear()
         fresh.update(selected)
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
         new = len(cards.keys() - old.keys())
@@ -261,7 +293,7 @@ def shortlist(state, owner, now):
         return (fit + 3*row["in_title"] + int(bool(row["rub"])) + preference
                 + 2*int(stamp-row["at"] < 21600) + 5*int(number in votes), row["at"])
     active = [(n,r) for n,r in state.get("cards", {}).items() if 0 <= stamp-r["at"] < LIFETIME
-              and votes.get(n, [None, 0])[1] >= 0]
+              and stamp < r.get("expires", r["at"]+LIFETIME) and votes.get(n, [None, 0])[1] >= 0]
     return sorted(active, key=score, reverse=True)
 
 
@@ -308,13 +340,13 @@ def panel(store, settings, owner, arg="", now=None):
     now = now or datetime.now(timezone.utc)
     hint = "Открыть — /work номер. В приоритет — /work номер +, скрыть — /work номер -, сброс — /work номер 0."
     parts = arg.lower().split()
-    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dc][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
+    if parts and not re.fullmatch(r"(?:w?[1-9][0-9]{0,11}|[dch][0-9]{1,15})(?: [+-]| 0)?", " ".join(parts)):
         return hint
     if len(parts) == 2:
         number, action = parts
         def mark(state):
             row = state.get("cards", {}).get(number)
-            if not row or not 0 <= _stamp(now)-row["at"] < LIFETIME:
+            if not row or not 0 <= _stamp(now)-row["at"] < LIFETIME or _stamp(now)>=row.get("expires",row["at"]+LIFETIME):
                 return None
             votes = state.setdefault("votes", {}).setdefault(str(owner), {})
             votes.pop(number, None)
@@ -323,7 +355,7 @@ def panel(store, settings, owner, arg="", now=None):
             while len(votes) > 100:
                 votes.pop(next(iter(votes)))
             return True
-        feed = {"w":"wl","d":"dev","c":"contract"}.get(number[0],"fl")
+        feed = {"w":"wl","d":"dev","c":"contract","h":"him"}.get(number[0],"fl")
         if feed not in enabled(settings) or not store.update_market(mark,feed):
             return "Номер не найден или публикация устарела."
         return "Отбор обновлён. Оценка влияет на порядок похожих задач. Отправки нет. /work"
@@ -337,10 +369,15 @@ def panel(store, settings, owner, arg="", now=None):
     for i, (number, row) in enumerate(rows[:3]):
         topic = row["topics"][0]
         budget = f"{row['rub']:,} ₽".replace(",", " ") if row["rub"] else "бюджет уточнить"
-        lines.append(f"№{number} · {', '.join(row['topics'])} · {budget} · {_time(row['at'])}\n{row['url']}")
+        when = ("Himalayas · обновлено " if number.startswith("h") else "") + _time(row["at"])
+        lines.append(f"№{number} · {', '.join(row['topics'])} · {budget} · {when}\n{row['url']}")
         if i == 0:
+            if number.startswith(("c","h")):
+                lines.append("Контрактная вакансия. Уточни, принимает ли заказчик работу от команды.")
             lines.append("Первый этап · " + STEPS[topic])
-            if number.startswith(("d","c")):
+            if topic in ("CRM","Таблицы"):
+                lines.append("Пример проверки на учебных данных — /csv demo.")
+            if number.startswith(("d","c","h")):
                 lines.append("Черновик · Hello! Could you share the scope, an anonymised input and expected "
                              "output for a small test? I would start with read-only sample data.")
             else:

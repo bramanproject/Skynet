@@ -158,7 +158,7 @@ def fetch_https(
                 raise SafeFetchError("Incomplete public source")
             raw = b"".join(chunks)
             return {
-                **({"body": raw} if include_bytes and public_source else {}),
+                **({"body": raw} if include_bytes and max_redirects==0 else {}),
                 "status": response.status,
                 "raw_sha256": hashlib.sha256(raw).hexdigest(),
                 "content_type": response.getheader("Content-Type"),

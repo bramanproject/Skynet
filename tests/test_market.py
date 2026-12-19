@@ -260,3 +260,31 @@ class MarketTests(unittest.TestCase):
         selected = market.parse_jobs(body,NOW,"contract")[2]
         self.assertEqual(len(selected),1)
         self.assertTrue(next(iter(selected)).startswith("c"))
+
+    def test_contractor_expiry_and_restrictions(self):
+        self.s = replace(self.s,project_feed=False,extra_feeds=("him",))
+        root = "https://himalayas.app/companies/example/jobs/"
+        stamp = int(NOW.timestamp())
+        base = dict(guid=root+"automation",title="Automation",employmentType="Contractor",
+                    pubDate=stamp-8200,expiryDate=stamp+100,locationRestrictions=["Russia"],
+                    timezoneRestrictions=[3],description="We need a CRM migration and API integration.")
+        jobs = [base,dict(base,guid=root+"wrong",employmentType="Full Time"),
+                dict(base,guid=root+"expired",expiryDate=stamp),
+                dict(base,guid=root+"wrong-area",locationRestrictions=["US"]),
+                dict(base,guid=root+"notime",timezoneRestrictions=[-6]),
+                dict(base,guid=root+"wrong-topic",description="Use Excel sometimes."),
+                dict(base,guid=root+"outside",pubDate=stamp-49*3600),
+                dict(base,guid="https://example.net/no")]
+        self.load.return_value = dict(content_type="application/json",status=200,final_url=market.FEEDS["him"][1],
+                                      body=json.dumps({"jobs":jobs}).encode())
+        self.assertTrue(market.schedule(self.store,self.s,NOW,"him"))
+        market.collect(self.store,self.s,self.store.next_job(),NOW)
+        self.assertIsNone(market.schedule(self.store,self.s,NOW+timedelta(minutes=59),"him"))
+        self.assertTrue(market.schedule(self.store,self.s,NOW+timedelta(minutes=60),"him"))
+        cards = self.store.market_state("him")["cards"]
+        self.assertEqual(len(cards),1)
+        n, = cards
+        self.assertEqual(cards[n]["topics"],["CRM","API"])
+        self.assertNotIn("description",cards[n])
+        self.assertIn("Himalayas · обновлено",market.panel(self.store,self.s,42,n,NOW))
+        self.assertNotIn(root,market.panel(self.store,self.s,42,"",NOW+timedelta(seconds=100)))

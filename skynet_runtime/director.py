@@ -19,6 +19,8 @@ def review(store, settings, owner, now):
     market = enabled(settings)
     if market:
         headlines, matches, stopped = overview(store, settings, owner, now)
+        lines[1] = f"Отдельная проверка полных карточек FL.ru за сегодня по UTC — {len(cards)}."
+        lines.append(f"Автопоиск · в отборе {len(matches)} за 48 часов. Подробности — /work.")
         lines.extend(headlines)
     if store.is_paused():
         action = "Запуск задач на паузе. Проверь очередь перед возобновлением."
