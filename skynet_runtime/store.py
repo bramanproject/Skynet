@@ -940,6 +940,12 @@ class Store:
                 continue
         return turns
 
+    def exam_job(self, owner):
+        with self._db_lock:
+            row = self.db.execute("SELECT id FROM jobs WHERE idempotency_key=? AND owner_telegram_user_id=?",
+                                  ("cloud-orders-v1", owner)).fetchone()
+            return row[0] if row else None
+
     def get_owner_job(self, job_id, telegram_user_id):
         if not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0:
             raise ValueError("job_id must be a positive integer.")

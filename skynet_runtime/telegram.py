@@ -163,6 +163,9 @@ class TelegramBot:
         elif command == "/channel":
             from .channel import connection
             self.send(chat_id, connection(self.s.telegram_bot_token))
+        elif command == "/gpt":
+            from .cloud_exam import control as exam_control
+            self.send(chat_id, exam_control(self.store, self.s, user_id, arg.strip()))
         elif command == "/ai":
             if arg.strip() not in ("", "on", "off"):
                 self.send(chat_id, "Используй /ai, /ai on или /ai off. Ключи сюда не присылай.")
@@ -181,6 +184,7 @@ class TelegramBot:
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
+                "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
                 "/ai — подключение личного диалога с DeepSeek\n"
                 "/progress — готово, в работе, в очереди и сбои\n"
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
