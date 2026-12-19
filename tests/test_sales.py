@@ -36,6 +36,46 @@ class SalesTests(unittest.TestCase):
     def panel(self,owner=42,now=NOW):
         return sales.panel(self.db,self.s,owner,now=now)
 
+    def test_learning_promotes_only_checked_drafts_then_reverts(self):
+        # Artificial feedback: price in the card is predictive. No real leads.
+        examples = {str(i):[STAMP-50+i, ["CRM","fl",i%2,1],1 if i%2 else -1,str(i)]
+                    for i in range(24)}
+        cards = {"12":row(12), "13":row(13), "14":row(14)}
+        cards["12"].update(rub=0,at=STAMP)
+        cards["13"].update(in_title=False)
+        cards["14"].update(in_title=False)
+        self.put(cards=cards,latest=list(cards),examples={"42":examples})
+        def choices(owner):
+            return [n for n,_ in sales.candidates(self.db,self.s,owner,NOW)]
+        initial = choices(42)
+        self.assertEqual(initial,["12","13","14"])
+        with patch("socket.socket",side_effect=AssertionError):
+            learning.update(self.db,self.s,NOW)
+            sales.update(self.db,self.s,NOW)
+        self.assertEqual(choices(42),["13","14","12"])
+        self.assertEqual(choices(43),initial)
+        offer = self.db.sales_snapshot(42)["offers"][0]
+        self.assertEqual(offer["number"],"13")
+        self.assertIn("Linevia",offer["draft"])
+        self.assertNotIn("skynet",offer["draft"].lower())
+        self.put(cards=cards,latest=list(cards),votes={"42":{"12":["CRM",1]}})
+        self.assertEqual(choices(42)[0],"12")
+        self.put(cards=cards,latest=list(cards),votes={},examples={})
+        self.assertEqual(choices(42),initial)
+        self.assertIsNone(self.db.next_job())
+
+    def test_learning_never_changes_membership_or_contract_priority(self):
+        from skynet_runtime.skill_lab import sales_order, fingerprint
+        history = [[i,["CRM","fl",i%2,1],1 if i%2 else -1] for i in range(24)]
+        states = {"fl":{"latest":["1"],"examples":{"42":{
+            str(i):r+[str(i)] for i,r in enumerate(history)}}},"him":{"latest":["h2"]}}
+        report = dict(digest=fingerprint(history),result=dict(ready=True,better=True))
+        snapshot = {"preferences":{"42":report}}
+        selected = [("1",dict(row(1),rub=0)),("h2",row(2))]
+        self.assertEqual(sales_order(snapshot,states,42,selected),selected)
+        report["result"]["better"] = False
+        self.assertIs(sales_order(snapshot,states,42,selected),selected)
+
     def test_idle_service_samples_without_inference(self):
         with patch("socket.socket",side_effect=AssertionError):
             self.assertEqual(sales.update(self.db,self.s,NOW),2)

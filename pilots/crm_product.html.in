@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<title>Skynet · Аудит таблицы</title>
+<title>Linevia · Аудит таблицы</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f5f9;color:#15263a;font:15px/1.5 system-ui,sans-serif}
@@ -37,7 +37,7 @@ table{font-size:13px}th,td{padding:9px 3px}th:first-child{width:10%}th:nth-child
 </head>
 <body>
 <main>
-<header><b>SKYNET</b><small>CRM &nbsp; / &nbsp; Локальная проверка</small></header>
+<header><b>LINEVIA</b><small>CRM &nbsp; / &nbsp; Локальная проверка</small></header>
 <h1>Проверка перед импортом</h1>
 <p>Найдите повторы адресов и ошибки в суммах. Исходный файл останется без изменений.</p>
 <noscript>Откройте файл в браузере с JavaScript, чтобы запустить проверку.</noscript>
@@ -55,6 +55,8 @@ table{font-size:13px}th,td{padding:9px 3px}th:first-child{width:10%}th:nth-child
 <div id="results" hidden>
 <section aria-live="polite">
 <div id="source"></div>
+<button id="speak">Озвучить по-русски</button>
+<span id="voiceInfo" role="status"></span>
 <div class="metrics">
 <div><small>Строк</small><strong id="total"></strong></div>
 <div><small>Сверить</small><strong id="bad"></strong></div>
@@ -147,7 +149,29 @@ function display(){
   }
   el("note").textContent=el("rows").children.length?"":"Замечаний нет. Можно посмотреть все строки.";
 }
+let speaking=false;
+function narration(){
+  const bad=report.filter(r=>r.issues.length).length;
+  return "Проверка завершена. Всего строк — "+report.length+". "+
+    (bad?"Требуют внимания — "+bad+". Перед импортом сверьте отмеченные строки.":
+      "По этим проверкам замечаний нет. Сначала попробуйте импорт на копии базы.");
+}
+el("speak").onclick=()=>{
+  const synth=window.speechSynthesis;
+  const voices=synth?synth.getVoices().filter(v=>v.localService && /^ru(-|_|$)/i.test(v.lang)):[];
+  const voice=voices.find(v=>/milena|katya|irina|svetlana|милена|ирина/i.test(v.name))||voices[0];
+  if(!voice){el("voiceInfo").textContent="Локальный русский голос недоступен.";return;}
+  if(speaking)synth.cancel();
+  const line=new SpeechSynthesisUtterance(narration());
+  line.lang="ru-RU";line.voice=voice;line.rate=0.96;
+  speaking=true;el("voiceInfo").textContent=voice.name;
+  line.onend=()=>{speaking=false};
+  line.onerror=()=>{speaking=false;el("voiceInfo").textContent="Не удалось воспроизвести голос."};
+  synth.speak(line);
+};
 function clearResult(){
+  if(speaking){window.speechSynthesis.cancel();speaking=false}
+  el("voiceInfo").textContent="";
   version++;report=[];el("results").hidden=true;el("msg").textContent="";el("rows").replaceChildren();el("file").value="";
 }
 function check(text,source){
@@ -178,7 +202,7 @@ el("download").onclick=()=>{
   if(!report.length)return;
   const lines=["Строка;Проверка;Действие",...report.map(r=>[r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")||""].join(";"))];
   const link=document.createElement("a");link.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));
-  link.download="Skynet-audit.csv";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  link.download="Linevia-audit.csv";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
 el("demo").click();
 </script>

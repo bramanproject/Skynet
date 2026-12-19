@@ -7,7 +7,7 @@ import logging
 
 from . import market
 
-VERSION = 1
+VERSION = 2
 GOAL = "Цель — зарабатывать на выполненных заказах и учитывать только подтверждённые поступления."
 PITCH = {
     "CRM": ("Сверка CRM перед импортом",
@@ -85,6 +85,9 @@ def candidates(store,settings,owner,now,available=None):
         selected.append((number,row))
         if len(selected)==3:
             break
+    if len(selected) > 1:
+        from .skill_lab import sales_order
+        return sales_order(store.learning_snapshot(), states, owner, selected)
     return selected
 
 
@@ -97,6 +100,8 @@ def prepare(number,row,example):
     topic = row["topics"][0]
     english = number.startswith(("d","h","c","r"))
     letter = "Hello! "+PITCH[topic][1] if english else "Здравствуйте! "+market.QUESTIONS[topic]
+    if topic == "CRM":
+        letter += " — Linevia CRM"
     return dict(number=number,signature=signature(number,row),topic=topic,example=example,
                 step=market.STEPS[topic],draft=letter)
 

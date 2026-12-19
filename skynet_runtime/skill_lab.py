@@ -107,9 +107,13 @@ def evaluate(records):
 def samples_for(store,settings,owner):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
+    return records_for({key: store.market_state(key) for key in enabled(settings)}, owner)
+
+
+def records_for(states, owner):
     samples = {}
-    for key in enabled(settings):
-        rows = store.market_state(key).get("examples",{}).get(str(owner),{})
+    for state in states.values():
+        rows = state.get("examples",{}).get(str(owner),{})
         for entry in rows.values():
             record,fingerprint = entry[:3],entry[3]
             if fingerprint not in samples or samples[fingerprint][0]<record[0]:
@@ -121,17 +125,42 @@ def feedback(store,settings,owner):
     return evaluate(samples_for(store,settings,owner))
 
 
-def refresh(store,settings,previous):
-    """Re-evaluate only when the retained set changes. Keep private results out of shared history."""
+def fingerprint(samples):
     import hashlib
     import json
+    return hashlib.sha256(json.dumps([VERSION,sorted(samples)]).encode()).hexdigest()
+
+
+def sales_order(snapshot, states, owner, selected):
+    """Only reorder existing private drafts. Never promote a vacancy over a project."""
+    report = snapshot.get("preferences", {}).get(str(owner), {})
+    result = report.get("result", {})
+    if not (result.get("ready") and result.get("better")):
+        return selected
+    history = records_for(states, owner)
+    if report.get("digest") != fingerprint(history):
+        return selected
+    sources = {n: key for key, state in states.items() for n in state.get("latest", [])}
+    pinned = {n for state in states.values()
+              for n, (_, value) in state.get("votes", {}).get(str(owner), {}).items() if value > 0}
+
+    def priority(pair):
+        number, row = pair
+        preference = predict(history, features(sources[number], row), True)
+        return (number.startswith(("c", "h", "r")), number not in pinned, -preference)
+
+    return sorted(selected, key=priority)
+
+
+def refresh(store,settings,previous):
+    """Re-evaluate only when the retained set changes. Keep private results out of shared history."""
     reports = {}
     for owner in settings.telegram_allowed_user_ids:
         samples = samples_for(store,settings,owner)
         if not samples:
             continue
         key = str(owner)
-        digest = hashlib.sha256(json.dumps([VERSION,sorted(samples)]).encode()).hexdigest()
+        digest = fingerprint(samples)
         cached = previous.get(key,{})
         if cached.get("digest") == digest:
             reports[key] = cached
@@ -164,8 +193,8 @@ def panel(store,settings,owner):
     if not result["ready"]:
         lines.append("Для вывода нужны 8 начальных оценок и минимум 8 следующих, среди них от 3 плюсов и 3 минусов.")
     elif result["better"]:
-        lines.append("Новый способ точнее на этих оценках. Оставлен для сравнения.")
+        lines.append("Новый способ точнее на этих оценках. После обновления лаборатории он сортирует готовые черновики /sales.")
     else:
         lines.append("Преимущество нового способа не подтверждено.")
-    lines.append("Пример оценки — /work 123 + или /work 123 -. Сброс — /work 123 0. Новый способ пока не влияет на порядок.")
+    lines.append("Пример оценки — /work 123 + или /work 123 -. Сброс — /work 123 0. Состав подборки и порядок /work не меняются.")
     return "\n".join(lines)

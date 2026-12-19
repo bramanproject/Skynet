@@ -165,6 +165,8 @@ def _test_product(call,element,folder):
         return js("[document.querySelector('#total').textContent,document.querySelector('#bad').textContent,"
                   "Array.from(document.querySelectorAll('#rows tr'),r=>r.cells[0].textContent)]")
 
+    if "Всего строк — 8" not in js("narration()") or "Требуют внимания — 4" not in js("narration()"):
+        raise RuntimeError("Voice summary disagrees with audit")
     initial = snapshot()
     if initial != ["8","4",["2","3","4","7"]]:
         raise RuntimeError("Browser disagrees with Python reference")
@@ -181,7 +183,7 @@ def _test_product(call,element,folder):
     if snapshot()[:2] != ["4","4"]:
         raise RuntimeError("Paste check failed")
     click("#download")
-    target = folder/"Skynet-audit.csv"
+    target = folder/"Linevia-audit.csv"
     wait_until(target.exists)
     report = target.read_text(encoding="utf-8-sig")
     if (len(report.splitlines()) != 5 or any(x in report for x in ("@", "=bad", "17,55", "x;y"))

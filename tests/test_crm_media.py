@@ -21,11 +21,22 @@ class MediaReportTests(unittest.TestCase):
         self.assertEqual(counts,(4,1,2,1,1))
         self.assertFalse(demo)
         self.assertFalse(folder.exists())
-        report = (self.dest/"Skynet-CRM.csv").read_text()
+        report = (self.dest/"Linevia-CRM.csv").read_text()
         self.assertIn("2;amount_invalid|email_repeated",report)
         for private in ("secret","ignore","40001","99999"):
             self.assertNotIn(private,(report+str(media.script(counts))).lower())
         self.assertIn("need review, 3",media.script(counts)[0][2])
+
+    def test_private_player_uses_local_voice_and_counts(self):
+        folder = self.dest.parent
+        (folder/"Linevia-CRM.mp4").write_bytes(b"fixture")
+        media.player(folder,(8,4,2,1,1))
+        page = (folder/"Linevia-Video.html").read_text()
+        self.assertIn("Требуют внимания — 4",page)
+        self.assertIn("v.localService",page)
+        self.assertIn("data:video/mp4;base64,Zml4dHVyZQ==",page)
+        self.assertNotIn("skynet",page.lower())
+        self.assertNotIn("https:",page)
 
     def test_clean_and_maximum(self):
         data = b"email;amount\n"+b"".join(f"a{i}@test.test;1\n".encode() for i in range(500))
