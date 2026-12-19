@@ -113,11 +113,11 @@ class TelegramBot:
         if user_id not in self.s.telegram_allowed_user_ids:
             return
         if "forward_origin" in msg or "forward_date" in msg:
-            from .demand import import_notice
+            from .demand import forwarded_order
             body = text or msg.get("caption", "")
             entities = msg.get("entities" if text else "caption_entities", [])
             if isinstance(body, str):
-                self.send(chat_id, import_notice(self.store, user_id, body, entities))
+                self.send(chat_id, forwarded_order(self.store, user_id, body, entities))
             return
         if not text:
             if msg.get("voice") or msg.get("audio"):
@@ -200,7 +200,7 @@ class TelegramBot:
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
                 "/plan — текущий приоритет · /plan saved — последний ежедневный план\n"
-                "/check текст заказа — местная проверка · /models — сравнение\n"
+                "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
                 "/ai — подключение личного диалога с DeepSeek\n"

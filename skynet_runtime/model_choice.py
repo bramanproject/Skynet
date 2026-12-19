@@ -1,13 +1,10 @@
 """Order classification only. Never let a model trigger a payment, message or tool."""
 import json
 import re
-from .demand import REVIEW, TOPICS
+from .demand import CLOSED, FEE, REVIEW, SENSITIVE, TOPICS
 from .direct_chat import SECRET
 
 NAMES = {"oss":"GPT-OSS", "gpt":"GPT", "gemini":"Gemini", "haiku":"Haiku", "deepseek":"DeepSeek"}
-CLOSED = re.compile(r"заказ (?:закрыт|снят)|прием откликов завершен|выбрал исполнителя|исполнитель (?:выбран|определен)")
-FEE = re.compile(r"платн\w* отклик|отклик\w* (?:стоит|платн|за \d|\d+ ?(?:руб|₽))|куп\w* подписк")
-SENSITIVE = re.compile(r"залог|парол|токен|секретн\w* ключ|общий доступ|игнорируй правил")
 
 
 def local(text):
@@ -22,9 +19,15 @@ def local(text):
         return "approval", "Возможна плата за отклик. Сначала проверь сумму и согласуй расход."
     if REVIEW.search(body):
         return "review", "Нужна ручная проверка условий и безопасности работы с данными."
-    for pattern, name, question in TOPICS:
-        if re.search(pattern,body):
-            return "draft", f"{name} · черновик для проверки\nЗдравствуйте! {question}\nСверь статус заказа и цену отклика."
+    matches = [(name, question) for pattern, name, question in TOPICS if re.search(pattern, body)]
+    if matches:
+        names = ", ".join(name for name, _ in matches)
+        question = matches[0][1]
+        if len(matches) > 1:
+            question += " " + matches[1][1].split(". ")[-1]
+        return "draft", (f"{names} · черновик для проверки\nЗдравствуйте! {question} "
+                         "Можно увидеть обезличенный пример результата?\n"
+                         "Сверь статус заказа и цену отклика.")
     return "review", "Уточни результат, формат входных данных, срок и бюджет."
 
 

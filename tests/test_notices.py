@@ -64,3 +64,41 @@ class NoticeTests(unittest.TestCase):
             self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM owner_notices").fetchone()[0],100)
         with patch.object(self.store,"now",return_value="2026-12-08T01:00:00+00:00"):
             self.assertFalse(self.store.recent_notices(7))
+
+    def test_forwarded_brief_without_marketplace(self):
+        self.handle("Связать CRM с Telegram-ботом. Пишите client@example.org", forward_origin={})
+        result = self.bot.send.call_args.args[1]
+        self.assertIn("CRM, Telegram-бот", result)
+        self.assertIn("поля", result)
+        self.assertIn("пользователь", result)
+        self.assertNotIn("client@", result)
+        self.assertFalse(self.store.recent_notices(7))
+        self.assertIsNone(self.store.next_job())
+
+    def test_caption_without_link(self):
+        self.handle("", caption="Нужно сверить Excel", forward_date=1)
+        self.assertIn("черновик", self.bot.send.call_args.args[1])
+
+    def test_forward_warnings(self):
+        for body, expected in [("API, цена отклика 20 руб", "плата"),
+                               ("CSV, нашли исполнителя", "закрытого"),
+                               ("Excel, нужен код из СМС", "секрета"),
+                               ("CRM страховой взнос", "секрета"),
+                               ("/pause CRM", "не выполняются"),
+                               ("Excel "+URL+"?token=abc", "прямая ссылка")]:
+            self.handle(body, forward_origin={})
+            result = self.bot.send.call_args.args[1]
+            self.assertIn(expected, result)
+            self.assertNotIn("черновик", result)
+        self.assertFalse(self.store.recent_notices(7))
+        self.assertFalse(self.store.is_paused())
+
+    def test_forwarded_brief_private_only(self):
+        self.handle("Excel", owner=9, forward_origin={})
+        self.bot.send.assert_not_called()
+
+    def test_free_response_and_sensitive_fl(self):
+        self.handle("Бесплатный отклик на проект Excel", forward_origin={})
+        self.assertIn("черновик", self.bot.send.call_args.args[1])
+        self.handle("Excel, нужен код из СМС "+URL, forward_origin={})
+        self.assertEqual(self.store.recent_notices(7)[0]["status"], "manual")

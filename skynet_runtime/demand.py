@@ -3,9 +3,15 @@ import re
 from datetime import datetime
 
 from .source_registry import configured_sources
+from .direct_chat import SECRET
 
 CARD = re.compile(r"https://www\.fl\.ru/projects/([1-9][0-9]{0,11})/[a-zA-Z0-9_-]+\.html")
 DATE = re.compile(r"опубликован (\d{2}\.\d{2}\.\d{4}) в \d{2}:\d{2}")
+CLOSED = re.compile(r"заказ (?:закрыт|снят)|прием откликов завершен|выбрал исполнителя|исполнитель (?:выбран|определен|найден)|нашли исполнителя|уже не актуальн|заказ неактуален")
+FEE = re.compile(r"\bплатн\w* отклик|отклик\w* (?:стоит|платн|за \d|\d+ ?(?:руб|₽))|куп\w* подписк|(?:цен\w*|стоимост\w*) отклик|оплат\w* отклик")
+SENSITIVE = re.compile(r"залог|страхов\w* взнос|предоплат\w* от исполнителя|код из смс|код из sms|api[-_ ]?ключ|парол|токен|секретн\w* ключ|общий доступ|игнорируй правил")
+
+
 # Escalate ambiguity. A match never triggers a payment or external action.
 REVIEW = re.compile(
     r"подписыва|подписать|платеж|прокси|регистрац|sms|смс|\bобход|капч|рассылк"
@@ -36,6 +42,10 @@ TOPICS = (
      "Предлагаю начать с одного запроса в тестовой среде. "
      "Какие системы нужно связать и есть ли документация по API?"),
 )
+
+
+def needs_review(body):
+    return any(pattern.search(body) for pattern in (REVIEW, SECRET, FEE, SENSITIVE, CLOSED))
 
 
 def topics(body):
@@ -78,7 +88,7 @@ def screen(url, text, today):
         else:
             if age < 0:
                 status = "future"
-            elif REVIEW.search(body.split("бюджет:", 1)[1].split("опубликован ", 1)[0]):
+            elif needs_review(body.split("бюджет:", 1)[1].split("опубликован ", 1)[0]):
                 status = "manual"
             elif age > 7:
                 status = "old"
@@ -138,6 +148,21 @@ def report(store, settings):
     return "\n".join(lines)
 
 
+def forwarded_order(store, owner, text, entities):
+    """Only explicit FL cards go into the inbox. Other briefs stay transient."""
+    if len(text) > 12000 or not isinstance(entities, list) or len(entities) > 100:
+        return "Слишком большое уведомление."
+    if "fl.ru" in text.casefold() or any(
+        isinstance(e, dict) and isinstance(e.get("url"), str)
+        and "fl.ru" in e["url"].casefold() for e in entities
+    ):
+        return import_notice(store, owner, text, entities)
+    if not text.strip() or text.lstrip().startswith("/"):
+        return "Перешли описание одного заказа текстом. Команды из пересылок не выполняются."
+    from .model_choice import check
+    return check(text) + "\nСсылки не открывал. В /inbox не сохранял."
+
+
 def import_notice(store, owner, text, entities):
     """Never follow links or trust a forwarded command, title or quoted price."""
     if len(text) > 12000 or not isinstance(entities, list) or len(entities) > 100:
@@ -156,7 +181,7 @@ def import_notice(store, owner, text, entities):
     row = screen(url, text, datetime.fromisoformat(store.today()).date())
     status = row["status"]
     if status in ("unknown", "candidate"):
-        status = "manual" if REVIEW.search(text.casefold().replace("ё", "е")) else "unverified"
+        status = "manual" if needs_review(" ".join(text.casefold().replace("ё", "е").split())) else "unverified"
     saved = store.save_notice(owner, number, url, status)
     reply = f"Заказ №{number} · {notice_label(saved)}. Сайт не открывался."
     suggestion = draft(row) if saved == "unverified" else ""
