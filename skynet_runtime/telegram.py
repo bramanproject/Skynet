@@ -387,10 +387,13 @@ class TelegramBot:
         elif short[0].casefold() == "/ai" and len(short) == 2 and short[1].casefold() == "test":
             from .deepseek_exam import submit
             self.send(chat_id, submit(self.store, self.s, user_id, message_id))
+        elif short[0].casefold() == "/ai" and len(short) == 2 and short[1].casefold() == "usage":
+            from .finance_snapshot import report as usage_report
+            self.send(chat_id, usage_report(self.store, self.s, user_id))
         elif short[0].casefold() == "/ai":
             action = short[1].casefold() if len(short) == 2 else ""
             if action not in ("", "on", "off", "balance"):
-                self.send(chat_id, "Используй /ai, /ai test, /ai balance, /ai on или /ai off. Ключи сюда не присылай.")
+                self.send(chat_id, "Используй /ai, /ai test, /ai balance, /ai usage, /ai on или /ai off. Ключи сюда не присылай.")
             elif action in ("on", "off"):
                 self.send(chat_id, control(self.store, self.s, user_id, action))
             else:
@@ -423,7 +426,7 @@ class TelegramBot:
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
-                "/ai — связь, тест и лимиты DeepSeek · /ai off — отключить\n"
+                "/ai — DeepSeek · /ai usage — сводка для карты · /ai off — отключить\n"
                 "/progress — готово, в работе, в очереди и сбои\n"
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
