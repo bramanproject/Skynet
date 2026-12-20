@@ -12,7 +12,8 @@ LABELS = {
     "incomplete": "неполные данные",
     "empty": "лента доступна, записей нет",
     "stale": "записи есть, свежих нет",
-    "excluded": "свежие записи были, для анализа сейчас ничего нет",
+    "excluded": "свежие записи не попали в анализ при чтении",
+    "expired": "у всех сохранённых карточек истёк срок",
     "ready": "есть проекты для анализа",
 }
 
@@ -33,13 +34,15 @@ def classify(state, stamp):
     stats = state.get("stats", {})
     read, fresh = stats.get("read"), stats.get("fresh")
     if ("signals" not in state or type(read) is not int or type(fresh) is not int
-            or not 0 <= fresh <= read):
+            or not len(state["signals"]) <= fresh <= read):
         return "incomplete"
     if not read:
         return "empty"
     if not fresh:
         return "stale"
-    return "ready" if any(expiry > stamp for _, expiry, _ in state["signals"]) else "excluded"
+    if not state["signals"]:
+        return "excluded"
+    return "ready" if any(expiry > stamp for _, expiry, _ in state["signals"]) else "expired"
 
 
 def record(state, stamp):
@@ -56,7 +59,7 @@ def trend(state, reason):
     previous = history[0][1]
     if previous == reason:
         return "две проверки подряд"
-    if previous in {"unavailable", "format"} and reason in {"ready","empty","stale","excluded"}:
+    if previous in {"unavailable", "format"} and reason in {"ready","empty","stale","excluded","expired"}:
         return "чтение восстановлено"
     return "раньше — " + LABELS[previous]
 
@@ -69,7 +72,12 @@ def describe(data):
     lines = []
     for feed, reason in rows.items():
         change = data["project_trend"].get(feed)
-        lines.append(f"{FEEDS[feed][0]} · {LABELS[reason]}" + (f" ({change})" if change else ""))
+        line = f"{FEEDS[feed][0]} · {LABELS[reason]}" + (f" ({change})" if change else "")
+        counts = data["project_flow"].get(feed)
+        if counts and (counts["expired"] or counts["excluded"]):
+            line += (f". Не вошло при чтении {counts['excluded']}, истёк срок {counts['expired']}, "
+                     f"доступно {counts['active']}")
+        lines.append(line)
     return "\n".join(lines)
 
 

@@ -28,15 +28,35 @@ class Sources(unittest.TestCase):
             ("outdated", {"success":self.t-10800}),
             ("outdated", {"success":self.t+1}),
             ("incomplete", {"stats":{"fresh":0}}),
+            ("incomplete", {"signals":[["id", self.t+5, []]]}),
             ("incomplete", {"stats":{"read":0,"fresh":True}}),
             ("empty", {"success":self.t-10799}),
             ("stale", {"stats":{"read":1,"fresh":0}}),
-            ("excluded", {"stats":{"read":2,"fresh":1},"signals":[["id",self.t,[]]]}),
+            ("excluded", {"stats":{"read":2,"fresh":1},"signals":[]}),
+            ("expired", {"stats":{"read":2,"fresh":1},"signals":[["id",self.t,[]]]}),
             ("ready", {"stats":{"read":2,"fresh":1},"signals":[["id",self.t+1,[]]]}),
         ):
             with self.subTest(reason=reason):
                 self.assertEqual(audit.classify(dict(self.valid, **change), self.t), reason)
         self.assertEqual(audit.classify({}, self.t), "waiting")
+
+    def test_expired_then_recovered_and_no_reuse_of_failed_snapshot(self):
+        rows = {"fl":dict(self.valid, stats={"read":1,"fresh":1},signals=[["id",self.t+30,[]]])}
+        self.store.market_state.side_effect = lambda feed: rows.get(feed,{})
+        from datetime import timedelta
+        later = self.now + timedelta(seconds=30)
+        report = ideas.evaluate(self.store,self.settings,later)
+        self.assertEqual(report["project_health"]["fl"],"expired")
+        self.assertEqual(report["project_flow"]["fl"],dict(excluded=0,expired=1,active=0))
+        self.assertEqual(report["projects"],0)
+        rows["fl"]["blocked"] = True
+        self.assertEqual(ideas.evaluate(self.store,self.settings,later)["project_flow"],{})
+        rows["fl"] = dict(self.valid, success=self.t+30, stats={"read":1,"fresh":1},
+                          signals=[["id2",self.t+60,[]]])
+        recovered = ideas.evaluate(self.store,self.settings,later)
+        self.assertEqual(recovered["project_flow"]["fl"],dict(excluded=0,expired=0,active=1))
+        self.assertEqual(recovered["projects"],1)
+        self.assertEqual(ideas.evaluate(self.store,self.settings,later+timedelta(hours=3))["project_flow"],{})
 
     def test_two_snapshots_recover_without_counting_vacancies(self):
         rows = {"fl":dict(self.valid, blocked=True), "wl":self.valid,

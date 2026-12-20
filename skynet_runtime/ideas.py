@@ -53,6 +53,7 @@ def evaluate(store,settings,now):
     project_feeds = {}
     project_health = {}
     project_trend = {}
+    project_flow = {}
     fresh = 0
     for feed in feeds:
         state = store.market_state(feed)
@@ -83,11 +84,18 @@ def evaluate(store,settings,now):
                     hosts.add(FEEDS[feed][2])
                 else:
                     contracts.add(uid)
+        if project and project_health[feed] != "incomplete":
+            # Count within a feed before URL deduplication across sources. An expiry
+            # is distinct from records discarded before the snapshot was saved.
+            saved = len(state["signals"])
+            active = project_feeds[feed]
+            observed = state["stats"]["fresh"]
+            project_flow[feed] = dict(excluded=observed-saved, expired=saved-active, active=active)
     counts = {k:[len(p),len(c-p),len(h)] for k,(p,c,h) in groups.items()}
     ranked = sorted(counts,key=lambda k:(counts[k][0],counts[k][2]),reverse=True)
     candidates = [k for k in ranked if counts[k][0]>=2 and counts[k][2]>=2]
     return dict(covered=covered,enabled=len(feeds),examined=len(examined),counts=counts,candidates=candidates,
-                project_health=project_health,project_trend=project_trend,
+                project_health=project_health,project_trend=project_trend,project_flow=project_flow,
                 project_feeds=project_feeds,project_fresh=fresh,projects=len(projects_seen),
                 contracts=len(examined-projects_seen))
 

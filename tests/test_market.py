@@ -84,6 +84,25 @@ class MarketTests(unittest.TestCase):
         self.assertIsNone(self.store.claim_notification())
         self.assertIsNone(self.store.next_job())
 
+    def test_snapshot_age_is_not_a_filter_or_a_second_attempt(self):
+        from skynet_runtime import ideas
+        # All three items meet the age condition when fetched. One is unsafe.
+        old = NOW - timedelta(hours=48) + timedelta(seconds=30)
+        self.load.return_value = response(item(111,when=old), item(112,detail="captcha"), item(113))
+        self.run_slot()
+        initial = self.store.market_state()
+        for delay, expected in ((0,(1,0,2)),(29,(1,0,2)),(30,(1,1,1))):
+            now = NOW + timedelta(seconds=delay)
+            data = ideas.evaluate(self.store,self.s,now)
+            counts = data["project_flow"]["fl"]
+            self.assertEqual((counts["excluded"],counts["expired"],counts["active"]),expected)
+            self.assertEqual(sum(counts.values()),3)
+        report = ideas.panel(self.store,self.s,now)
+        self.assertIn("истёк срок 1",report)
+        self.assertNotIn("captcha",report)
+        self.assertEqual(self.store.market_state(),initial)
+        self.load.assert_called_once()
+
     def test_pinned_local_and_quiet(self):
         self.assertEqual(market.schedule(self.store,self.s,NOW),market.schedule(self.store,self.s,NOW))
         self.run_slot()
