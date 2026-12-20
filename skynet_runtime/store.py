@@ -1575,7 +1575,7 @@ class Store:
             row = self.db.execute("SELECT value FROM settings WHERE key='learning:v1'").fetchone()
             return json.loads(row[0]) if row else {}
 
-    def apply_learning(self, previous, snapshot, skills, gaps, *, repairs=None):
+    def apply_learning(self, previous, snapshot, skills, gaps, *, repairs=None, mentor_packet=None):
         """CAS protects against concurrent observers. Only fixed application labels are passed in."""
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -1649,6 +1649,9 @@ class Store:
             if archived:
                 snapshot["archived_repairs"] = sorted(set(archived))
             snapshot["actions"] = actions
+            # Finalize against the same decisions as the backlog, before committing.
+            if mentor_packet is not None:
+                snapshot["mentor"] = mentor_packet(snapshot)
             if snapshot == previous:
                 return False
             self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('learning:v1',?)",

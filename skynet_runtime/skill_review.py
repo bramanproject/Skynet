@@ -95,12 +95,14 @@ def failure_days(current, key, version):
     return [day.isoformat() for day in dates]
 
 
-def packet(snapshot, skills):
+def packet(snapshot, skills, *, choices=None):
     """Only consecutive observations of the same version qualify. Never copy error text."""
     current = snapshot
     issues = []
     for track, keys in TRACKS.items():
         for key in keys:
+            if snapshot.get("actions", {}).get("repair-"+key) == "decided":
+                continue
             version = skills[key][1]
             days = len(failure_days(current, key, version))
             if days >= 2:
@@ -118,6 +120,12 @@ def packet(snapshot, skills):
             report["replay"] = evidence
         source = json.dumps([snapshot["day"], issues] + ([evidence] if evidence else []) + ([conditions] if conditions else []), sort_keys=True).encode()
         report["case"] = hashlib.sha256(source).hexdigest()
+        # Priority changes delivery order, never the identity of the evidence.
+        from .agenda import preferences, rank
+        if choices is None:
+            choices = preferences()
+        order = {key: i for i, key in enumerate(skills)}
+        issues.sort(key=lambda r: (rank(r["skill"], choices), -r["days"], order[r["skill"]]))
     return report
 
 

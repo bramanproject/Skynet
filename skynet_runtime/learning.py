@@ -141,9 +141,10 @@ def update(store, settings, now):
         evidence.setdefault(gap,set()).add(FEEDS[source][2])
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
     snapshot["evidence"] = {k:sorted(v) for k,v in evidence.items()}
-    snapshot["replay"] = (replay(packet(snapshot, SKILLS), exercise, day.toordinal(), uncertain)
+    from .agenda import preferences
+    choices = preferences()
+    snapshot["replay"] = (replay(packet(snapshot, SKILLS, choices=choices), exercise, day.toordinal(), uncertain)
                           if run else previous.get("replay", {}))
-    snapshot["mentor"] = packet(snapshot, SKILLS)
     from .skill_lab import compare, refresh, VERSION
     lab = previous.get("lab",{})
     if run or lab.get("version") != VERSION:
@@ -158,7 +159,8 @@ def update(store, settings, now):
         logging.getLogger("skynet").warning("Skill lab feedback unavailable")
         snapshot["preferences"] = {}
     if not store.apply_learning(previous,snapshot,SKILLS if run else {},gaps,
-                                repairs={"repair-"+key: GAPS["repair-"+key] for key in SKILLS}):
+                                repairs={"repair-"+key: GAPS["repair-"+key] for key in SKILLS},
+                                mentor_packet=lambda state: packet(state, SKILLS, choices=choices)):
         return False
     if snapshot["evidence"] != previous.get("evidence",{}):
         for gap,refs in snapshot["evidence"].items():
