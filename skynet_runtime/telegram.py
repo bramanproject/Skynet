@@ -166,7 +166,8 @@ class TelegramBot:
             return
 
         from .owner_cycle import telegram as owner_mail
-        decision = owner_mail(self.store, self.s, text, message_id)
+        shortcut = " ".join(text.casefold().replace("ё","е").strip(" .!?,").split())
+        decision = None if shortcut in _LOCAL else owner_mail(self.store, self.s, text, message_id)
         if decision is not None:
             self.send(chat_id, decision)
             return
@@ -362,7 +363,11 @@ class TelegramBot:
             from datetime import datetime, timezone
             from .director import operations, snapshot
             report_fn = operations if command == "/ops" else snapshot
-            self.send(chat_id, report_fn(self.store, self.s, user_id, datetime.now(timezone.utc)))
+            report = report_fn(self.store, self.s, user_id, datetime.now(timezone.utc))
+            self.send(chat_id, report)
+            if shortcut.startswith("отчет ") and len(self.s.telegram_allowed_user_ids)==1:
+                from .owner_cycle import put
+                put(self.store,"telegram-"+str(message_id),"report",shortcut.capitalize(),report,"Telegram")
         elif command == "/reply":
             from .diary import REPLIES
             self.send(chat_id, "Черновик ответа · не отправлен клиенту\n\n" +
