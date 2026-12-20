@@ -44,10 +44,11 @@ _CACHE = f"owner-plan:v1:{_REPO}:{_BRANCH}"
 
 
 class _Plan(dict):
-    def __init__(self, data, stamp, cached):
+    def __init__(self, data, stamp, cached, pending=None):
         super().__init__(data)
         self.stamp = stamp
         self.cached = cached
+        self.pending = pending
 
 
 def _projection(data):
@@ -59,6 +60,28 @@ def _projection(data):
                             if k in SECTIONS and v in LEVELS})
 
 
+def _save_projection(store, raw, *, retry_stamp=None):
+    """Return only the serialized projection still awaiting a local commit."""
+    try:
+        with store._db_lock, store.db:
+            if retry_stamp is not None:
+                # Another process may have saved a newer revision during the outage.
+                store.db.execute("BEGIN IMMEDIATE")
+                if store.is_paused():
+                    return raw
+                row = store.db.execute("SELECT value FROM settings WHERE key=?", (_CACHE,)).fetchone()
+                if row and (datetime.fromisoformat(json.loads(row[0])["stamp"])
+                            >= datetime.fromisoformat(retry_stamp)):
+                    return None
+            result = store.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (_CACHE, raw))
+            if result.rowcount != 1:
+                raise sqlite3.IntegrityError("Plan projection not saved")
+    except (sqlite3.Error, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+        logging.getLogger("skynet").warning("Owner plan cache write unavailable")
+        return raw
+    return None
+
+
 def _remember(store, sha, data):
     global _remote
     if store is None:
@@ -66,13 +89,7 @@ def _remember(store, sha, data):
         return
     stamp = store.now()
     raw = json.dumps(dict(sha=sha, stamp=stamp, data=_projection(data)), ensure_ascii=False)
-    try:
-        with store._db_lock, store.db:
-            store.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (_CACHE, raw))
-    except sqlite3.Error:
-        # A local disk error must not trigger another GitHub write.
-        logging.getLogger("skynet").warning("Owner plan cache write unavailable")
-    _remote = _Plan(data, stamp, False)
+    _remote = _Plan(data, stamp, False, _save_projection(store, raw))
 
 
 def restore(store):
@@ -195,7 +212,9 @@ def refresh(store):
             logging.getLogger("skynet").info("Owner agenda synced revision=%s tasks=%d",sha[:12],len(data.get("tasks",[])))
         except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
             if isinstance(_remote, _Plan):
-                _remote = _Plan(_remote, _remote.stamp, True)
+                _remote = _Plan(_remote, _remote.stamp, True, _remote.pending)
+                if _remote.pending is not None:
+                    _remote.pending = _save_projection(store, _remote.pending, retry_stamp=_remote.stamp)
             logging.getLogger("skynet").warning("Owner agenda sync unavailable, previous plan retained")
 
 

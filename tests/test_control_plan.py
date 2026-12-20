@@ -275,6 +275,105 @@ class OwnerQueueIntegration(unittest.TestCase):
                         self.assertEqual(plan.current()["tasks"], self.data["tasks"])
                     self.assertEqual([c.args[0] for c in api.call_args_list], ["GET", "POST", "GET"])
 
+    def cache_record(self):
+        return json.loads(self.db.db.execute(
+            "SELECT value FROM settings WHERE key=?", (plan._CACHE,)).fetchone()[0])
+
+    def fail_cache(self):
+        self.db.db.execute("""
+            CREATE TEMP TRIGGER fail_plan AFTER INSERT ON settings
+            WHEN NEW.key GLOB 'owner-plan:v1:*'
+            BEGIN SELECT RAISE(ABORT, 'simulated disk failure'); END
+        """)
+
+    def test_confirmed_approval_repairs_cache_offline_before_restart(self):
+        previous = self.cache_record()
+        self.fail_cache()
+        task = dict(id="tg-9", source="telegram", section="tg", priority="urgent",
+                    status="planned", title="Проверка очереди")
+        self.data["reviews"] = [{"answer": "omitted-review"}]
+        self.data["tasks"][2].update(status="blocked", question="omitted-question")
+        methods = []
+
+        def upstream(method, url, body=None):
+            methods.append(method)
+            if method == "GET":
+                if self.sha != previous["sha"]:
+                    raise OSError
+                return self.read(method, url)
+            self.assertEqual(method, "POST")
+            change = json.loads(body)["variables"]["input"]
+            self.assertEqual(change["expectedHeadOid"], previous["sha"])
+            addition, = change["fileChanges"]["additions"]
+            self.data = json.loads(base64.b64decode(addition["contents"]))
+            self.sha = "b"*40
+            return {"data": {"createCommitOnBranch": {"commit": {"oid": self.sha}}}}
+
+        with patch.object(plan, "_request", side_effect=upstream):
+            with self.assertLogs("skynet", level="WARNING"):
+                self.assertIn("добавлено", plan._publish(task, store=self.db))
+            stamp = plan.current().stamp
+            self.assertEqual(self.cache_record(), previous)
+            self.assertEqual(plan.current()["tasks"][-1], task)
+            self.refresh()  # Both disk and network are still unavailable.
+            self.assertEqual(self.cache_record(), previous)
+            self.db.db.execute("DROP TRIGGER fail_plan")
+            self.db.set_paused(True)
+            self.refresh()
+            self.assertEqual(self.cache_record(), previous)
+            self.db.set_paused(False)
+            self.refresh()
+            saved = self.cache_record()
+            self.assertEqual((saved["sha"], saved["stamp"]), (self.sha, stamp))
+            self.assertNotIn("omitted", str(saved))
+            self.assertTrue(plan.current().cached)
+            writes = self.db.db.total_changes
+            self.refresh()
+            self.assertEqual(self.db.db.total_changes, writes)
+            self.db.close()
+            self.open_db()
+            self.assertIn("сохранённая копия", self.query("/agenda"))
+            self.assertIn("Проверка очереди", self.query("/agenda"))
+            self.assertNotIn("Прямое", self.query("/plan"))
+            self.assertEqual(methods.count("POST"), 1)
+        self.sha = "c"*40
+        self.data["tasks"][-1]["status"] = "done"
+        self.refresh()
+        self.assertEqual(self.cache_record()["sha"], self.sha)
+        self.assertFalse(plan.current().cached)
+
+    def test_newer_read_supersedes_unsaved_snapshot(self):
+        self.fail_cache()
+        self.sha = "b"*40
+        self.refresh()
+        self.db.db.execute("DROP TRIGGER fail_plan")
+        self.sha = "c"*40
+        self.data["tasks"][2]["status"] = "done"
+        self.refresh()
+        with patch.object(plan, "_request", side_effect=OSError):
+            self.refresh()
+        self.assertEqual(self.cache_record()["sha"], self.sha)
+        self.assertEqual(self.cache_record()["data"]["tasks"][2]["status"], "done")
+
+    def test_offline_retry_preserves_newer_snapshot_from_another_connection(self):
+        import sqlite3
+        from datetime import datetime, timedelta
+        self.fail_cache()
+        self.sha = "b"*40
+        self.refresh()
+        self.db.db.execute("DROP TRIGGER fail_plan")
+        newer = self.cache_record()
+        stamp = datetime.fromisoformat(plan.current().stamp) + timedelta(microseconds=1)
+        newer.update(sha="c"*40, stamp=stamp.isoformat())
+        other = sqlite3.connect(self.path)
+        self.addCleanup(other.close)
+        with other:
+            other.execute("UPDATE settings SET value=? WHERE key=?", (json.dumps(newer), plan._CACHE))
+        with patch.object(plan, "_request", side_effect=OSError):
+            self.refresh()
+        self.assertEqual(self.cache_record(), newer)
+        self.assertIsNone(plan.current().pending)
+
     def test_cached_data_never_used_as_write_base(self):
         with patch.object(plan, "_remote", None), patch.object(
                 plan, "_request", side_effect=OSError) as request:
