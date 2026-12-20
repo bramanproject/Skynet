@@ -1,4 +1,6 @@
 import io
+import json
+import sqlite3
 import os
 import tempfile
 import unittest
@@ -78,6 +80,85 @@ class Portal(unittest.TestCase):
             cycle.flush(self.store)
             self.assertEqual(mock.call_count,2)
             self.assertEqual(mock.call_args.args[0]["id"],"telegram-22")
+
+    def reopen(self):
+        path = self.store.path
+        self.store.close()
+        self.store = Store(path)
+        self.addCleanup(self.store.close)
+
+    def pending(self):
+        return dict(self.store.db.execute(
+            "SELECT key,value FROM settings WHERE key GLOB 'map-outbox:*' ORDER BY rowid"))
+
+    def test_lost_ack_batch_does_not_block_next_question_after_restart(self):
+        settings = SimpleNamespace(telegram_allowed_user_ids={1})
+        for mid in range(1, 21):
+            cycle.telegram(self.store, settings, "/report сервер", mid)
+        cycle.put(self.store, "q1", "question", "Выбор", "Какой вариант?")
+        original = self.pending()
+        received = {}
+
+        def upstream(path, raw):
+            item = json.loads(raw)
+            uid = item["id"]
+            received.setdefault(uid, []).append(raw)
+            if uid != "q1" and len(received[uid]) == 1:
+                raise TimeoutError
+            return 200, "application/json", json.dumps({"id": uid})
+
+        with patch.object(web, "upstream", side_effect=upstream) as send:
+            with self.assertLogs("skynet", level="WARNING"):
+                cycle.flush(self.store)
+            self.assertEqual(send.call_count, 20)
+            self.reopen()
+            self.assertEqual(self.pending(), original)
+            cycle.telegram(self.store, settings, "/report сервер", 1)
+            cycle.flush(self.store)
+            self.assertIn("q1", received)
+            self.assertEqual(send.call_count, 40)
+            self.assertEqual(len(self.pending()), 1)
+            cycle.flush(self.store)
+            cycle.flush(self.store)
+            self.assertEqual(send.call_count, 41)
+            self.assertFalse(self.pending())
+            self.assertEqual(len(received), 21)
+            for uid, copies in received.items():
+                self.assertEqual(len(copies), 1 if uid == "q1" else 2)
+                self.assertEqual(len(set(copies)), 1)
+
+    def test_pause_and_replacement_during_failed_send(self):
+        for mid in range(21):
+            cycle.put(self.store, str(mid), "request", "Тема", "План")
+        before = self.pending()
+        key = cycle.PREFIX + "0"
+        updated = json.loads(before[key])
+        updated["body"] = "Очередь"
+        before[key] = json.dumps(updated)
+
+        def replace_and_pause(item):
+            with self.store.db:
+                self.store.db.execute("UPDATE settings SET value=? WHERE key=?", (before[key], key))
+            self.store.set_paused(True)
+            raise TimeoutError
+
+        with patch.object(cycle, "api", side_effect=replace_and_pause) as send, self.assertLogs("skynet"):
+            cycle.flush(self.store)
+            send.assert_called_once()
+        self.assertEqual(list(self.pending().items()), list(before.items()))
+
+    def test_failed_retry_rotation_rolls_back_entire_batch(self):
+        for mid in range(21):
+            cycle.put(self.store, str(mid), "request", "Тема", "План")
+        before = list(self.pending().items())
+        self.store.db.execute("""
+            CREATE TEMP TRIGGER refuse_retry BEFORE INSERT ON settings
+            WHEN NEW.key='map-outbox:5' BEGIN SELECT RAISE(ABORT, 'disk error'); END""")
+        with patch.object(cycle, "api", side_effect=TimeoutError), self.assertLogs("skynet"):
+            with self.assertRaises(sqlite3.IntegrityError):
+                cycle.flush(self.store)
+        self.reopen()
+        self.assertEqual(list(self.pending().items()), before)
 
     def test_only_exact_queries_can_invoke_local_checks(self):
         req=lambda key:dict(id=key,source="Карта",subject=key,body=key)

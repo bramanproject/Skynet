@@ -8,6 +8,7 @@ from .director_core import CONTACT, SECRET, installed_revision
 
 LOG = logging.getLogger("skynet")
 PREFIX = "map-outbox:"
+BATCH_SIZE = 20
 WAKE = threading.Event()
 REPORT = re.compile(r"^(?:/report|(?:дай |подготовь |сделай |пришли |нужен |составь )?отч[её]т)(?:[\s:]+(.*))?$",re.I|re.S)
 
@@ -74,17 +75,29 @@ def snapshot(store,query):
 
 def flush(store):
     with store._db_lock:
-        rows=store.db.execute("SELECT key,value FROM settings WHERE key GLOB 'map-outbox:*' ORDER BY rowid LIMIT 20").fetchall()
-    for key,value in rows:
+        rows = store.db.execute(
+            "SELECT key,value FROM settings WHERE key GLOB 'map-outbox:*' ORDER BY rowid LIMIT ?",
+            (BATCH_SIZE + 1,)).fetchall()
+    deferred = []
+    for key, value in rows[:BATCH_SIZE]:
         if store.is_paused():
-            return
+            break
         try:
             api(json.loads(value))
         except Exception as exc:
             LOG.warning("Owner mail deferred type=%s",type(exc).__name__)
+            deferred.append((key, value))
             continue
         with store._db_lock,store.db:
             store.db.execute("DELETE FROM settings WHERE key=? AND value=?",(key,value))
+    if deferred and len(rows) > BATCH_SIZE:
+        # Move failed items behind waiting mail in one transaction. Reuse the
+        # original delivery ID and never overwrite a concurrent replacement.
+        with store._db_lock, store.db:
+            for item in deferred:
+                removed = store.db.execute("DELETE FROM settings WHERE key=? AND value=?", item)
+                if removed.rowcount:
+                    store.db.execute("INSERT INTO settings(key,value) VALUES(?,?)", item)
 
 
 def inspect_release(store):
