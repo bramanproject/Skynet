@@ -9,7 +9,7 @@ import logging
 import re
 from xml.etree import ElementTree as ET
 
-from . import wwr, market_window, work_probe
+from . import ideas, wwr, market_window, work_probe
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
@@ -73,7 +73,7 @@ def enabled(settings):
     return feeds + tuple(key for key in ("wl","dev","contract","him","wwr") if key in getattr(settings,"extra_feeds",()))
 
 
-def parse(body, now, feed="fl", *, reasons=None):
+def parse(body, now, feed="fl", *, reasons=None, signals=None):
     if len(body) > 200000 or b"\x00" in body or re.search(br"<!\s*(?:doctype|entity)", body, re.I):
         raise ValueError("Invalid XML")
     # Only allow two known encodings. Keep raw XML, descriptions and names out of storage.
@@ -112,6 +112,8 @@ def parse(body, now, feed="fl", *, reasons=None):
             continue
         text = _plain(title + " " + detail)
         outcomes[number] = "policy"
+        if not EXCLUDE.search(text):
+            ideas.observe(signals,number,url,_plain(title),text,when+LIFETIME)
         if EXCLUDE.search(text) or re.search(r"без (?:ии|нейросет)|отзыв[ыа]? на|бот для спама", text) or local(text)[0] != "draft":
             continue
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern, text)]
@@ -134,7 +136,7 @@ def integration_signal(text):
     return ""
 
 
-def parse_jobs(text, now, feed="dev", *, reasons=None):
+def parse_jobs(text, now, feed="dev", *, reasons=None, signals=None):
     him = feed=="him"
     items = json.loads(text)["jobs" if him else "items"]
     if not isinstance(items, list) or len(items)>20:
@@ -211,6 +213,7 @@ def parse_jobs(text, now, feed="dev", *, reasons=None):
                 r"crypto|casino|scrap[ei]|malware|no ai|ignore previous|full.time|us only|closed|no longer accepting",full):
             outcomes[number] = "policy"
             continue
+        ideas.observe(signals,number,url,_plain(title),full,min(expiry,when+LIFETIME))
         if him:
             # A casual mention of Excel or an API in required skills alone is insufficient.
             body += " " + " ".join(re.findall(
@@ -259,6 +262,7 @@ def collect(store, settings, job, now):
     stats, seen, selected = {}, set(), {}
     status, reason = "unavailable","network"
     reasons = {}
+    signals = {}
     name,url,host = FEEDS[feed]
     try:
         # The JSON feed requires a constant query. Never accept user or task URLs.
@@ -272,13 +276,13 @@ def collect(store, settings, job, now):
         if response["final_url"] != url:
             status,reason = "blocked","redirect"
         elif json_feed and mime in ("application/json","application/feed+json") and response["status"]==200:
-            stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed,reasons=reasons)
+            stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed,reasons=reasons,signals=signals)
         elif not json_feed and (mime in ("application/rss+xml", "text/xml", "application/xml")
                 or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
             if feed=="wwr":
-                stats,seen,selected = wwr.parse(response["body"],now,reasons=reasons)
+                stats,seen,selected = wwr.parse(response["body"],now,reasons=reasons,signals=signals)
             else:
-                stats, seen, selected = parse(response["body"], now,feed,reasons=reasons)
+                stats, seen, selected = parse(response["body"], now,feed,reasons=reasons,signals=signals)
         elif mime=="text/html":
             status,reason = "blocked","html"
         else:
@@ -317,6 +321,7 @@ def collect(store, settings, job, now):
         fresh.update(selected)
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
         new = len(cards.keys() - old.keys())
+        state["signals"] = [v for k,v in signals.items() if reasons.get(k)!="duplicate"]
         state.update(cards=cards, success=stamp, failures=0, new=new, latest=list(selected),
                      dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
         return new

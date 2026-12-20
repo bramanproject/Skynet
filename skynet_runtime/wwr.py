@@ -42,7 +42,7 @@ def listing_link(item):
     return base.rstrip("/"), None
 
 
-def parse(raw,now,*,reasons=None):
+def parse(raw,now,*,reasons=None,signals=None):
     from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE,integration_signal
     if len(raw)>LIMIT or b"\x00" in raw or re.search(br"<!\s*(?:doctype|entity)",raw,re.I):
         raise ValueError("Invalid RSS")
@@ -97,6 +97,8 @@ def parse(raw,now,*,reasons=None):
         if not regions or any(x not in WORLD for x in regions):
             outcomes[key] = "region"
             continue
+        from .ideas import observe
+        observe(signals,key,url,title,full,when+LIFETIME)
         specific = re.findall(r"\b(?:crm (?:migration|integration|cleanup)|excel automation|"
                               r"google sheets automation|api integration|telegram bot|csv import)\b",body)
         match_text = title+" "+" ".join(specific)+integration_signal(full)

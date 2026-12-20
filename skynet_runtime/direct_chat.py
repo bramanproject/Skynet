@@ -83,6 +83,12 @@ def ask(store, settings, job):
     if re.search(r"заказ|поиск|наш[её]л|продаж|клиент|проект|доход|зарабат|что (?:ты )?сделал|как дела|что мешает|план|работа|автоном|интернет|доступ|источник|гитхаб|github",question,re.I):
         from .market import funnel
         facts += "\n"+funnel(store,settings,owner)[:1800]
+    if re.search(r"рын[ок]|спрос|агент|иде[ияюй]|зарабат|направлен|прибыл",question,re.I):
+        from .ideas import panel
+        facts += "\n"+panel(store,settings)
+    if re.search(r"старш|брат|тупик|ментор|mentor",question,re.I):
+        from .engineering import mentor
+        facts += "\n"+mentor(workshop.state(store,owner).get("engineering",{}))
     messages[0]["content"] += ("\nОтвечай как собеседник. Сначала прямой ответ, затем причина и результат. "
         "Не перечисляй команды без просьбы. Отделяй учебные проверки от работы на реальных данных. "
         "Вопрос сам по себе не меняет состояние. Новые факты важнее старой переписки.\n"+facts)

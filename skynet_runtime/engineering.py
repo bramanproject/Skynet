@@ -83,14 +83,22 @@ def source(feed, cases):
 def advance(store,settings,previous,now):
     stamp = int(now.timestamp())
     epoch = [now.astimezone(timezone.utc).date().isoformat(),installed_revision()]
-    old = previous.get("checks",{}) if previous.get("epoch")==epoch else {}
+    prior = previous.get("epoch") or [None,None]
+    old = previous.get("checks",{}) if prior[1]==epoch[1] else {}
     checks = {}
     for feed in market.enabled(settings):
-        reason = diagnose(store.market_state(feed),stamp)
+        state = store.market_state(feed)
+        last = old.get(feed,{})
+        # An in-flight network request is not evidence of recovery.
+        if last and state.get("status")=="running" and 0<=stamp-state.get("attempt",0)<300:
+            checks[feed] = last
+            continue
+        reason = diagnose(state,stamp)
         if not reason:
             continue
-        if old.get(feed,{}).get("reason")==reason:
-            checks[feed] = old[feed]
+        same = last.get("reason")==reason
+        if same and (last.get("day",prior[0])==epoch[0] or last.get("escalated")):
+            checks[feed] = last
             continue
         failed = []
         for case in CASES:
@@ -98,10 +106,34 @@ def advance(store,settings,previous,now):
                 probe(feed,case)
             except Exception:
                 failed.append(case)
+        # Require two distinct daily observations of the same failure on one build.
+        repeated = (same and last.get("failed")==failed and
+                    state["attempt"]>last.get("attempt",stamp))
         code = source(feed,failed or CASES)
-        checks[feed] = dict(reason=reason,failed=failed,code=code)
-        LOG.info("Engineering feed=%s reason=%s passed=%d total=%d", feed,reason,len(CASES)-len(failed),len(CASES))
+        checks[feed] = dict(reason=reason,failed=failed,code=code,day=epoch[0],
+                            attempt=state["attempt"],escalated=repeated)
+        LOG.info("Engineering feed=%s reason=%s passed=%d total=%d escalated=%s",
+                 feed,reason,len(CASES)-len(failed),len(CASES),repeated)
     return dict(epoch=epoch,checks=checks)
+
+
+def mentor(data):
+    """Closed vocabulary only. No external calls, raw listings or account data."""
+    if data.get("unavailable"):
+        return "Инженерная проверка недоступна."
+    lines = []
+    for feed,item in data.get("checks",{}).items():
+        if not item.get("escalated"):
+            continue
+        cases = ", ".join(item["failed"]) or "нет"
+        lines.append(f"{market.FEEDS[feed][0]} · {REASONS[item['reason']]}. Сбои тестов — {cases}.")
+    if not lines:
+        return "Повторяющихся тупиков в активных проверках лент нет. Внешние модели не подключены к разбору."
+    return ("Повтор тестов для этих лент остановлен до изменения диагноза или версии. Сбор продолжается. "
+            "Вопрос сохранён локально, отправки не было.\n"
+            "Две суточные проверки дали один результат.\n"+"\n".join(lines)+
+            "\nКак отличить проблему источника от ошибки фильтра? Предложи один проверяемый "
+            "эксперимент на синтетических данных, критерий успеха и откат. Не меняй права и ограничения.")
 
 
 def summary(data):
@@ -109,6 +141,8 @@ def summary(data):
     for feed,item in data.get("checks",{}).items():
         n = len(item["failed"])
         lines.append(f"{market.FEEDS[feed][0]} · {REASONS[item['reason']]} · учебные проверки {len(CASES)-n}/{len(CASES)}.")
+    if any(v.get("escalated") for v in data.get("checks",{}).values()):
+        lines.append("Для повторного тупика готов вопрос /mentor. Отправки нет.")
     if lines:
         lines.append("Сначала исправить сбой чтения или отбора." if any(v["failed"] for v in data["checks"].values())
                      else "Контрольные примеры прошли. Проверить охват источников. Спрос пока не подтверждён.")

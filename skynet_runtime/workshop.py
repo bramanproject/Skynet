@@ -91,6 +91,11 @@ def tick(store,settings,owner):
         # A failed validation cannot leave the enhanced reader enabled.
         result["skill"] = {}
         LOG.warning("Skill validation failed type=%s",type(exc).__name__)
+    from . import ideas
+    try:
+        result["ideas"] = ideas.evaluate(store,settings,now)
+    except (ValueError,KeyError,TypeError,OSError):
+        result["ideas"] = None
     # A broken feed must not prevent creating the product.
     try:
         stats = market.daily_stats(store,settings,now)
@@ -105,6 +110,10 @@ def tick(store,settings,owner):
         if (result.get("error") or before.get("digest")!=result.get("digest")
                 or before.get("revision")!=result.get("revision")):
             LOG.info("Build cycle valid=%s",not result.get("error"))
+        if result["ideas"] and result["ideas"]!=before.get("ideas"):
+            report = result["ideas"]
+            LOG.info("Idea scan feeds=%d examined=%d candidates=%d",report["covered"],
+                     report["examined"],len(report["candidates"]))
         changed_skill = result["skill"] != previous
         before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
         _save(store,owner,before)

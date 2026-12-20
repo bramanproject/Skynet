@@ -179,8 +179,23 @@ class TelegramBot:
             self.send(chat_id, process(text if csv_body else body,profile=profile))
             return
         local_command = short[0].casefold()
+        from . import owner_tasks
+        if (owner_tasks.EXPLICIT.fullmatch(text) or local_command in ("/priority","/ai")
+                or text.casefold().strip(" .!") in (*owner_tasks.LEVELS,"отмена")):
+            reply = owner_tasks.handle(self.store,self.s,user_id,message_id,text)
+            if reply is not None:
+                self.send(chat_id,reply)
+                return
         arg = short[1] if len(short) == 2 else ""
         from .invoice_worker import HEADER, RU, HELP, process as invoice
+        if local_command=="/ideas":
+            from .ideas import panel
+            self.send(user_id,panel(self.store,self.s))
+            return
+        if local_command=="/mentor":
+            from .engineering import mentor
+            self.send(user_id,mentor(workshop.state(self.store,user_id).get("engineering",{})))
+            return
         if local_command.split("@")[0]=="/engineering":
             from .engineering import panel
             self.send(user_id,panel(self.store,self.s,user_id,code=arg.strip()=="tests"))
@@ -375,6 +390,7 @@ class TelegramBot:
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/engineering — диагностика · /desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
+                "Задача: текст — поручение с выбором срочности · /ideas — сигналы спроса · /mentor — тупики\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
@@ -579,6 +595,11 @@ class TelegramBot:
             self._enqueue_owner_text(chat_id, user_id, message_id, text)
 
     def poll_once(self):
+        from .owner_tasks import expire
+        try:
+            expire(self.store)
+        except Exception as exc:
+            log.warning("Draft cleanup failed type=%s",type(exc).__name__)
         self.offset = self.store.telegram_offset(self.bot_key)
         updates = self._api("getUpdates", {"offset": self.offset, "timeout": 25, "limit": 20,
                                            "allowed_updates": json.dumps(["message"])}, 35)

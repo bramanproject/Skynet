@@ -898,6 +898,19 @@ class Store:
                 if row is None:
                     self.db.commit()
                     return None
+                # Preserve the background and commercial partitions. Every fourth
+                # personal slot is FIFO so a stream of urgent requests cannot bury work.
+                if row["lane"]=="core" and owner_reserve:
+                    phase = self.db.execute("SELECT value FROM settings WHERE key='core-phase:v1'").fetchone()
+                    count = int(phase[0]) if phase else 0
+                    if count==3:
+                        row = self.db.execute(
+                            "SELECT j.* FROM jobs j WHERE j.status='queued' AND j.lane='core' "
+                            "AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) "
+                            "AND (j.workstream_id IS NULL OR EXISTS (SELECT 1 FROM company_workstreams w "
+                            "WHERE w.workstream_id=j.workstream_id AND w.status='active')) "
+                            "ORDER BY j.id LIMIT 1", (started,)).fetchone()
+                    self.db.execute("INSERT OR REPLACE INTO settings VALUES('core-phase:v1',?)",(str((count+1)%4),))
                 changed = self.db.execute("UPDATE jobs SET status='running',started_at=?,next_attempt_at=NULL,lease_generation=lease_generation+1 WHERE id=? AND status='queued'", (started, row['id'])).rowcount
                 if changed != 1:
                     self.db.rollback(); return None
@@ -1299,6 +1312,8 @@ class Store:
             if enabled:
                 expiry = (datetime.fromisoformat(self.now()) + timedelta(days=30)).isoformat()
                 self.db.execute("INSERT OR IGNORE INTO settings VALUES('chat_expiry',?)", (expiry,))
+            if not enabled:
+                self.db.execute("DELETE FROM settings WHERE key=?", (f"owner-draft:v1:{owner}",))
             self.db.execute("INSERT OR REPLACE INTO settings VALUES('chat_owner',?)",
                             (str(owner) if enabled else "off",))
 
