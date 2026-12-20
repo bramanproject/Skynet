@@ -160,8 +160,20 @@ def monitor(store):
         WAKE.wait(60)
 
 
+def planned_jobs(store,settings):
+    from .plan_checks import tick
+    delay=threading.Event()
+    while True:
+        try:
+            tick(store,settings,api)
+        except Exception as exc:
+            LOG.warning("Plan monitor unavailable type=%s",type(exc).__name__)
+        delay.wait(20)
+
+
 def start(store,settings):
     if not owner_web.configured() or len(settings.telegram_allowed_user_ids)!=1:
         return
+    threading.Thread(name="plan-checks",target=planned_jobs,args=(store,settings),daemon=True).start()
     for name,target in (("owner-portal",owner_web.serve),("owner-mail",monitor)):
         threading.Thread(name=name,target=target,args=(store,),daemon=True).start()
