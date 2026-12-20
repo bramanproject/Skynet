@@ -9,7 +9,7 @@ import logging
 import re
 from xml.etree import ElementTree as ET
 
-from . import ideas, wwr, market_window, work_probe
+from . import ideas, wwr, market_window, work_probe, source_audit
 from .demand import CARD, TOPICS
 from .director_core import CONTACT, SECRET
 from .model_choice import local
@@ -122,6 +122,9 @@ def parse(body, now, feed="fl", *, reasons=None, signals=None):
         selected[number] = dict(url=url, at=when, topics=topics, rub=rub, probe=work_probe.signals(text),
                                 in_title=any(re.search(p, _plain(title)) for p, _, _ in TOPICS))
     stats = dict(read=len(items), links=len(seen), dated=len(valid), fresh=len(fresh), match=len(selected))
+    if signals is not None:
+        if losses := source_audit.losses(fresh, outcomes, signals):
+            stats["losses"] = losses
     return stats, seen, selected
 
 
@@ -227,8 +230,12 @@ def parse_jobs(text, now, feed="dev", *, reasons=None, signals=None):
                                     in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
     if reasons is not None:
         reasons.update((n,outcomes[n]) for n in seen)
-    return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected),
-                outcomes=dict(Counter(outcomes.values()))), seen, selected
+    stats = dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected),
+                 outcomes=dict(Counter(outcomes.values())))
+    if signals is not None and feed in ideas.PROJECT_FEEDS:
+        if losses := source_audit.losses(fresh, outcomes, signals):
+            stats["losses"] = losses
+    return stats, seen, selected
 
 
 def _due(state, stamp):
@@ -305,8 +312,6 @@ def collect(store, settings, job, now):
         status,reason = "format","parse"
     except OSError:
         pass
-
-    from . import source_audit
 
     def settle(state):
         if state.get("attempt") != stamp or state.get("status") != "running":

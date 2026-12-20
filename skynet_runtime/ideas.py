@@ -43,7 +43,7 @@ PROJECT_FEEDS = frozenset(("dev","fl","wl"))
 
 def evaluate(store,settings,now):
     from .market import enabled, FEEDS
-    from .source_audit import classify, trend
+    from .source_audit import classify, trend, validated_losses
     stamp = int(now.timestamp())
     groups = {k:[set(),set(),set()] for k in CATALOG}
     feeds = enabled(settings)
@@ -54,6 +54,7 @@ def evaluate(store,settings,now):
     project_health = {}
     project_trend = {}
     project_flow = {}
+    project_losses = {}
     fresh = 0
     for feed in feeds:
         state = store.market_state(feed)
@@ -91,10 +92,14 @@ def evaluate(store,settings,now):
             active = project_feeds[feed]
             observed = state["stats"]["fresh"]
             project_flow[feed] = dict(excluded=observed-saved, expired=saved-active, active=active)
+            reasons = validated_losses(state["stats"], observed-saved)
+            if reasons:
+                project_losses[feed] = reasons
     counts = {k:[len(p),len(c-p),len(h)] for k,(p,c,h) in groups.items()}
     ranked = sorted(counts,key=lambda k:(counts[k][0],counts[k][2]),reverse=True)
     candidates = [k for k in ranked if counts[k][0]>=2 and counts[k][2]>=2]
     return dict(covered=covered,enabled=len(feeds),examined=len(examined),counts=counts,candidates=candidates,
+                project_losses=project_losses,
                 project_health=project_health,project_trend=project_trend,project_flow=project_flow,
                 project_feeds=project_feeds,project_fresh=fresh,projects=len(projects_seen),
                 contracts=len(examined-projects_seen))

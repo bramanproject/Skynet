@@ -18,6 +18,35 @@ LABELS = {
 }
 
 
+LOSS_LABELS = {
+    "duplicate": "дубли", "fields": "ошибки полей", "kind": "тип занятости или формат работы",
+    "region": "регион", "policy": "ограничения содержания", "other": "прочие причины",
+}
+
+
+def losses(fresh, outcomes, signals):
+    """One reason per fresh ID. Duplicates invalidate even previously accepted IDs."""
+    counts = {}
+    for key in fresh:
+        reason = outcomes.get(key)
+        if reason != "duplicate" and key in signals:
+            continue
+        if reason not in LOSS_LABELS:
+            # An observation can be rejected independently of the sales topic test.
+            reason = "other"
+        counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def validated_losses(stats, excluded):
+    counts = stats.get("losses")
+    if (not isinstance(counts, dict) or not counts.keys() <= LOSS_LABELS.keys()
+            or any(type(n) is not int or n <= 0 for n in counts.values())
+            or sum(counts.values()) != excluded):
+        return {}
+    return counts
+
+
 def classify(state, stamp):
     """Only a recent, successful, fully counted response can establish emptiness."""
     status = state.get("status")
@@ -77,6 +106,10 @@ def describe(data):
         if counts and (counts["expired"] or counts["excluded"]):
             line += (f". Не вошло при чтении {counts['excluded']}, истёк срок {counts['expired']}, "
                      f"доступно {counts['active']}")
+        reasons = data.get("project_losses", {}).get(feed, {})
+        if reasons:
+            line += ". При чтении — " + ", ".join(
+                f"{label} {reasons[k]}" for k,label in LOSS_LABELS.items() if k in reasons)
         lines.append(line)
     return "\n".join(lines)
 

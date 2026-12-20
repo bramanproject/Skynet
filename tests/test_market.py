@@ -103,6 +103,54 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(self.store.market_state(),initial)
         self.load.assert_called_once()
 
+    def test_fresh_loss_reasons_reconcile_and_clear_on_new_snapshot(self):
+        from skynet_runtime import ideas
+        old = item(115,when=NOW-timedelta(days=4))
+        self.load.side_effect = [response(item(),item(),item(),item(112,title=""),
+            item(113,detail="captcha"),item(114),old,old),response(item(114))]
+        self.run_slot()
+        data = ideas.evaluate(self.store,self.s,NOW)
+        self.assertEqual(data["project_losses"]["fl"],dict(duplicate=1,fields=1,policy=1))
+        self.assertEqual(sum(data["project_losses"]["fl"].values())+data["projects"],4)
+        report = ideas.panel(self.store,self.s,NOW)
+        self.assertIn("дубли 1",report)
+        self.assertNotIn("captcha",report)
+        later = NOW+timedelta(minutes=31)
+        self.run_slot(later)
+        self.assertNotIn("дубли",ideas.panel(self.store,self.s,later))
+        self.assertEqual(ideas.evaluate(self.store,self.s,later)["project_losses"],{})
+
+    def test_loss_summary_requires_complete_known_counters(self):
+        from skynet_runtime.source_audit import validated_losses
+        for counts in ({"arbitrary":1},{"fields":True},{"kind":2},{"fields":-1,"kind":2},None):
+            self.assertEqual(validated_losses({"losses":counts},1),{})
+        self.assertEqual(validated_losses({},1),{})
+
+    def test_json_losses_distinct_from_topic_and_age(self):
+        from skynet_runtime import ideas
+        self.s = replace(self.s,project_feed=False,extra_feeds=("dev",))
+        def row(key, **changes):
+            entry = dict(url="https://devremotely.com/jobs/"+key,title="Design",
+                         date_published=NOW.isoformat(),
+                         _job=dict(remote=True,type="freelance",location="Worldwide"))
+            return dict(entry,**changes)
+        items = [row("dup"),row("dup"),row("field",title=""),row("ok"),
+                 row("bad",content_text="captcha"),row("other",_job={}),
+                 row("local",_job=dict(remote=True,type="freelance",location="US"))]
+        for minutes, batch in ((0,items),(31,[row("ok")])):
+            now = NOW+timedelta(minutes=minutes)
+            self.load.return_value = dict(content_type="application/json",status=200,
+                final_url=market.FEEDS["dev"][1],text=json.dumps({"items":batch}))
+            market.schedule(self.store,self.s,now,"dev")
+            job = self.store.next_job()
+            result = market.collect(self.store,self.s,job,now)
+            self.store.finish_job(job["id"],result,job["lease_generation"])
+            data = ideas.evaluate(self.store,self.s,now)
+            expected = {} if minutes else {"dev":dict(duplicate=1,fields=1,policy=1,kind=1,region=1)}
+            self.assertEqual(data["project_losses"],expected)
+            self.assertEqual(data["projects"],1)
+            self.assertEqual(sum(data["project_losses"].get("dev",{}).values())+1,data["project_fresh"])
+
     def test_pinned_local_and_quiet(self):
         self.assertEqual(market.schedule(self.store,self.s,NOW),market.schedule(self.store,self.s,NOW))
         self.run_slot()
