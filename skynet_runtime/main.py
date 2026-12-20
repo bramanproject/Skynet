@@ -125,6 +125,8 @@ def main():
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
+    from .owner_cycle import start as start_owner_cycle
+    start_owner_cycle(store, s)
     store.event("info", "runtime_started", {
         "version": "0.4.0-security-branch",
         "model_configured": s.model_ready,

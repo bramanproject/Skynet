@@ -77,7 +77,7 @@ def ask(store, settings, job):
     task = payload.get("owner_task")
     if task in ("срочно","обычно","позже"):
         messages[0]["content"] += ("\nПоручение владельца. Приоритет — "+task+
-            ". Предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
+            ". Если без критического решения владельца нельзя продолжить, начни с [OWNER_DECISION] и задай один вопрос с вариантами. Иначе предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
     from .director_core import code_question
     query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
@@ -173,6 +173,15 @@ def ask(store, settings, job):
             label = "список модулей" if arg=="files" else arg
             answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
         if task in ("срочно","обычно","позже") and answer.strip():
+            if answer.lstrip().startswith("[OWNER_DECISION]"):
+                from .owner_cycle import put
+                query = answer.lstrip()[len("[OWNER_DECISION]"):].strip()[:2500]
+                if not query or SECRET.search(query) or CONTACT.search(query):
+                    query = "Какой вариант решения выбрать? Уточни задачу без секретов и контактов."
+                sent = put(store, "deepseek-"+str(job["id"]), "question",
+                           "Разбор поручения № "+str(job["id"]), query, "DeepSeek")
+                return ("Разбор приостановлен. "+("Вопрос в очереди доставки на карту." if sent else
+                        "Карта недоступна. Отправь уточнённую задачу.")+"\n"+query)
             header = (f"Разбор поручения #{job['id']} · {task}\n"
                       f"Чтобы добавить в приватный план GitHub, отправь /approve {job['id']} краткое название. "
                       "В план попадут название, приоритет и служебные поля.\n\n")

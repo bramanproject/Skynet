@@ -165,6 +165,11 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        from .owner_cycle import telegram as owner_mail
+        decision = owner_mail(self.store, self.s, text, message_id)
+        if decision is not None:
+            self.send(chat_id, decision)
+            return
         short = text.split(maxsplit=1)
         from . import workshop, skill_cycle
         header = text.splitlines()[0].strip().casefold()
@@ -431,6 +436,7 @@ class TelegramBot:
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
+                "/web — вход на карту · /report тема — запрос отчёта\n"
                 "/agenda — план владельца · /task текст — разобрать поручение\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
                 "/sources — сбор данных · /demand — проверка карточек\n"
