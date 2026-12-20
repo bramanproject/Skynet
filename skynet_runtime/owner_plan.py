@@ -6,6 +6,8 @@ import logging
 import os
 import re
 import time
+import sqlite3
+from datetime import datetime, timedelta, timezone
 from contextlib import closing
 from threading import Lock
 
@@ -24,6 +26,8 @@ _remote = None
 def checked(data):
     if not isinstance(data, dict) or not isinstance(data.get("priorities"), dict) or not isinstance(data.get("reviews"), list):
         raise ValueError
+    if not isinstance(data.get("tasks", []), list):
+        raise ValueError
     seen = set()
     for t in data.get("tasks", []):
         if (not isinstance(t, dict) or t.get("source") not in ("chat", "site", "telegram")
@@ -34,6 +38,72 @@ def checked(data):
             raise ValueError
         seen.add(t["id"])
     return data
+
+
+_CACHE = f"owner-plan:v1:{_REPO}:{_BRANCH}"
+
+
+class _Plan(dict):
+    def __init__(self, data, stamp, cached):
+        super().__init__(data)
+        self.stamp = stamp
+        self.cached = cached
+
+
+def _projection(data):
+    # Only approved queue fields and recognized horizons, never comments or answers.
+    from .agenda import LEVELS, SECTIONS
+    return dict(tasks=[{k: row[k] for k in ("id", "source", "priority", "status", "title")}
+                       for row in data["tasks"]], reviews=[],
+                priorities={k: v for k, v in data["priorities"].items()
+                            if k in SECTIONS and v in LEVELS})
+
+
+def _remember(store, sha, data):
+    global _remote
+    if store is None:
+        _remote = data
+        return
+    stamp = store.now()
+    raw = json.dumps(dict(sha=sha, stamp=stamp, data=_projection(data)), ensure_ascii=False)
+    try:
+        with store._db_lock, store.db:
+            store.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (_CACHE, raw))
+    except sqlite3.Error:
+        # A local disk error must not trigger another GitHub write.
+        logging.getLogger("skynet").warning("Owner plan cache write unavailable")
+    _remote = _Plan(data, stamp, False)
+
+
+def restore(store):
+    """Startup only. No network access and no use of cached data for publication."""
+    global _remote
+    if not enabled():
+        return
+    with _LOCK:
+        try:
+            with store._db_lock:
+                row = store.db.execute("SELECT value FROM settings WHERE key=?", (_CACHE,)).fetchone()
+            if not row:
+                return
+            record = json.loads(row[0])
+            stamp = record["stamp"]
+            when = datetime.fromisoformat(stamp)
+            if (not re.fullmatch("[a-f0-9]{40}", record["sha"]) or when.utcoffset() != timedelta(0)
+                    or when > datetime.now(timezone.utc)):
+                raise ValueError
+            data = checked(record["data"])
+            if data != _projection(data):
+                raise ValueError
+            _remote = _Plan(data, stamp, True)
+        except (sqlite3.Error, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+            logging.getLogger("skynet").warning("Ignoring invalid owner plan cache")
+
+
+def _notice(data):
+    if isinstance(data, _Plan) and data.cached:
+        return "сохранённая копия от " + data.stamp[:16].replace("T", " ") + " UTC"
+    return ""
 
 
 def current():
@@ -59,17 +129,18 @@ def next_line():
     if not data:
         return "План владельца · данные недоступны"
     queue = ordered(data)
+    note = _notice(data)
     if not queue:
-        return ""
+        return "План владельца · Нет активных поручений · "+note if note else ""
     task = queue[0]
     return (f"План владельца · {task['title']} · {PRIORITY_NAMES[task['priority']]} · "
-            f"{STATE[task['status']]} · {task['id']} · /agenda")
+            f"{STATE[task['status']]} · {task['id']} · /agenda" + (" · "+note if note else ""))
 
 
 def panel():
     data = current()
     rows = ordered(data, False)
-    lines = ["План владельца · " + ("сверен с GitHub" if _remote is not None else "из сборки")]
+    lines = ["План владельца · " + (_notice(data) or ("сверен с GitHub" if _remote is not None else "из сборки"))]
     for t in rows[:15]:
         lines.append(f"{PRIORITY_NAMES[t['priority']]} · {STATE[t['status']]} · {t['title']}")
     if len(rows) > 15:
@@ -102,7 +173,10 @@ def _read():
     status, sha = _fetch_head()
     if status != "read" or not re.fullmatch("[0-9a-f]{40}",sha):
         raise ValueError
-    return sha, checked(_request("GET", f"/repos/{_REPO}/contents/{PATH}?ref={sha}"))
+    data = checked(_request("GET", f"/repos/{_REPO}/contents/{PATH}?ref={sha}"))
+    if "tasks" not in data:
+        raise ValueError
+    return sha, data
 
 
 def enabled():
@@ -117,18 +191,19 @@ def refresh(store):
         _next = time.monotonic()+300
         try:
             sha, data = _read()
-            _remote = data
+            _remember(store, sha, data)
             logging.getLogger("skynet").info("Owner agenda synced revision=%s tasks=%d",sha[:12],len(data.get("tasks",[])))
         except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
+            if isinstance(_remote, _Plan):
+                _remote = _Plan(_remote, _remote.stamp, True)
             logging.getLogger("skynet").warning("Owner agenda sync unavailable, previous plan retained")
 
 
-def _publish(task):
-    global _remote
+def _publish(task, *, store=None):
     with _LOCK:
         sha, data = _read()
         if any(t["id"]==task["id"] for t in data.get("tasks",[])):
-            _remote = data
+            _remember(store, sha, data)
             return "Это поручение уже есть в плане."
         from .release import MUTATION
         data.setdefault("tasks",[]).append(task)
@@ -141,7 +216,7 @@ def _publish(task):
         result = _request("POST","/graphql",json.dumps({"query":MUTATION,"variables":{"input":change}}).encode())
         if result.get("errors") or not re.fullmatch("[a-f0-9]{40}",result["data"]["createCommitOnBranch"]["commit"]["oid"]):
             raise ValueError
-        _remote = data
+        _remember(store, result["data"]["createCommitOnBranch"]["commit"]["oid"], data)
         return "Поручение добавлено в план GitHub. Выполнение проверяется отдельно. /agenda"
 
 
@@ -167,6 +242,6 @@ def handle(store, settings, owner, text):
         return "Нет подключения к рабочей ветке GitHub."
     try:
         return _publish(dict(id=f"tg-{n}",title=match[2].strip(),source="telegram",section="tg",
-                             priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"))
+                             priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"), store=store)
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
         return "Запись не подтверждена. Проверь /agenda и повтори с тем же номером."

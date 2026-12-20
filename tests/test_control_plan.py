@@ -93,6 +93,7 @@ class OwnerQueueIntegration(unittest.TestCase):
         self.bot = TelegramBot(self.settings, self.db)
         self.bot.send = Mock()
         plan._remote = None
+        plan.restore(self.db)
         self.refresh()
 
     def read(self, method, url):
@@ -171,6 +172,59 @@ class OwnerQueueIntegration(unittest.TestCase):
         self.data["tasks"][0]["priority"] = "direct"
         self.sha = "d"*40
         self.refresh()
-        self.assertEqual(self.query("/plan saved").partition("История ·")[0], current)
+        offline = self.query("/plan saved").partition("История ·")[0]
+        self.assertRegex(offline, r" · сохранённая копия от [0-9-]+ [0-9:]+ UTC")
+        import re
+        self.assertEqual(re.sub(r" · сохранённая копия от [0-9-]+ [0-9:]+ UTC", "", offline), current)
         self.assertEqual(self.db.latest_review(42), saved)
         self.assertIsNone(self.db.next_job())
+
+    def test_outage_after_restart_does_not_revive_finished_task(self):
+        from skynet_runtime import agenda
+        bundle = self.path.parent/"bundle.json"
+        bundle.write_text(json.dumps(self.data), encoding="utf-8")
+        self.data["tasks"][2]["status"] = "done"
+        self.data["tasks"][1]["check"] = "omitted-field"
+        self.data["reviews"] = [{"answer":"omitted-review"}]
+        self.data["priorities"] = {"desk":"plan"}
+        self.sha = "b"*40
+        self.refresh()
+        self.db.close()
+        with patch.object(agenda, "FILE", bundle), patch.object(plan, "_request", side_effect=OSError):
+            self.open_db()
+            self.assertIn("Срочное", self.query("/plan"))
+            self.assertNotIn("Прямое", self.query("/plan"))
+            self.assertIn("Мастерская — следующий этап", self.query("/plan"))
+            self.assertIn("UTC", self.query("/agenda"))
+            self.assertNotIn("сверен с GitHub", self.query("/agenda"))
+            self.assertNotIn("omitted", str(plan.current()))
+        self.data["tasks"][1]["status"] = "done"
+        self.sha = "c"*40
+        self.refresh()
+        self.assertIn("Карта", self.query("/plan"))
+        self.assertIn("сверен с GitHub", self.query("/agenda"))
+
+    def test_invalid_cache_and_disabled_access_never_supply_tasks(self):
+        with patch.object(plan, "_remote", None), patch.object(plan, "enabled", return_value=False):
+            plan.restore(self.db)
+            self.assertIsNone(plan._remote)
+        raw = self.db.db.execute("SELECT value FROM settings WHERE key=?", (plan._CACHE,)).fetchone()[0]
+        record = json.loads(raw)
+        record["data"]["tasks"][0]["priority"] = "direct"
+        for value in ("bad", json.dumps(record), json.dumps(dict(json.loads(raw), sha="bad"))):
+            with self.db.db:
+                self.db.db.execute("UPDATE settings SET value=? WHERE key=?", (value, plan._CACHE))
+            with patch.object(plan, "_remote", None), patch.object(plan, "_request") as network:
+                plan.restore(self.db)
+                self.assertIsNone(plan._remote)
+                network.assert_not_called()
+
+    def test_cached_data_never_used_as_write_base(self):
+        with patch.object(plan, "_remote", None), patch.object(
+                plan, "_request", side_effect=OSError) as request:
+            plan.restore(self.db)
+            self.assertIn("сохранённая копия", plan.panel())
+            request.assert_not_called()
+            with self.assertRaises(OSError):
+                plan._publish(dict(id="tg-2"), store=self.db)
+            self.assertEqual([call.args[0] for call in request.call_args_list], ["GET"])

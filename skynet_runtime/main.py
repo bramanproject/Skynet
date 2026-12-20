@@ -120,6 +120,8 @@ def main():
         log.info("Dialogue 30d last100 completed=%d accepted=%d failed=%d",
                  len(completed), sum(bool(row["accepted"]) for row in completed),
                  len(metrics)-len(completed))
+    from .owner_plan import restore
+    restore(store)
     model = OpenAICompatibleClient(s, store)
     agent = Agent(model, store, s)
     bot = TelegramBot(s, store)
