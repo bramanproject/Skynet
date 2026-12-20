@@ -5,6 +5,9 @@ from .market import enabled, FEEDS
 from .model_choice import local
 
 SKILLS = {
+    "dialogue-routing": ("Понимание вопроса о коде", "1.0.0", "skynet_runtime.director_core.code_question"),
+    "dialogue-output": ("Чистота ответа модели", "1.0.0", "skynet_runtime.director_core.safe_reply"),
+    "director-control": ("Управление мастерской", "1.0.0", "skynet_runtime.workshop.intent"),
     "crm-csv": ("Проверка CSV", "1.0.0", "pilots.crm_audit.audit"),
     "queue-recovery": ("Восстановление очереди", "1.0.0", "skynet_runtime.checkpoints.exercise"),
     "invoice-queue": ("Очередь счетов", "1.0.0", "skynet_runtime.invoice_worker.exercise"),
@@ -31,6 +34,22 @@ WHY = {"denied":"отказ в доступе, причина не устано�
 def exercise(key, seed):
     # Known invariants with varying amounts and positions. This is a regression check, not an LLM score.
     n = 2 + seed % 37
+    if key == "dialogue-routing":
+        from .director_core import code_question
+        name = f"module_{n}.py"
+        return (code_question("покажи файл " + name) == name
+                and code_question("покажи ../" + name) is None
+                and code_question("покажи свои модули") == "files")
+    if key == "dialogue-output":
+        from .director_core import safe_reply
+        plain = f"В очереди {n} задач"
+        return (safe_reply(plain) == plain and all(plain not in safe_reply(tag + plain)
+                for tag in ("<tool_calls>", "<｜DSML｜invoke>", "<invoke name=abc>")))
+    if key == "director-control":
+        from .workshop import intent
+        return (intent("скайнет, запусти мастерскую") is True and intent("останови мастерскую") is False
+                and intent("не запускай мастерскую") is None
+                and intent("строй скайнет и опубликуй") is None)
     if key == "crm-csv":
         from pilots.crm_audit import audit
         rows = [f"case{i}@example.test;{n}" for i in range(5)]
@@ -81,11 +100,8 @@ def update(store, settings, now):
     run = previous.get("day") != str(day) or previous.get("versions") != versions
     checks = {}
     if run:
-        for key in SKILLS:
-            try:
-                checks[key] = exercise(key,day.toordinal()) is True
-            except Exception:
-                checks[key] = False
+        from .skill_review import examine
+        checks = examine(exercise,day.toordinal())
     else:
         checks = previous["checks"]
     history = previous.get("history",[])[:]
@@ -123,6 +139,8 @@ def update(store, settings, now):
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
     snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,
                     evidence={k:sorted(v) for k,v in evidence.items()})
+    from .skill_review import packet
+    snapshot["mentor"] = packet(snapshot, SKILLS)
     from .skill_lab import compare, refresh, VERSION
     lab = previous.get("lab",{})
     if run or lab.get("version") != VERSION:

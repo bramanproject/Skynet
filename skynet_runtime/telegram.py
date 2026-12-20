@@ -215,7 +215,10 @@ class TelegramBot:
             return
         if local_command=="/mentor":
             from .engineering import mentor
-            self.send(user_id,mentor(workshop.state(self.store,user_id).get("engineering",{})))
+            from .skill_review import preview
+            from .learning import SKILLS
+            self.send(user_id,mentor(workshop.state(self.store,user_id).get("engineering",{}))
+                      + "\n" + preview(self.store.learning_snapshot(), SKILLS))
             return
         if local_command.split("@")[0]=="/engineering":
             from .engineering import panel

@@ -91,6 +91,9 @@ def ask(store, settings, job):
         facts += "\n"+panel(store,settings,owner)
     if re.search(r"старш|брат|тупик|ментор|mentor",question,re.I):
         from .engineering import mentor
+        from .skill_review import preview
+        from .learning import SKILLS
+        facts += "\n" + preview(store.learning_snapshot(), SKILLS)
         facts += "\n"+mentor(workshop.state(store,owner).get("engineering",{}))
     messages[0]["content"] += ("\nОтвечай как собеседник. Сначала прямой ответ, затем причина и результат. "
         "Не перечисляй команды без просьбы. Отделяй учебные проверки от работы на реальных данных. "

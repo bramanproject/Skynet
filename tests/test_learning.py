@@ -33,6 +33,57 @@ class LearningTests(unittest.TestCase):
             self.db.update_market(lambda state:state.update(status="blocked",blocked=True,
                 reason=reason,detail="private customer text") or True,key)
 
+    def test_concurrent_skill_tracks_with_isolated_failure(self):
+        from threading import Barrier, get_ident
+        from skynet_runtime import skill_review
+        barrier = Barrier(3, timeout=4)
+        workers = set()
+        starts = {group[0] for group in list(skill_review.TRACKS.values())[:3]}
+        def exercise(key, seed):
+            if key in starts:
+                workers.add(get_ident())
+                barrier.wait()
+            if key == "dialogue-routing":
+                raise ValueError("private detail")
+            return True
+        with patch.object(learn,"exercise",side_effect=exercise):
+            self.tick()
+        result = self.db.learning_snapshot()
+        self.assertEqual(len(workers),3)
+        keys = [k for group in skill_review.TRACKS.values() for k in group]
+        self.assertCountEqual(keys,list(learn.SKILLS))
+        self.assertEqual(result["checks"],{k:k!="dialogue-routing" for k in keys})
+        self.assertNotIn("private detail",str(result))
+        self.assertFalse(result["mentor"]["issues"])
+
+    def test_local_mentor_packet_persists_then_clears(self):
+        from skynet_runtime import skill_review
+        with patch.object(learn,"exercise",side_effect=lambda k,s:k!="director-control"):
+            self.tick()
+            self.assertFalse(self.tick())
+            self.assertFalse(self.db.learning_snapshot()["mentor"]["issues"])
+            self.tick(1)
+        other = Store(self.path)
+        self.addCleanup(other.close)
+        state = other.learning_snapshot()
+        self.assertEqual(state["mentor"]["issues"],[dict(track="director",skill="director-control",
+                         days=2,version=learn.SKILLS["director-control"][1])])
+        bot = TelegramBot(self.s,other)
+        bot.send = Mock()
+        bot._handle({"message":{"message_id":44,"text":"/mentor","from":{"id":42},
+                                "chat":{"id":42,"type":"private"}}})
+        self.assertIn("Управление мастерской",bot.send.call_args.args[1])
+        self.assertIsNone(other.next_job())
+        self.assertEqual(other.usage_today(),(0,0))
+        old = state["history"][-1]
+        old["day"] = "2026-12-01"
+        self.assertFalse(skill_review.packet(state, learn.SKILLS)["issues"])
+        old["day"] = "2026-12-19"
+        old["versions"]["director-control"] = "previous"
+        self.assertFalse(skill_review.packet(state, learn.SKILLS)["issues"])
+        self.tick(2)
+        self.assertFalse(other.learning_snapshot()["mentor"]["issues"])
+
     def test_local_restart_and_stale_writer(self):
         with patch("socket.socket",side_effect=AssertionError):
             self.assertTrue(self.tick())
