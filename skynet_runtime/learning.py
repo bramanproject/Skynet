@@ -181,11 +181,19 @@ def priority(store):
         return ""
     if "lab" in state and not state["lab"].get("passed"):
         return "Развитие · проверить эксперимент с источниками. /lab"
-    for key,passed in state["checks"].items():
-        if not passed and key in SKILLS:
-            return "Развитие · проверить сбой навыка «"+SKILLS[key][0]+"». /learn"
+    from .skill_review import failure_days
+    # Rank only current episodes. Registry order breaks ties after a restart.
+    failed = [k for k in SKILLS if state["checks"].get(k) is False
+              and state["actions"].get("repair-"+k) != "decided"]
+    if failed:
+        key = max(failed, key=lambda k: len(failure_days(state, k, SKILLS[k][1])))
+        return "Развитие · проверить сбой навыка «"+SKILLS[key][0]+"». /learn"
     for key,action in sorted(state["actions"].items(),key=lambda pair:pair[1]=="observe"):
+        if key.startswith("repair-") and action == "decided":
+            continue
         return f"Развитие · {GAPS[key][0]} — {STEPS[action]}. /learn"
+    if any(state["checks"].get(k) is False for k in SKILLS):
+        return "Развитие · по сбоям уже принято решение. /learn"
     return "Развитие · учебные проверки пройдены. /learn"
 
 
@@ -196,6 +204,8 @@ def report(store,settings,owner):
     if not state:
         return "Ожидается первая проверка навыков после резервного копирования."
     lines = [f"Самопроверка · {state['day']} UTC", "Проверены программы на учебных данных."]
+    counts = store.repair_counts({"repair-"+k: GAPS["repair-"+k] for k in SKILLS})
+    lines.append(f"Исправления навыков · в очереди {counts['proposed']} · в истории {counts['historical']}")
     for key,passed in state["checks"].items():
         if key not in SKILLS:
             continue

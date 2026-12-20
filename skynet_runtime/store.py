@@ -1554,6 +1554,22 @@ class Store:
                                     ("market-window:v1:"+feed,json.dumps(window,separators=(",",":"))))
             return result
 
+    def repair_counts(self, repairs):
+        """Count known repair proposals without loading descriptions or evidence."""
+        counts = {"proposed": 0, "historical": 0}
+        if not repairs:
+            return counts
+        slots = ",".join("(?,?,?)" for _ in repairs)
+        params = [v for k, pair in repairs.items() for v in (k, *pair)]
+        with self._db_lock:
+            rows = self.db.execute(
+                "SELECT status, COUNT(*) FROM capability_proposals "
+                "WHERE status IN ('proposed','historical') "
+                f"AND (capability_id,title,problem) IN (VALUES {slots}) GROUP BY status",
+                params)
+            counts.update((row[0], row[1]) for row in rows)
+        return counts
+
     def learning_snapshot(self):
         with self._db_lock:
             row = self.db.execute("SELECT value FROM settings WHERE key='learning:v1'").fetchone()
