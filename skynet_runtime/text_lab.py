@@ -108,7 +108,12 @@ def experiment():
                                ensure_ascii=False).encode()).hexdigest()[:12]
     report = dict(version=VERSION,digest=digest,train=len(train),validation=calibration,
                   width=model.width,threshold=threshold,baseline=baseline,candidate=candidate,shadow=allowed)
-    return model,report
+    from .improvement import run
+    try:
+        return run(model,report,train,all_rows)
+    except Exception as exc:
+        LOG.warning("Improvement rejected type=%s",type(exc).__name__)
+        return model,dict(report,cycle_error=True)
 
 
 class Snapshot(dict):
@@ -175,6 +180,12 @@ def review(store,settings,previous,now):
             LOG.info("Text lab id=%s train=%d validation=%d exam=%d rules=%d combined=%d false=%d wrong=%d shadow=%s",
                      report["digest"],report["train"],report["validation"]["total"],a["total"],
                      a["correct"],b["correct"],b["false"],b["wrong"],report["shadow"])
+            if report.get("cycle"):
+                cycle = report["cycle"]
+                for lang,row in cycle["scores"].items():
+                    LOG.info("Improvement lang=%s before=%d after=%d total=%d false=%d approved=%s",
+                             lang,row["before"]["correct"],row["after"]["correct"],row["after"]["total"],
+                             row["after"]["false"],cycle["approved"])
         if result["text_live"]!=previous.get("text_live"):
             LOG.info("Text shadow examined=%d rule=%d extra=%d conflict=%d",
                      *[result["text_live"][k] for k in ("examined","rule","extra","conflict")])
@@ -201,9 +212,14 @@ def panel(store,settings,owner):
                      for k in sorted(errors) if errors[k]==worst)
     lines = [f"Классификатор заголовков · {report['digest']}. Собственная языковая модель пока не обучена.",
              f"Вымышленные примеры · обучение {report['train']}, настройка {report['validation']['total']}.",
-             f"Контроль · правила {a['correct']}/{a['total']}, вместе с моделью {b['correct']}/{b['total']}.",
+             f"Контроль исходной версии · правила {a['correct']}/{a['total']}, вместе с моделью {b['correct']}/{b['total']}.",
              f"Ложных срабатываний {b['false']}, перепутанных тем {b['wrong']}, пропусков {b['missed']}."]
-    if gaps:
+    if report.get("cycle"):
+        from .improvement import summary
+        lines.append(summary(report["cycle"]))
+    elif report.get("cycle_error"):
+        lines.append("Эксперимент недоступен. Сохранена прежняя версия.")
+    elif gaps:
         lines.append(f"Больше всего ошибок — {gaps}. Следующий шаг — новые примеры и независимый контроль.")
     if report["shadow"]:
         row = data["text_live"]
