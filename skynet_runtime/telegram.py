@@ -440,7 +440,8 @@ class TelegramBot:
             from .director import review
             if arg.strip() == "saved":
                 saved = self.store.latest_review(user_id)
-                self.send(chat_id, f"{saved['day']} UTC\n{saved['report']}" if saved else "План ещё не сохранён.")
+                from .agenda import saved_with_current
+                self.send(chat_id, saved_with_current(self.store, saved))
             else:
                 from .director_core import priority
                 notes = priority(self.store, user_id)

@@ -56,6 +56,10 @@ def review(store, settings, owner, now):
     else:
         action = "Проверить свежесть источников и наличие открытых заказов по профилю."
     from .learning import priority
+    from .agenda import heading
+    agenda = heading()
+    if agenda:
+        lines.append(agenda)
     skill = priority(store)
     if skill:
         lines.append(skill)

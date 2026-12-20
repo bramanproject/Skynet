@@ -186,7 +186,9 @@ def priority(store):
     failed = [k for k in SKILLS if state["checks"].get(k) is False
               and state["actions"].get("repair-"+k) != "decided"]
     if failed:
-        key = max(failed, key=lambda k: len(failure_days(state, k, SKILLS[k][1])))
+        from .agenda import preferences, rank
+        choices = preferences()
+        key = min(failed, key=lambda k: (rank(k, choices), -len(failure_days(state, k, SKILLS[k][1]))))
         return "Развитие · проверить сбой навыка «"+SKILLS[key][0]+"». /learn"
     for key,action in sorted(state["actions"].items(),key=lambda pair:pair[1]=="observe"):
         if key.startswith("repair-") and action == "decided":
