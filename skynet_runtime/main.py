@@ -214,7 +214,7 @@ def main():
             from .workshop import tick
             from .release import check_head
             try:
-                check_head(store,now)
+                check_head(store,now,s)
             except Exception as exc:
                 log.warning("GitHub ref check unavailable type=%s",type(exc).__name__)
             for owner in s.telegram_allowed_user_ids:
@@ -222,6 +222,11 @@ def main():
                     tick(store,s,owner)
                 except Exception as exc:
                     log.warning("Build cycle failed type=%s",type(exc).__name__)
+            try:
+                from .development import publish
+                publish(store,s,now)
+            except Exception as exc:
+                log.warning("Development signal failed type=%s",type(exc).__name__)
         if (now.hour >= s.daily_hour_utc and last_daily_date != now.date().isoformat()
                 and not s.cached_digest and s.funded_model_ready and not store.is_paused()):
             jid = store.enqueue(

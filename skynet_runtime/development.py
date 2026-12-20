@@ -1,0 +1,143 @@
+"""Fixed diagnostic records for a read-only handoff. Log content never becomes code."""
+import hashlib
+import json
+import logging
+import re
+
+from .director_core import installed_revision
+
+LOG = logging.getLogger("skynet")
+KEY = "dev-signal:v1"
+TASKS = {
+    "reader": "Исправить сбой контрольных тестов чтения лент",
+    "lab": "Восстановить проверку модели",
+    "coverage": "Проверить доступность свежих разовых проектов",
+    "precision": "Сократить ложные совпадения классификатора",
+    "recall": "Проверить пропущенные темы",
+    "observe": "Собрать новые наблюдения",
+}
+ALERTS = {
+    "github": "GitHub дважды отказал при чтении рабочей ветки. Проверь срок действия ключа, доступ к репозиторию и наличие ветки. Права записи не нужны.",
+    "deepseek": "DeepSeek отклонил ключ личного диалога. Проверь его в кабинете DeepSeek и настройку в Railway.",
+    "balance": "DeepSeek сообщил о недостаточном балансе. Проверь баланс в кабинете. Автопополнения нет.",
+}
+
+
+def select(data):
+    checks = data.get("engineering",{})
+    failed = sum(len(x["failed"]) for x in checks.get("checks",{}).values())
+    if failed or checks.get("unavailable"):
+        return "reader",failed
+    report = data.get("text_lab")
+    if not report or report.get("cycle_error"):
+        return "lab",1
+    if not (data.get("ideas") or {}).get("examined") and any(
+            x.get("reason") in ("empty","stale","format") for x in checks.get("checks",{}).values()):
+        return "coverage",sum(x["reason"] in ("empty","stale","format") for x in checks["checks"].values())
+    cycle = report.get("cycle")
+    if cycle:
+        selected = "after" if cycle["approved"] else "before"
+        rows = [x[selected] for x in cycle["scores"].values()]
+    else:
+        rows = [report["candidate"]]
+    false = sum(x["false"]+x["wrong"] for x in rows)
+    missed = sum(x["missed"] for x in rows)
+    return ("precision",false) if false else ("recall",missed) if missed else ("observe",0)
+
+
+def publish(store,settings,now):
+    from .workshop import state
+    if len(settings.telegram_allowed_user_ids)!=1 or store.is_paused():
+        return
+    owner, = settings.telegram_allowed_user_ids
+    revision = installed_revision()
+    if not re.fullmatch("[0-9a-f]{40}",revision):
+        return
+    data = state(store,owner)
+    if not data.get("enabled") or data.get("revision")!=revision:
+        return
+    code,count = select(data)
+    record = dict(sha=revision,code=code,count=count)
+    stamp = int(now.timestamp())
+    with store._db_lock:
+        old = store.db.execute("SELECT value FROM settings WHERE key=?",(KEY,)).fetchone()
+        if old:
+            cached = json.loads(old[0])
+            if cached.get("record")==record and stamp-cached["at"]<3600:
+                return
+    digest = "none"
+    if code=="precision":
+        from .reproduce import source
+        digest = hashlib.sha256(source().encode()).hexdigest()
+    with store._db_lock,store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        old = store.db.execute("SELECT value FROM settings WHERE key=?",(KEY,)).fetchone()
+        prior = json.loads(old[0]) if old else {}
+        if prior.get("record")==record and stamp-prior["at"]<3600:
+            return
+        if store.is_paused() or state(store,owner)!=data:
+            return
+        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                         (KEY,json.dumps(dict(record=record,at=stamp))))
+    LOG.info("DevSignal v1 sha=%s code=%s count=%d replay=%s",revision,code,count,digest)
+
+
+def panel(store,settings,owner):
+    from .workshop import state
+    if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
+        raise PermissionError
+    data = state(store,owner)
+    if not data.get("enabled") or store.is_paused():
+        return "Мастерская на паузе."
+    if data.get("revision")!=installed_revision():
+        return "Ожидаю первую проверку новой версии."
+    code,count = select(data)
+    return (f"Приоритет сервера · {TASKS[code]}. Показатель {code} — {count}.\n"
+            "Ежедневная разработка сверяет сигнал с кодом. Приём сигнала и выпуск проверяются отдельно. "
+            "Автоматическая установка выключена.")
+
+
+def access(store,settings,provider,status):
+    """One durable private notice per incident, cleared only by verified recovery."""
+    if (provider not in ("github","deepseek") or len(settings.telegram_allowed_user_ids)!=1
+            or not settings.telegram_ready or store.is_paused()):
+        return
+    owner, = settings.telegram_allowed_user_ids
+    if type(owner) is not int or owner<=0:
+        return
+    key = f"dev-access:v1:{provider}:{owner}"
+    with store._db_lock,store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        if store.is_paused():
+            return
+        row = store.db.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+        if status==200:
+            if row:
+                store.db.execute("DELETE FROM settings WHERE key=?",(key,))
+            return
+        if provider=="github" and status in (401,404):
+            reason = provider
+        elif provider=="deepseek" and status in (401,402):
+            reason = "balance" if status==402 else provider
+        else:
+            return
+        if row and row[0]==reason:
+            return
+        if provider=="github" and not row:
+            store.db.execute("INSERT INTO settings VALUES(?,?)",(key,"retry"))
+            return
+        message = "Skynet · нужна помощь\n"+ALERTS[reason]+"\nКлючи в чат не отправляй."
+        now = store.now()
+        job = store.db.execute(
+            "INSERT INTO jobs(kind,payload,status,created_at,finished_at,result,owner_telegram_user_id) "
+            "VALUES('access_notice','{}','done',?,?,?,?)",(now,now,reason,owner)).lastrowid
+        store.db.execute("INSERT INTO notification_outbox(job_id,recipient,part,message,available_at) "
+                         "VALUES(?,?,0,?,?)",(job,owner,message,now))
+        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",(key,reason))
+
+
+def observe_access(store,settings,provider,status):
+    try:
+        access(store,settings,provider,status)
+    except Exception as exc:
+        LOG.warning("Owner notice unavailable type=%s",type(exc).__name__)

@@ -180,7 +180,7 @@ def _ref_state(store):
         return json.loads(row[0]) if row else {}
 
 
-def check_head(store, now):
+def check_head(store, now, settings=None):
     import logging
     stamp = int(now.timestamp())
     if not os.getenv("SKYNET_GITHUB_TOKEN") or os.getenv("RAILWAY_GIT_BRANCH")!=_BRANCH:
@@ -200,6 +200,9 @@ def check_head(store, now):
         updated = store.db.execute("UPDATE settings SET value=? WHERE key=? AND value=?",
                     (json.dumps(dict(at=stamp,status=status,sha=sha)),_REF_KEY,reservation)).rowcount
     if updated:
+        if settings is not None:
+            from .development import observe_access
+            observe_access(store,settings,"github",{"read":200,"http-401":401,"http-404":404}.get(status))
         logging.getLogger("skynet").info("GitHub ref check status=%s same_revision=%s",status,
                                          bool(sha and sha==installed_revision()))
 

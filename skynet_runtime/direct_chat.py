@@ -243,6 +243,8 @@ def _request(store,settings,owner,reservation,messages,tools):
         conn.request("POST","/chat/completions",body,{"Content-Type":"application/json",
                      "Authorization":"Bearer "+settings.deepseek_key})
         response = conn.getresponse()
+        from .development import observe_access
+        observe_access(store,settings,"deepseek",response.status)
         if response.status != 200:
             raise RuntimeError("DeepSeek HTTP " + str(response.status))
         raw = response.read(131073)
