@@ -57,3 +57,120 @@ class PlanTests(unittest.TestCase):
         with patch.object(plan,"_remote",None),patch.object(plan,"_read",return_value=("abc",data)),patch.object(plan,"_request") as send:
             self.assertIn("уже",plan._publish(dict(id="tg-2")))
             send.assert_not_called()
+
+
+class OwnerQueueIntegration(unittest.TestCase):
+    def setUp(self):
+        import os
+        from datetime import datetime, timezone
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from skynet_runtime.config import Settings
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name)/"db"
+        self.now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        with patch.dict(os.environ, {"TELEGRAM_ALLOWED_USER_IDS":"42"}, clear=True):
+            self.settings = Settings.from_env()
+        self.data = dict(priorities={}, reviews=[], tasks=[
+            dict(id="site-1", source="site", priority="normal", status="planned", title="Карта"),
+            dict(id="tg-2", source="telegram", priority="urgent", status="planned", title="Срочное"),
+            dict(id="chat-3", source="chat", priority="direct", status="doing", title="Прямое")])
+        self.sha = "a"*40
+        for stub in (patch.object(plan, "_remote", None), patch.object(plan, "_next", 0),
+                     patch.object(plan, "enabled", return_value=True),
+                     patch("skynet_runtime.release._fetch_head", side_effect=lambda: ("read", self.sha)),
+                     patch.object(plan, "_request", side_effect=self.read)):
+            stub.start()
+            self.addCleanup(stub.stop)
+        self.open_db()
+
+    def open_db(self):
+        from skynet_runtime.store import Store
+        from skynet_runtime.telegram import TelegramBot
+        self.db = Store(self.path)
+        self.addCleanup(self.db.close)
+        self.bot = TelegramBot(self.settings, self.db)
+        self.bot.send = Mock()
+        plan._remote = None
+        self.refresh()
+
+    def read(self, method, url):
+        self.assertEqual(method, "GET")
+        self.assertTrue(url.endswith("?ref=" + self.sha))
+        return json.loads(json.dumps(self.data))
+
+    def refresh(self):
+        plan._next = 0
+        plan.refresh(self.db)
+
+    def query(self, text):
+        self.bot.send.reset_mock()
+        self.bot._handle({"message":{"message_id":1, "from":{"id":42},
+                          "chat":{"type":"private", "id":42}, "text":text}})
+        self.bot.send.assert_called_once()
+        return self.bot.send.call_args.args[1]
+
+    def test_saved_report_follows_active_queue_after_reopen(self):
+        from skynet_runtime.director import daily_review
+        self.assertTrue(daily_review(self.db, self.settings, self.now))
+        saved = self.db.latest_review(42)
+        self.assertIn("Прямое", saved["report"])
+        self.assertNotIn("История ·", self.query("/plan saved"))
+        self.db.close()
+        self.sha = "b"*40
+        self.data["tasks"][2]["status"] = "done"
+        self.open_db()
+        self.assertIn("Срочное", self.query("/plan"))
+        current, separator, history = self.query("/plan saved").partition("История ·")
+        self.assertIn("Срочное", current)
+        self.assertNotIn("Прямое", current)
+        self.assertTrue(separator)
+        self.assertIn(saved["report"], history)
+        self.data["tasks"][0]["priority"] = "urgent"
+        self.sha = "c"*40
+        self.refresh()
+        self.assertIn("Карта", self.query("/plan saved").partition("История ·")[0])
+        self.assertEqual([x["id"] for x in plan.ordered(plan.current())], ["site-1","tg-2"])
+        self.assertEqual(self.db.latest_review(42), saved)
+        self.data["tasks"][0]["status"] = "blocked"
+        self.data["tasks"][1]["status"] = "done"
+        self.sha = "d"*40
+        self.refresh()
+        current = self.query("/plan saved").partition("История ·")[0]
+        self.assertIn("Нет активных поручений", current)
+        self.assertNotIn("Прямое", current)
+        self.assertEqual(self.db.latest_review(42), saved)
+
+    def test_history_does_not_hide_active_work(self):
+        self.data["tasks"] = [
+            dict(id=f"old-{i}", source="chat", priority="direct", status="done", title="Архив")
+            for i in range(16)] + self.data["tasks"][:2]
+        self.sha = "b"*40
+        self.refresh()
+        panel = self.query("/agenda")
+        self.assertIn("Срочное", panel)
+        self.assertLess(panel.index("Срочное"), panel.index("Карта"))
+        self.assertLess(panel.index("Карта"), panel.index("Архив"))
+
+    def test_equal_titles_and_bad_refresh_keep_last_valid_choice(self):
+        from skynet_runtime.director import daily_review
+        self.data["tasks"] = self.data["tasks"][:2]
+        for task in self.data["tasks"]:
+            task.update(title="Проверка", priority="urgent")
+        self.sha = "b"*40
+        self.refresh()
+        daily_review(self.db, self.settings, self.now)
+        saved = self.db.latest_review(42)
+        self.data["tasks"][0]["status"] = "done"
+        self.sha = "c"*40
+        self.refresh()
+        current = self.query("/plan saved").partition("История ·")[0]
+        self.assertIn("tg-2", current)
+        self.assertNotIn("site-1", current)
+        self.data["tasks"][0]["priority"] = "direct"
+        self.sha = "d"*40
+        self.refresh()
+        self.assertEqual(self.query("/plan saved").partition("История ·")[0], current)
+        self.assertEqual(self.db.latest_review(42), saved)
+        self.assertIsNone(self.db.next_job())

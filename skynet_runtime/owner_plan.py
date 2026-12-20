@@ -13,6 +13,8 @@ from .director_core import _BRANCH, _REPO, CONTACT, SECRET
 
 PATH = "skynet_runtime/owner_agenda.json"
 RANK = {"direct": -1, "urgent": 0, "normal": 10, "later": 300}
+ACTIVE = ("doing", "planned")
+PRIORITY_NAMES = dict(direct="из чата", urgent="срочно", normal="обычно", later="позже")
 STATE = {"planned": "в плане", "doing": "в работе", "done": "выполнено", "blocked": "нужно решение"}
 _LOCK = Lock()
 _next = 0
@@ -47,19 +49,36 @@ def current():
 
 
 def ordered(data, active=True):
-    return sorted((t for t in data.get("tasks", []) if not active or t["status"] in ("doing","planned")),
-                  key=lambda t: RANK[t["priority"]])
+    return sorted((t for t in data.get("tasks", []) if not active or t["status"] in ACTIVE),
+                  key=lambda t: (t["status"] not in ACTIVE, RANK[t["priority"]]))
+
+
+def next_line():
+    """Use one representation for live advice and the daily snapshot."""
+    data = current()
+    if not data:
+        return "План владельца · данные недоступны"
+    queue = ordered(data)
+    if not queue:
+        return ""
+    task = queue[0]
+    return (f"План владельца · {task['title']} · {PRIORITY_NAMES[task['priority']]} · "
+            f"{STATE[task['status']]} · {task['id']} · /agenda")
 
 
 def panel():
     data = current()
     rows = ordered(data, False)
-    names = dict(direct="из чата", urgent="срочно", normal="обычно", later="позже")
     lines = ["План владельца · " + ("сверен с GitHub" if _remote is not None else "из сборки")]
     for t in rows[:15]:
-        lines.append(f"{names[t['priority']]} · {STATE[t['status']]} · {t['title']}")
-    if not rows:
-        lines.append("Нет согласованных поручений.")
+        lines.append(f"{PRIORITY_NAMES[t['priority']]} · {STATE[t['status']]} · {t['title']}")
+    if len(rows) > 15:
+        remaining = sum(t["status"] in ACTIVE for t in rows[15:])
+        lines.append(f"За пределами списка ещё {len(rows)-15}, из них активных {remaining}.")
+    if not data:
+        lines.append("Данные плана недоступны.")
+    elif not any(t["status"] in ACTIVE for t in rows):
+        lines.append("Нет активных поручений.")
     lines.append("Задача: текст — анализ с выбором приоритета. После ответа /approve номер короткое название — добавить в приватный план GitHub только название.")
     return "\n".join(lines)
 

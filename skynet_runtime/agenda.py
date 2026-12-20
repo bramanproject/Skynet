@@ -56,8 +56,12 @@ def saved_with_current(store, current):
     previous = next((line for line in report.splitlines() if line.startswith("Развитие · ")), "")
     current_heading = heading()
     old_heading = next((s for s in report.splitlines() if s.startswith("Приоритеты владельца · ")), "")
-    if latest != previous or current_heading != old_heading:
+    from .owner_plan import next_line
+    task = next_line()
+    old_task = next((s for s in report.splitlines() if s.startswith("План владельца · ")), "")
+    if latest != previous or current_heading != old_heading or task != old_task:
         return ("Текущая рекомендация\n" + (current_heading + "\n" if current_heading else "") +
+                ((task or "Нет активных поручений.") + "\n" if task or old_task else "") +
                 (latest or "Нет свежих проверок.") +
                 "\n\nИстория · " + current["day"] + " UTC · рекомендация изменилась\n" + report)
     return current["day"] + " UTC\n" + report
