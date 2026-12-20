@@ -262,7 +262,8 @@ def collect(store, settings, job, now):
     stats, seen, selected = {}, set(), {}
     status, reason = "unavailable","network"
     reasons = {}
-    signals = {}
+    from . import text_lab
+    signals = text_lab.snapshot(store,settings)
     name,url,host = FEEDS[feed]
     try:
         # The JSON feed requires a constant query. Never accept user or task URLs.
@@ -322,6 +323,7 @@ def collect(store, settings, job, now):
         cards = dict(sorted(fresh.items(), key=lambda kv: -kv[1]["at"])[:160])
         new = len(cards.keys() - old.keys())
         state["signals"] = [v for k,v in signals.items() if reasons.get(k)!="duplicate"]
+        state["text_audit"] = signals.pack(reasons) if isinstance(signals,text_lab.Snapshot) else {}
         state.update(cards=cards, success=stamp, failures=0, new=new, latest=list(selected),
                      dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
         return new

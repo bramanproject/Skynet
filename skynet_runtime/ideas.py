@@ -34,6 +34,8 @@ def observe(snapshot,key,url,title,body,until):
         ACTION.search(body[max(0,m.start()-65):m.start()]) for m in p.finditer(body))]
     identity = hashlib.sha256(url.rstrip("/").encode()).hexdigest()[:24]
     snapshot[key] = [identity,until,labels]
+    if hasattr(snapshot,"compare"):
+        snapshot.compare(key,title,labels)
 
 
 def evaluate(store,settings,now):

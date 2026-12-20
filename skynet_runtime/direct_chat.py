@@ -86,6 +86,9 @@ def ask(store, settings, job):
     if re.search(r"рын[ок]|спрос|агент|иде[ияюй]|зарабат|направлен|прибыл",question,re.I):
         from .ideas import panel
         facts += "\n"+panel(store,settings)
+    if re.search(r"умнее|интеллект|обуч|учишься|саморазвит|сво[яюей]+ модел|собственн",question,re.I):
+        from .text_lab import panel
+        facts += "\n"+panel(store,settings,owner)
     if re.search(r"старш|брат|тупик|ментор|mentor",question,re.I):
         from .engineering import mentor
         facts += "\n"+mentor(workshop.state(store,owner).get("engineering",{}))

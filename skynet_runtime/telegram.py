@@ -188,6 +188,10 @@ class TelegramBot:
                 return
         arg = short[1] if len(short) == 2 else ""
         from .invoice_worker import HEADER, RU, HELP, process as invoice
+        if local_command=="/intellect":
+            from .text_lab import panel
+            self.send(user_id,panel(self.store,self.s,user_id))
+            return
         if local_command=="/ideas":
             from .ideas import panel
             self.send(user_id,panel(self.store,self.s))
@@ -390,7 +394,7 @@ class TelegramBot:
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/engineering — диагностика · /desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
-                "Задача: текст — поручение с выбором срочности · /ideas — сигналы спроса · /mentor — тупики\n"
+                "Задача: текст — поручение с выбором срочности · /intellect — обучение модели · /ideas — сигналы спроса · /mentor — тупики\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"

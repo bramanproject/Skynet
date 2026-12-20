@@ -96,6 +96,8 @@ def tick(store,settings,owner):
         result["ideas"] = ideas.evaluate(store,settings,now)
     except (ValueError,KeyError,TypeError,OSError):
         result["ideas"] = None
+    from . import text_lab
+    result.update(text_lab.review(store,settings,before,now))
     # A broken feed must not prevent creating the product.
     try:
         stats = market.daily_stats(store,settings,now)
