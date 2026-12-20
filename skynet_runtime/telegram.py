@@ -318,7 +318,7 @@ class TelegramBot:
                 self.send(user_id,"Это вопрос. Состояние очереди не менял.")
                 return
         elif shortcut and (not talk or (not question and
-                (len(phrase.split())==1 or phrase.startswith(("покажи ","проверь "))
+                (len(phrase.split())==1 or phrase.startswith(("покажи ","проверь ","отчет "))
                  or shortcut in ("/pause","/resume","/memory","/finance RUB","/quality")))):
             text = shortcut
         command, _, arg = text.partition(" ")
@@ -365,9 +365,9 @@ class TelegramBot:
             report_fn = operations if command == "/ops" else snapshot
             report = report_fn(self.store, self.s, user_id, datetime.now(timezone.utc))
             self.send(chat_id, report)
-            if shortcut.startswith("отчет ") and len(self.s.telegram_allowed_user_ids)==1:
+            if phrase.startswith("отчет ") and len(self.s.telegram_allowed_user_ids)==1:
                 from .owner_cycle import put
-                put(self.store,"telegram-"+str(message_id),"report",shortcut.capitalize(),report,"Telegram")
+                put(self.store,"telegram-"+str(message_id),"report",phrase.capitalize(),report,"Telegram")
         elif command == "/reply":
             from .diary import REPLIES
             self.send(chat_id, "Черновик ответа · не отправлен клиенту\n\n" +
