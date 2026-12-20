@@ -121,14 +121,14 @@ button{{background:#6fe1ff;color:#051726;font-weight:700;cursor:pointer}}strong{
 {otp}<label>Пароль{' · от 15 символов' if setup else ''}<input name="password" type="password" required maxlength="256"
  autocomplete="{'new-password' if setup else 'current-password'}" minlength="15"></label>
 <button>{'Сохранить и войти' if setup else 'Войти'}</button></form>{help_link}
-<p>Для первого входа или сброса пароля отправь /web своему боту Skynet в Telegram. Код действует 10 минут.</p></main></html>""".encode()
+<p>Для первого входа или сброса пароля отправь /web своему боту Skynet в Telegram. Код действует 10 минут. Введи его в поле кода на странице «Новый пароль». Для обычного входа используй свой пароль.</p></main></html>""".encode()
 
 
 def application(store):
     def handle(environ,start_response):
         def reply(code,body=b"",mime="text/html",extra=()):
             headers=[("Content-Type",mime+"; charset=utf-8"),("Cache-Control","private, no-store"),
-                     ("X-Content-Type-Options","nosniff"),("Referrer-Policy","no-referrer"),
+                     ("X-Content-Type-Options","nosniff"),("Referrer-Policy","same-origin"),
                      ("Strict-Transport-Security","max-age=31536000"),
                      ("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")]
             start_response(f"{code} {HTTPStatus(code).phrase}",headers+list(extra))
@@ -139,7 +139,12 @@ def application(store):
         if environ.get("HTTP_HOST")!=HOST or method not in ("GET","POST"):
             return reply(403)
         if method=="POST" and environ.get("HTTP_ORIGIN")!=ROOT:
-            return reply(403)
+            # Privacy settings can suppress Origin on a native form submission.
+            # Require browser-provided proof of exact same origin in that case.
+            if (path not in ("/login","/setup","/logout")
+                    or environ.get("HTTP_ORIGIN") not in (None,"null")
+                    or environ.get("HTTP_SEC_FETCH_SITE")!="same-origin"):
+                return reply(403)
         raw=None
         if method=="POST":
             n=int(environ.get("CONTENT_LENGTH") or "0")
