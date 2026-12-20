@@ -89,11 +89,30 @@ def rehearse(store, reviewer):
         return "timeout"
     except (ValueError, OSError, RuntimeError):
         return "unavailable"
-    if (type(reply) is not dict or set(reply) != {"case","skill","recommendation"}
-            or reply["case"] != case or type(reply["skill"]) is not str
-            or reply["skill"] not in allowed
-            or reply["recommendation"] not in ("reproduce","compare","abstain")):
+    # A partial answer must never close the entire incident. Preserve the
+    # original single-skill format for existing offline callers.
+    if type(reply) is not dict or reply.get("case") != case:
         return "rejected"
+    if set(reply) == {"case", "skill", "recommendation"}:
+        answers = [{"skill": reply["skill"], "recommendation": reply["recommendation"]}]
+    elif set(reply) == {"case", "answers"}:
+        answers = reply["answers"]
+    else:
+        return "rejected"
+    if type(answers) is not list or len(answers) != len(allowed):
+        return "rejected"
+    validated = {}
+    for answer in answers:
+        if type(answer) is not dict or set(answer) != {"skill", "recommendation"}:
+            return "rejected"
+        skill, action = answer["skill"], answer["recommendation"]
+        if (type(skill) is not str or skill not in allowed or skill in validated
+                or type(action) is not str or action not in ("reproduce", "compare", "abstain")):
+            return "rejected"
+        validated[skill] = action
+    reply = {"case": case, "answers": [
+        {"skill": skill, "recommendation": validated[skill]} for skill in sorted(validated)
+    ]}
     # Recheck after the simulated delay. No code, permissions or queue changes.
     with store._db_lock, store.db:
         store.db.execute("BEGIN IMMEDIATE")
