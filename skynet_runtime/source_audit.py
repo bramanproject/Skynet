@@ -38,11 +38,14 @@ def losses(fresh, outcomes, signals):
     return counts
 
 
+def _valid_counts(counts):
+    return (isinstance(counts, dict) and counts.keys() <= LOSS_LABELS.keys()
+            and all(type(n) is int and n > 0 for n in counts.values()))
+
+
 def validated_losses(stats, excluded):
     counts = stats.get("losses")
-    if (not isinstance(counts, dict) or not counts.keys() <= LOSS_LABELS.keys()
-            or any(type(n) is not int or n <= 0 for n in counts.values())
-            or sum(counts.values()) != excluded):
+    if not _valid_counts(counts) or sum(counts.values()) != excluded:
         return {}
     return counts
 
@@ -80,14 +83,27 @@ def record(state, stamp):
     if not history or history[-1][0] < stamp:
         reason = classify(state, stamp)
         state["project_checks"] = history[-1:] + [[stamp, reason]]
-        # Persist only verified categories, never raw data. A failed attempt
+        # Persist only verified aggregates, never raw data. A failed attempt
         # or a clean snapshot breaks the streak even across restarts.
-        causes = []
+        row = [stamp, []]
         if reason in {"ready", "excluded"}:
             stats = state["stats"]
             excluded = stats["fresh"] - len(state["signals"])
-            causes = sorted(validated_losses(stats, excluded))
-        state["loss_checks"] = state.get("loss_checks", [])[-1:] + [[stamp, causes]]
+            counts = validated_losses(stats, excluded)
+            if counts:
+                row = [stamp, sorted(counts), stats["fresh"], counts.copy()]
+        state["loss_checks"] = state.get("loss_checks", [])[-1:] + [row]
+
+
+def _loss_totals(row):
+    """Old snapshots have category names only. Never infer their denominator."""
+    if len(row) != 4:
+        return {}
+    _, categories, fresh, counts = row
+    if (type(fresh) is not int or fresh <= 0 or not _valid_counts(counts)
+            or sorted(counts) != categories or sum(counts.values()) > fresh):
+        return {}
+    return {k: (n, fresh) for k, n in counts.items()}
 
 
 def trend(state, reason):
@@ -95,10 +111,21 @@ def trend(state, reason):
     if len(history) != 2 or history[-1] != [state.get("attempt"), reason]:
         return ""
     losses = state.get("loss_checks", [])
-    if (len(losses) == 2 and [row[0] for row in losses] == [row[0] for row in history]
+    if (len(losses) == 2 and history[0][0] < history[1][0]
+            and [row[0] for row in losses] == [row[0] for row in history]
             and losses[0][1] and losses[1][1]):
-        repeated = [label for k,label in LOSS_LABELS.items()
-                    if k in losses[0][1] and k in losses[1][1]]
+        before, after = map(_loss_totals, losses)
+        repeated = []
+        for key, label in LOSS_LABELS.items():
+            if key not in losses[0][1] or key not in losses[1][1]:
+                continue
+            if before and after:
+                old, old_total = before[key]
+                new, new_total = after[key]
+                label += f" {old}/{old_total} → {new}/{new_total}"
+                if 2 * old > old_total and 2 * new > new_total:
+                    label += " — больше половины в обеих проверках"
+            repeated.append(label)
         if repeated:
             return "Повторная причина — " + ", ".join(repeated)
         return "причины изменились"
@@ -117,9 +144,9 @@ def describe(data):
         return "Ленты разовых проектов отключены."
     lines = []
     for feed, reason in rows.items():
-        change = data["project_trend"].get(feed)
+        change = data.get("project_trend", {}).get(feed)
         line = f"{FEEDS[feed][0]} · {LABELS[reason]}" + (f" ({change})" if change else "")
-        counts = data["project_flow"].get(feed)
+        counts = data.get("project_flow", {}).get(feed)
         if counts and (counts["expired"] or counts["excluded"]):
             line += (f". Не вошло при чтении {counts['excluded']}, истёк срок {counts['expired']}, "
                      f"доступно {counts['active']}")

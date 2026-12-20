@@ -187,6 +187,50 @@ class MarketTests(unittest.TestCase):
             report = ideas.panel(self.store,self.s,now)
             self.assertEqual("Повторная причина — дубли" in report,minutes==123)
 
+    def test_loss_share_uses_distinct_fresh_ids_across_restart(self):
+        from skynet_runtime import ideas, source_audit
+        bad = item(detail="captcha")
+        old = item(777, when=NOW-timedelta(days=4))
+        self.load.side_effect = [
+            response(bad, old, *(item(n) for n in range(120,139))),
+            response(bad, old), response(bad, item(112, detail="captcha"), item(113)),
+            response(bad, item(112)), response(item())]
+        self.run_slot()
+        reader = Store(self.path)
+        self.addCleanup(reader.close)
+        for i, expected in enumerate(("1/20 → 1/1", "1/1 → 2/3", "2/3 → 1/2", ""), 1):
+            now = NOW + timedelta(minutes=31*i)
+            self.run_slot(now)
+            snapshot = reader.market_state()
+            for _ in range(2):
+                report = source_audit.run(reader, self.s, 42, now=now)
+                if expected:
+                    self.assertIn("ограничения содержания " + expected, report)
+                else:
+                    self.assertNotIn("→", report)
+                self.assertEqual("больше половины в обеих проверках" in report, i == 2)
+                self.assertNotIn("captcha", report)
+            self.assertEqual(reader.market_state(), snapshot)
+            self.assertEqual(len(snapshot["loss_checks"]), 2)
+            self.assertEqual(ideas.evaluate(reader, self.s, now)["projects"], (0,1,1,1)[i-1])
+        self.assertEqual(self.load.call_count, 5)
+
+    def test_legacy_or_unverified_loss_totals_do_not_imply_shares(self):
+        from skynet_runtime import source_audit
+        self.load.return_value = response(item(),item())
+        self.run_slot()
+        self.run_slot(NOW+timedelta(minutes=31))
+        state = self.store.market_state()
+        first, last = state["loss_checks"]
+        self.assertIn("1/1 → 1/1", source_audit.trend(state, "excluded"))
+        for row in (first[:2], first[:2]+[True, {"duplicate":1}],
+                    first[:2]+[1, {"duplicate":2}], first[:2]+[1, {"duplicate":True}],
+                    first[:2]+[1, {"other":1}]):
+            state["loss_checks"] = [row, last]
+            report = source_audit.trend(state, "excluded")
+            self.assertIn("Повторная причина — дубли", report)
+            self.assertNotIn("→", report)
+
     def test_pinned_local_and_quiet(self):
         self.assertEqual(market.schedule(self.store,self.s,NOW),market.schedule(self.store,self.s,NOW))
         self.run_slot()

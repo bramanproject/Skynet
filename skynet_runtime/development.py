@@ -133,10 +133,15 @@ def panel(store,settings,owner):
         return "Ожидаю первую проверку новой версии."
     code,count = select(data)
     mentor = mentor_signal(data)
+    details = ""
+    market = data.get("ideas") or {}
+    if code == "coverage" and market.get("project_health"):
+        from .source_audit import describe
+        details = "На момент проверки мастерской\n" + describe(market) + "\n"
     review = ("Для независимого разбора — "+", ".join(f"{k} {v}" for k,v in mentor.items() if v)
               if any(mentor.values()) else "Запросов на независимую проверку нет.")
     return (f"Приоритет сервера · {TASKS[code]}. Показатель {code} — {count}.\n"
-            f"{review}\nЛокальная проверка после фоновых задач. Внешний разбор при обновлении PR или резервном запуске. "
+            f"{details}{review}\nЛокальная проверка после фоновых задач. Внешний разбор при обновлении PR или резервном запуске. "
             "Сигнал не подтверждает получение ответа. "
             "Автоматическая установка выключена.")
 

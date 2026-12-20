@@ -144,6 +144,31 @@ class Development(unittest.TestCase):
         self.assertIn("coverage=1",notices[0])
         self.assertIn("coverage=0",notices[1])
 
+    def test_coverage_explains_last_two_settled_reads_without_live_fetch(self):
+        from dataclasses import replace
+        from skynet_runtime import ideas, engineering, source_audit
+        s = replace(self.s, project_feed=False, extra_feeds=("dev","contract"))
+        def collect(state):
+            for i in range(3):
+                stamp = int(self.now.timestamp()) - (2-i)*1800
+                state.update(status="ok", attempt=stamp, success=stamp, dry_runs=i+1, signals=[],
+                             stats=dict(read=3, fresh=3, match=0, losses={"region":2,"kind":1}))
+                source_audit.record(state, stamp)
+            return True
+        self.store.update_market(collect, "dev")
+        data = dict(enabled=True, revision="a"*40,
+                    text_lab={"candidate":{"false":4,"wrong":0,"missed":0}},
+                    ideas=ideas.evaluate(self.store,s,self.now),
+                    engineering=engineering.advance(self.store,s,{},self.now))
+        self.assertEqual(dev.select(data), ("coverage",1))
+        with patch.object(workshop,"state",return_value=data), patch.object(
+                self.store,"market_state",side_effect=AssertionError):
+            report = dev.panel(self.store,s,42)
+            self.assertIn("регион 2/3 → 2/3", report)
+            self.assertIn("тип занятости или формат работы 1/3 → 1/3", report)
+            self.assertNotIn("контракты", report)
+            self.assertIn("coverage — 1", report)
+
     def test_project_health_is_independent_of_vacancy_traffic(self):
         from dataclasses import replace
         from skynet_runtime import ideas
