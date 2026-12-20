@@ -282,6 +282,95 @@ class Chat(unittest.TestCase):
         self.bot.send.assert_called_with(42, result)
         self.assertIsNone(self.store.next_job())
 
+    def test_owner_analysis_survives_long_receipt(self):
+        self.send("/ai on")
+        self.send("Задача: Проверь источники", 2)
+        self.send("Обычно", 3)
+        job = self.store.next_job()
+        answer = "Разбор " + "а"*4000 + " итог"
+        self.conn.getresponse.return_value.read.return_value = json.dumps({"choices":[{
+            "finish_reason":"stop", "message":{"role":"assistant","content":answer}}]}).encode()
+        with patch("skynet_runtime.source_audit.run", return_value="Диагностика " + "я"*12500):
+            result = self.agent.run_job(job)
+        self.assertTrue(result.startswith(f"Разбор поручения #{job['id']} · обычно"))
+        self.assertIn(f"/approve {job['id']} ", result)
+        self.assertIn("Диагностика", result)
+        self.assertIn("[диагностика сокращена]", result)
+        self.assertTrue(result.endswith("\n\n"+answer))
+        self.assertLessEqual(len(result), 12000)
+
+    def test_owner_approval_after_restart_conflict_and_redelivery(self):
+        import base64
+        from skynet_runtime import owner_plan as plan
+        self.enable_audit_feeds()
+        self.send("/ai on")
+        self.send("Задача: Проверь источники для учебного проекта", 2)
+        self.send("Срочно", 3)
+        job = self.store.next_job()
+        result = self.agent.run_job(job)
+        self.assertIn("15/15", result)
+        self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
+        self.assertEqual(self.conn.request.call_count, 1)
+        self.store.close()
+        self.store = Store(self.store.path)
+        self.addCleanup(self.store.close)
+        self.bot.store = self.store
+        cmd = f"/approve {job['id']} Проверка поиска"
+        repo = {"sha":"a"*40, "plan":dict(priorities={}, reviews=[], tasks=[])}
+        attempts = []
+
+        def request(method, url, body=None):
+            if method == "GET":
+                self.assertTrue(url.endswith("?ref="+repo["sha"]))
+                return json.loads(json.dumps(repo["plan"]))
+            self.assertEqual((method, url), ("POST", "/graphql"))
+            change = json.loads(body)["variables"]["input"]
+            self.assertEqual(change["expectedHeadOid"], repo["sha"])
+            addition, = change["fileChanges"]["additions"]
+            self.assertEqual(addition["path"], plan.PATH)
+            data = json.loads(base64.b64decode(addition["contents"]))
+            attempts.append(repo["sha"])
+            if len(attempts) == 1:
+                repo["sha"] = "b"*40
+                repo["plan"]["priorities"]["desk"] = "long"
+                return {"errors":[{"message":"conflict"}]}
+            repo.update(sha="c"*40, plan=data)
+            return {"data":{"createCommitOnBranch":{"commit":{"oid":repo["sha"]}}}}
+
+        with patch.object(plan, "enabled", return_value=True), patch.object(plan, "_remote", None), \
+                patch("skynet_runtime.release._fetch_head", side_effect=lambda: ("read", repo["sha"])), \
+                patch.object(plan, "_request", request):
+            self.send(cmd, 4)
+            self.assertIn("не подтверждена", self.bot.send.call_args.args[1])
+            self.assertIsNone(plan._remote)
+            self.assertEqual(repo["plan"]["tasks"], [])
+            self.send(cmd, 5)
+            self.assertIn("добавлено", self.bot.send.call_args.args[1])
+            self.send(cmd, 5)
+            self.assertIn("уже", self.bot.send.call_args.args[1])
+            self.assertEqual(attempts, ["a"*40, "b"*40])
+            self.assertEqual(plan.current()["priorities"], {"desk":"long"})
+            task, = plan.current()["tasks"]
+            self.assertEqual(task, dict(id=f"tg-{job['id']}", source="telegram", section="tg",
+                                        title="Проверка поиска", priority="urgent", status="planned"))
+
+    def test_owner_failed_analysis_cannot_be_approved(self):
+        from skynet_runtime import owner_plan as plan
+        self.enable_audit_feeds()
+        self.send("/ai on")
+        self.send("Задача: Проверь источники", 2)
+        self.send("Позже", 3)
+        job = self.store.next_job()
+        self.conn.getresponse.return_value.status = 503
+        result = self.agent.run_job(job)
+        self.assertIn("Пояснение модели недоступно", result)
+        self.assertNotIn("/approve", result)
+        self.store.finish_job(job["id"], result, job["lease_generation"], {42})
+        with patch.object(plan, "enabled", return_value=True), patch.object(plan, "_publish") as publish:
+            self.send(f"/approve {job['id']} Проверка поиска", 4)
+            self.assertIn("Нужен завершённый разбор", self.bot.send.call_args.args[1])
+            publish.assert_not_called()
+
     def test_audit_native_once_and_fallback(self):
         self.enable_audit_feeds()
         self.send("/ai on")

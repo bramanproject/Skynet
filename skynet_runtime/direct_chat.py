@@ -142,11 +142,20 @@ def ask(store, settings, job):
         receipts["audit_sources"] = source_audit.run(store, settings, owner)
         messages[0]["content"] += "\nРезультат audit_sources уже получен. Объясни кратко, без повтора таблицы.\n" + receipts["audit_sources"]
 
-    def with_receipt(reply):
+    def with_receipt(reply, header=""):
+        # Preserve the complete analysis and the local approval instructions.
+        # Shorten long diagnostics before joining the parts.
         if not receipts:
-            return reply
-        return (f"Сервер · задача #{job['id']}\n" + receipts["audit_sources"] +
-                "\n\n" + reply)[:12000]
+            return header + reply
+        prefix = header + f"Сервер · задача #{job['id']}\n"
+        room = 12000 - len(prefix) - len(reply) - 2
+        audit = receipts["audit_sources"]
+        if len(audit) > room:
+            marker = "… [диагностика сокращена]"
+            if room < len(marker):
+                return (header + reply)[:12000]
+            audit = audit[:room-len(marker)] + marker
+        return prefix + audit + "\n\n" + reply
 
     key = _route_key(owner,"code" if technical else "chat")
     native = _route(store,key)["remaining"]==0
@@ -164,8 +173,10 @@ def ask(store, settings, job):
             label = "список модулей" if arg=="files" else arg
             answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
         if task in ("срочно","обычно","позже") and answer.strip():
-            return (f"Разбор поручения #{job['id']} · {task}\n"+with_receipt(answer)[:3000]+
-                    f"\n\nДля внесения в приватный план GitHub отправь /approve {job['id']} краткое название. Передаётся только введённое название и приоритет.")
+            header = (f"Разбор поручения #{job['id']} · {task}\n"
+                      f"Чтобы добавить в приватный план GitHub, отправь /approve {job['id']} краткое название. "
+                      "В план попадут название, приоритет и служебные поля.\n\n")
+            return with_receipt(answer, header)
         return with_receipt(answer)
     except RuntimeError:
         if (fallback or receipts) and store.chat_access(owner) and not store.is_paused():
