@@ -157,7 +157,8 @@ def update(store, settings, now):
     except Exception:
         logging.getLogger("skynet").warning("Skill lab feedback unavailable")
         snapshot["preferences"] = {}
-    if not store.apply_learning(previous,snapshot,SKILLS if run else {},gaps):
+    if not store.apply_learning(previous,snapshot,SKILLS if run else {},gaps,
+                                repairs={"repair-"+key: GAPS["repair-"+key] for key in SKILLS}):
         return False
     if snapshot["evidence"] != previous.get("evidence",{}):
         for gap,refs in snapshot["evidence"].items():
@@ -204,6 +205,9 @@ def report(store,settings,owner):
         for key,passed in old["checks"].items():
             if key in SKILLS and key in state["checks"] and state["checks"][key]!=passed:
                 lines.append(SKILLS[key][0]+(" · новый сбой" if passed else " · снова проходит"))
+    for key in state.get("archived_repairs", []):
+        if key[7:] in SKILLS:
+            lines.append(SKILLS[key[7:]][0]+" · предыдущая серия сбоев перенесена в историю.")
     for key,action in state["actions"].items():
         label,plan = GAPS[key]
         unit = "дней со сбоем" if key.startswith("repair-") else "сайтов"

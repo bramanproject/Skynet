@@ -1559,7 +1559,7 @@ class Store:
             row = self.db.execute("SELECT value FROM settings WHERE key='learning:v1'").fetchone()
             return json.loads(row[0]) if row else {}
 
-    def apply_learning(self, previous, snapshot, skills, gaps):
+    def apply_learning(self, previous, snapshot, skills, gaps, *, repairs=None):
         """CAS protects against concurrent observers. Only fixed application labels are passed in."""
         with self._db_lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -1584,6 +1584,29 @@ class Store:
                         (knowledge_key,title,category,content,source_refs,confidence,created_at,updated_at)
                         VALUES(?,?,'engineering',?,?,1.0,?,?)""",
                         (note_key,label,"Повторная проверка через "+evidence,json.dumps([evidence]),now,now))
+            # Keep closed episodes for audit. Only automatically generated repair
+            # proposals with the known title, problem and dated evidence qualify.
+            archived = []
+            for key, (title, problem) in (repairs or {}).items():
+                if not key.startswith("repair-") or key[7:] not in snapshot.get("checks", {}):
+                    continue
+                if key in gaps and len(gaps[key][2]) >= 2:
+                    continue
+                rows = self.db.execute(
+                    "SELECT id,source_refs FROM capability_proposals WHERE capability_id=? "
+                    "AND title=? AND problem=? AND status='proposed'",
+                    (key, title, problem)).fetchall()
+                for row in rows:
+                    refs = json.loads(row["source_refs"])
+                    try:
+                        dates = [datetime.strptime(d, "%Y-%m-%d").date() for d in refs]
+                    except (TypeError, ValueError):
+                        continue
+                    if len(dates) < 2 or any((b-a).days != 1 for a,b in zip(dates, dates[1:])):
+                        continue
+                    self.db.execute("UPDATE capability_proposals SET status='historical',updated_at=? "
+                                    "WHERE id=? AND status='proposed'", (now, row["id"]))
+                    archived.append(key)
             actions = {}
             for key,(title,problem,refs) in gaps.items():
                 # A proposed, disabled or retired tool must never be reactivated by this process.
@@ -1596,7 +1619,7 @@ class Store:
                     actions[key] = "reuse" if existing[0]=="active" else "inspect"
                 elif known:
                     actions[key] = "knowledge"
-                elif prior:
+                elif prior and prior["status"] != "historical":
                     actions[key] = "backlog" if prior["status"]=="proposed" else "decided"
                 elif len(refs)>=2:
                     self.db.execute("""INSERT INTO capability_proposals
@@ -1605,6 +1628,10 @@ class Store:
                     actions[key] = "backlog"
                 else:
                     actions[key] = "observe"
+            if snapshot.get("day") == previous.get("day"):
+                archived.extend(previous.get("archived_repairs", []))
+            if archived:
+                snapshot["archived_repairs"] = sorted(set(archived))
             snapshot["actions"] = actions
             if snapshot == previous:
                 return False
