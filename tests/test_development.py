@@ -46,7 +46,7 @@ class Development(unittest.TestCase):
 
     def test_coverage_and_reader_priority(self):
         check = dict(reason="stale",failed=[])
-        data = dict(engineering=dict(checks={"wwr":check}),text_lab=dict(candidate={}))
+        data = dict(engineering=dict(checks={"dev":check}),text_lab=dict(candidate={}))
         self.assertEqual(dev.select(data),("coverage",1))
         check["failed"]=["test"]
         self.assertEqual(dev.select(data),("reader",1))
@@ -119,7 +119,7 @@ class Development(unittest.TestCase):
                 self.assertIsNone(self.store.next_job())
 
     def test_mentor_not_masked_by_unrelated_priority(self):
-        data = {"engineering":{"checks":{"x":{"reason":"empty","failed":[],"escalated":True}}},
+        data = {"engineering":{"checks":{"dev":{"reason":"empty","failed":[],"escalated":True}}},
                 "text_lab":{"cycle":{"approved":True,"scores":{"ru":{"before":{"false":2},"after":{"false":2}}}}}}
         self.assertEqual(dev.select(data),("coverage",1))
         self.assertEqual(dev.mentor_signal(data),dict(reader=0,coverage=1,lab=0,precision=2))
@@ -131,7 +131,7 @@ class Development(unittest.TestCase):
         data = workshop.state(self.store,42)
         data["ideas"] = {"examined":0}
         check = {"reason":"stale","failed":[],"escalated":True}
-        data["engineering"] = {"checks":{"wwr":check}}
+        data["engineering"] = {"checks":{"dev":check}}
         data["text_lab"] = {"candidate":{"false":0,"wrong":0,"missed":0}}
         with self.assertLogs("skynet",level="INFO") as log:
             for escalated in (True,True,False,False):
@@ -143,3 +143,38 @@ class Development(unittest.TestCase):
         self.assertEqual(len(notices),2)
         self.assertIn("coverage=1",notices[0])
         self.assertIn("coverage=0",notices[1])
+
+    def test_project_health_is_independent_of_vacancy_traffic(self):
+        from dataclasses import replace
+        from skynet_runtime import ideas
+        s = replace(self.s,extra_feeds=("dev","contract","wwr"))
+        stamp = int(self.now.timestamp())
+        def snap(feed,rows,fresh=0):
+            self.store.update_market(lambda state:state.update(status="ok",success=stamp,
+                stats={"fresh":fresh},signals=rows) or True,feed)
+        snap("contract",[["job",stamp+300,["video"]]],1)
+        snap("dev",[])
+        snap("wwr",[])
+        checks = {"dev":{"reason":"empty","failed":[]},
+                  "wwr":{"reason":"stale","failed":[],"escalated":True}}
+        data = dict(engineering={"checks":checks},ideas=ideas.evaluate(self.store,s,self.now),
+                    text_lab={"candidate":{"false":4,"wrong":0,"missed":1}})
+        self.assertEqual(data["ideas"]["contracts"],1)
+        self.assertEqual(dev.select(data),("coverage",1))
+        self.assertEqual(dev.mentor_signal(data)["coverage"],0)
+        del checks["dev"]
+        self.assertEqual(dev.select(data),("precision",4))
+        snap("contract",[])
+        data["ideas"] = ideas.evaluate(self.store,s,self.now)
+        self.assertEqual(dev.select(data),("precision",4))
+        checks["dev"] = {"reason":"filtered","failed":[]}
+        snap("dev",[["old",stamp,[]]],3)
+        data["ideas"] = ideas.evaluate(self.store,s,self.now)
+        self.assertEqual(data["ideas"]["project_fresh"],3)
+        self.assertEqual(dev.select(data),("coverage",1))
+        snap("dev",[["live",stamp+300,[]]],3)
+        snap("contract",[["live",stamp+300,[]]],1)
+        data["ideas"] = ideas.evaluate(self.store,s,self.now)
+        self.assertEqual(data["ideas"]["contracts"],0)
+        self.assertEqual(data["ideas"]["projects"],1)
+        self.assertEqual(dev.select(data),("precision",4))

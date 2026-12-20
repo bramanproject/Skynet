@@ -38,6 +38,9 @@ def observe(snapshot,key,url,title,body,until):
         snapshot.compare(key,title,labels)
 
 
+PROJECT_FEEDS = frozenset(("dev","fl","wl"))
+
+
 def evaluate(store,settings,now):
     from .market import enabled, FEEDS
     stamp = int(now.timestamp())
@@ -45,17 +48,26 @@ def evaluate(store,settings,now):
     feeds = enabled(settings)
     covered = 0
     examined = set()
+    projects_seen = set()
+    project_feeds = {}
+    fresh = 0
     for feed in feeds:
         state = store.market_state(feed)
         if (state.get("status")!="ok" or state.get("blocked") or "signals" not in state
                 or not 0<=stamp-state.get("success",0)<10800):
             continue
         covered += 1
-        project = feed in ("dev","fl","wl")
+        project = feed in PROJECT_FEEDS
+        if project:
+            fresh += state.get("stats",{}).get("fresh",0)
+            project_feeds[feed] = 0
         for uid,expiry,labels in state["signals"]:
             if stamp>=expiry:
                 continue
             examined.add(uid)
+            if project:
+                projects_seen.add(uid)
+                project_feeds[feed] += 1
             for label in labels:
                 if label not in groups:
                     continue
@@ -68,14 +80,16 @@ def evaluate(store,settings,now):
     counts = {k:[len(p),len(c-p),len(h)] for k,(p,c,h) in groups.items()}
     ranked = sorted(counts,key=lambda k:(counts[k][0],counts[k][2]),reverse=True)
     candidates = [k for k in ranked if counts[k][0]>=2 and counts[k][2]>=2]
-    return dict(covered=covered,enabled=len(feeds),examined=len(examined),counts=counts,candidates=candidates)
+    return dict(covered=covered,enabled=len(feeds),examined=len(examined),counts=counts,candidates=candidates,
+                project_feeds=project_feeds,project_fresh=fresh,projects=len(projects_seen),
+                contracts=len(examined-projects_seen))
 
 
 def recommendation(data):
     if data["candidates"]:
         name,_,test = CATALOG[data["candidates"][0]]
         return f"Кандидат для проверки — {name}. План — {test}."
-    if not data["examined"]:
+    if not data.get("projects",data["examined"]):
         return "Нет подходящих данных для оценки. Проверить охват источников."
     return "Недостаточно данных. Нужны проекты с двух площадок."
 
@@ -83,6 +97,8 @@ def recommendation(data):
 def panel(store,settings,now=None):
     data = evaluate(store,settings,now or datetime.now(timezone.utc))
     lines = [f"Последние снимки лент {data['covered']}/{data['enabled']}. Проверено карточек за 48 ч — {data['examined']}.",
+             f"Разовые проекты · свежих записей при чтении {data['project_fresh']}, "
+             f"доступно для анализа тем {data['projects']}. Вакансий отдельно {data['contracts']}.",
              "Сигналы по тексту · проекты / контрактные вакансии"]
     for k,(p,c,h) in data["counts"].items():
         lines.append(f"{CATALOG[k][0]} · {p} / {c}")

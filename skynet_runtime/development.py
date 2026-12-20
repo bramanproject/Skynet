@@ -5,6 +5,7 @@ import logging
 import re
 
 from .director_core import installed_revision
+from .ideas import PROJECT_FEEDS
 
 LOG = logging.getLogger("skynet")
 KEY = "dev-signal:v1"
@@ -31,9 +32,21 @@ def select(data):
     report = data.get("text_lab")
     if not report or report.get("cycle_error"):
         return "lab",1
-    if not (data.get("ideas") or {}).get("examined") and any(
-            x.get("reason") in ("empty","stale","format") for x in checks.get("checks",{}).values()):
-        return "coverage",sum(x["reason"] in ("empty","stale","format") for x in checks["checks"].values())
+    market = data.get("ideas") or {}
+    if "projects" in market:
+        # Never infer a project drought from vacancies or from an unobserved feed.
+        # Check only confirmed problems, not every transient empty response.
+        empty = sum(k in PROJECT_FEEDS and (check["reason"]=="format" or
+                    market["project_feeds"].get(k)==0)
+                    for k,check in checks.get("checks",{}).items())
+        if not market["projects"] and empty:
+            return "coverage",empty
+    elif not market.get("examined"):
+        # Snapshots written by older versions have no separate denominators.
+        empty = sum(k in PROJECT_FEEDS and v["reason"] in ("empty","stale","format")
+                    for k,v in checks.get("checks",{}).items())
+        if empty:
+            return "coverage",empty
     cycle = report.get("cycle")
     if cycle:
         selected = "after" if cycle["approved"] else "before"
@@ -50,10 +63,10 @@ def mentor_signal(data):
     checks = data.get("engineering",{})
     reader = int(bool(checks.get("unavailable")))
     coverage = 0
-    for item in checks.get("checks",{}).values():
+    for feed,item in checks.get("checks",{}).items():
         if item.get("failed"):
             reader += len(item["failed"])
-        elif item.get("escalated"):
+        elif feed in PROJECT_FEEDS and item.get("escalated"):
             coverage += 1
     report = data.get("text_lab",{})
     cycle = report.get("cycle",{})
