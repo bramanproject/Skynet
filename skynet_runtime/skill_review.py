@@ -12,19 +12,44 @@ TRACKS = {
 }
 
 
-def examine(exercise, seed):
+def examine(exercise, seed, *, uncertain=None):
     # Workers receive only fixed skill identifiers and a synthetic seed.
     def run(keys):
         results = {}
         for key in keys:
             try:
-                results[key] = exercise(key, seed) is True
+                value = exercise(key, seed)
+                results[key] = value if type(value) is bool else None
             except Exception:
-                results[key] = False
+                results[key] = None
         return results
 
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="local-skill") as pool:
-        return {key: ok for group in pool.map(run, TRACKS.values()) for key, ok in group.items()}
+        outcomes = {key: ok for group in pool.map(run, TRACKS.values()) for key, ok in group.items()}
+    if uncertain is not None:
+        uncertain.update(k for k,v in outcomes.items() if v is None)
+    return {k:v is True for k,v in outcomes.items()}
+
+
+def replay(request, exercise, seed, uncertain=()):
+    """Repeat the same synthetic check once. Infrastructure errors prove nothing."""
+    result = {}
+    for item in request["issues"]:
+        key = item["skill"]
+        if key in uncertain:
+            result[key] = "unknown"
+            continue
+        try:
+            value = exercise(key, seed)
+            result[key] = "failed" if value is False else "passed" if value is True else "unknown"
+        except Exception:
+            result[key] = "unknown"
+    return result
+
+
+def plan(request):
+    return {row["skill"]: "compare" if request.get("replay", {}).get(row["skill"]) == "failed"
+            else "reproduce" for row in request["issues"]}
 
 
 def packet(snapshot, skills):
@@ -53,7 +78,11 @@ def packet(snapshot, skills):
     report = {"schema":"skill-review-v1", "issues":issues}
     if issues:
         # Two separate incidents of equal duration must not accept the same reply.
-        source = json.dumps([snapshot["day"], issues], sort_keys=True).encode()
+        evidence = {row["skill"]: snapshot["replay"][row["skill"]] for row in issues
+                    if snapshot.get("replay", {}).get(row["skill"]) in ("failed","passed","unknown")}
+        if evidence:
+            report["replay"] = evidence
+        source = json.dumps([snapshot["day"], issues] + ([evidence] if evidence else []), sort_keys=True).encode()
         report["case"] = hashlib.sha256(source).hexdigest()
     return report
 
@@ -63,8 +92,11 @@ def preview(snapshot, skills):
     if not report["issues"]:
         return "Повторных сбоев навыков для разбора нет."
     lines = ["Локальное задание старшей модели. Отправки не было."]
+    actions = plan(report)
     for row in report["issues"]:
         lines.append(f"{skills[row['skill']][0]} · версия {row['version']} · дней со сбоем {row['days']}.")
+        lines.append("Сбой повторился. Сравнить варианты исправления." if actions[row["skill"]] == "compare"
+                     else "Повтор не подтверждён. Сначала воспроизвести.")
     lines.append("Предложи причину, независимый проверочный пример и условие отката.")
     return "\n".join(lines)
 

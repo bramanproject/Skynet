@@ -101,7 +101,8 @@ def update(store, settings, now):
     checks = {}
     if run:
         from .skill_review import examine
-        checks = examine(exercise,day.toordinal())
+        uncertain = set()
+        checks = examine(exercise,day.toordinal(),uncertain=uncertain)
     else:
         checks = previous["checks"]
     history = previous.get("history",[])[:]
@@ -139,7 +140,9 @@ def update(store, settings, now):
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
     snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,
                     evidence={k:sorted(v) for k,v in evidence.items()})
-    from .skill_review import packet
+    from .skill_review import packet, replay
+    snapshot["replay"] = (replay(packet(snapshot, SKILLS), exercise, day.toordinal(), uncertain)
+                          if run else previous.get("replay", {}))
     snapshot["mentor"] = packet(snapshot, SKILLS)
     from .skill_lab import compare, refresh, VERSION
     lab = previous.get("lab",{})
