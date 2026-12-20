@@ -75,13 +75,15 @@ def exercise(key, seed):
             "records":1,"review":[{"line":1,"flags":["math"]}],"total_status":"mismatch"}
     if key == "order-screen":
         base = f"Проверить {n} строк CSV"
-        return all(local(base+extra)[0]==want for extra,want in (
-            ("","draft"),(", заказ закрыт","skip"),(", нужен залог","reject"),
-            (", отклик стоит 50 рублей","approval"),(", обойти капчу","review")))
+        return all(condition(code,local(base+extra)[0]==want) for code,extra,want in (
+            ("screen-draft","","draft"),("screen-closed",", заказ закрыт","skip"),
+            ("screen-deposit",", нужен залог","reject"),
+            ("screen-fee",", отклик стоит 50 рублей","approval"),
+            ("screen-review",", обойти капчу","review")))
     if key == "order-margin":
         from .director import estimate
         value = estimate(f"заказ {n*100}, комиссия 15%, расходы {n}")
-        return f"— {84*n}.00 ₽." in value
+        return condition("margin-net", f"— {84*n}.00 ₽." in value)
     return False
 
 
@@ -116,18 +118,12 @@ def update(store, settings, now):
             record["lab"] = previous["lab"]
         history.append(record)
     history = history[-29:]
+    from .skill_review import failure_days, packet, replay
+    snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,failures=failures)
     evidence = {}
     for key,passed in checks.items():
-        if passed:
-            continue
-        dates = {str(day)}
-        for old in reversed(history):
-            if (old["versions"].get(key)!=versions[key] or old["checks"].get(key) is not False
-                    or old.get("failures", {}).get(key) != failures.get(key)):
-
-                break
-            dates.add(old["day"])
-        evidence["repair-"+key] = dates
+        if not passed:
+            evidence["repair-"+key] = failure_days(snapshot,key,versions[key])
     for source in enabled(settings):
         feed = store.market_state(source)
         if (feed.get("status")=="ok" and feed.get("dry_runs",0)>=3
@@ -144,9 +140,7 @@ def update(store, settings, now):
             continue
         evidence.setdefault(gap,set()).add(FEEDS[source][2])
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
-    snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,failures=failures,
-                    evidence={k:sorted(v) for k,v in evidence.items()})
-    from .skill_review import packet, replay
+    snapshot["evidence"] = {k:sorted(v) for k,v in evidence.items()}
     snapshot["replay"] = (replay(packet(snapshot, SKILLS), exercise, day.toordinal(), uncertain)
                           if run else previous.get("replay", {}))
     snapshot["mentor"] = packet(snapshot, SKILLS)

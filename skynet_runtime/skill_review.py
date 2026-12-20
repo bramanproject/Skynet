@@ -16,7 +16,9 @@ from contextvars import ContextVar
 
 _failure = ContextVar("skill_failure", default=None)
 CODES = frozenset(("file-name", "path-boundary", "module-list", "start", "stop",
-                   "negation", "publish", "plain", "markup", "unavailable"))
+                   "negation", "publish", "plain", "markup", "unavailable",
+                   "screen-draft", "screen-closed", "screen-deposit", "screen-fee",
+                   "screen-review", "margin-net"))
 
 
 def condition(name, ok):
@@ -75,6 +77,24 @@ def plan(request):
             else "reproduce" for row in request["issues"]}
 
 
+def failure_days(current, key, version):
+    """Shared UTC streak for the repair backlog and independent review."""
+    dates = []
+    for row in (current, *reversed(current.get("history", []))):
+        if (row.get("failures", {}).get(key) != current.get("failures", {}).get(key)
+                or row.get("versions", {}).get(key) != version
+                or row.get("checks", {}).get(key) is not False):
+            break
+        try:
+            day = date.fromisoformat(row["day"])
+        except (KeyError, ValueError, TypeError):
+            break
+        if dates and (dates[-1]-day).days != 1:
+            break
+        dates.append(day)
+    return [day.isoformat() for day in dates]
+
+
 def packet(snapshot, skills):
     """Only consecutive observations of the same version qualify. Never copy error text."""
     current = snapshot
@@ -82,21 +102,7 @@ def packet(snapshot, skills):
     for track, keys in TRACKS.items():
         for key in keys:
             version = skills[key][1]
-            days = 0
-            last = None
-            for row in (current, *reversed(snapshot.get("history", []))):
-                if (row.get("failures", {}).get(key) != current.get("failures", {}).get(key)
-                        or row.get("versions", {}).get(key) != version
-                        or row.get("checks", {}).get(key) is not False):
-                    break
-                try:
-                    day = date.fromisoformat(row["day"])
-                except (KeyError, ValueError, TypeError):
-                    break
-                if last is not None and (last-day).days != 1:
-                    break
-                last = day
-                days += 1
+            days = len(failure_days(current, key, version))
             if days >= 2:
                 issues.append(dict(track=track, skill=key, version=version, days=days))
     report = {"schema":"skill-review-v1", "issues":issues}

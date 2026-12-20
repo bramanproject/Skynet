@@ -117,6 +117,40 @@ class LearningTests(unittest.TestCase):
         self.assertIsNone(other.next_job())
         self.assertEqual(other.usage_today(),(0,0))
 
+    def test_repair_evidence_matches_mentor_after_missing_day(self):
+        with patch("skynet_runtime.director.estimate",return_value="wrong"):
+            self.tick()
+            self.tick(2)
+            state = self.db.learning_snapshot()
+            self.assertEqual(state["mentor"]["issues"],[])
+            self.assertEqual(state["evidence"]["repair-order-margin"],["2026-12-21"])
+            self.assertEqual(self.db.list_capability_proposals(),[])
+            self.tick(3)
+            state = self.db.learning_snapshot()
+            self.assertEqual(state["mentor"]["conditions"],{"order-margin":"margin-net"})
+            self.assertEqual(state["mentor"]["issues"][0]["days"],2)
+            self.assertEqual(len(self.db.list_capability_proposals()),1)
+        self.tick(4)
+        self.assertNotIn("repair-order-margin",self.db.learning_snapshot()["evidence"])
+
+    def test_different_screen_errors_do_not_escalate_together(self):
+        normal = learn.local
+        def corrupt(fragment):
+            return lambda text: ("wrong",) if fragment in text else normal(text)
+        with patch.object(learn,"local",side_effect=corrupt("закрыт")):
+            self.tick()
+        with patch.object(learn,"local",side_effect=corrupt("залог")):
+            self.tick(1)
+            self.assertFalse(self.db.learning_snapshot()["mentor"]["issues"])
+            self.assertFalse(self.db.list_capability_proposals())
+            self.tick(2)
+        report = self.db.learning_snapshot()["mentor"]
+        self.assertEqual(report["conditions"],{"order-screen":"screen-deposit"})
+        self.assertEqual(report["replay"],{"order-screen":"failed"})
+        from skynet_runtime.skill_review import replay
+        with patch.object(learn,"local",side_effect=corrupt("закрыт")):
+            self.assertEqual(replay(report, learn.exercise, 123),{"order-screen":"unknown"})
+
     def test_local_restart_and_stale_writer(self):
         with patch("socket.socket",side_effect=AssertionError):
             self.assertTrue(self.tick())
