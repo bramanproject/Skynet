@@ -189,6 +189,30 @@ def _test_product(call,element,folder):
         return js("[document.querySelector('#total').textContent,document.querySelector('#bad').textContent,"
                   "Array.from(document.querySelectorAll('#rows tr'),r=>r.cells[0].textContent)]")
 
+    if not js("document.querySelector('#results').hidden"):
+        raise RuntimeError("A sample cannot be presented as a visitor's result")
+    for width in (320,390,1024,1440):
+        call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
+             "params":{"width":width,"height":850,"deviceScaleFactor":1,"mobile":width<600}})
+        if js("document.documentElement.scrollWidth")>width:
+            raise RuntimeError("Landing overflow")
+        if not js("Array.from(document.querySelectorAll('a[href]')).every(a=>a.hash && document.getElementById(a.hash.slice(1)))"):
+            raise RuntimeError("Missing navigation destination")
+        if not js("document.querySelector('#demo').getBoundingClientRect().bottom <= innerHeight"):
+            raise RuntimeError("Example is below first screen")
+    for dest in ("how","questions","audit","start"):
+        click('header a[href="#'+dest+'"]')
+        wait_until(lambda: js("location.hash")=="#"+dest)
+    for index in range(1,5):
+        selector = "#questions details:nth-of-type("+str(index)+")"
+        click(selector+" summary")
+        if not js("document.querySelector('"+selector+"').open"):
+            raise RuntimeError("Help panel failed to open")
+        click(selector+" summary")
+    click(".actions a")
+    wait_until(lambda: js("location.hash === '#audit'"))
+    click("#again")
+    wait_until(lambda: js("!document.querySelector('#results').hidden"))
     if "Всего строк — 8" not in js("narration()") or "Требуют внимания — 4" not in js("narration()"):
         raise RuntimeError("Voice summary disagrees with audit")
     initial = snapshot()
@@ -197,6 +221,11 @@ def _test_product(call,element,folder):
     click("#all")
     if len(snapshot()[2]) != 8:
         raise RuntimeError("Missing records")
+    click("#only")
+    if snapshot()!=initial:
+        raise RuntimeError("Issue filter did not restore the flagged rows")
+    click("#speak")
+    wait_until(lambda: js("document.querySelector('#voiceInfo').textContent.length > 0"))
     click("#reset")
     if not js("document.querySelector('#results').hidden"):
         raise RuntimeError("Reset failed")

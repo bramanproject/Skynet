@@ -49,6 +49,25 @@ class DeskTests(unittest.TestCase):
         self.assertEqual(rehearse(), "Проверено строк — 8. Сверить записи — 2, 3, 4, 7.")
 
 
+    def test_product_rejects_broken_builds(self):
+        from pilots.crm_product import validate
+        page = render()
+        for old,new in [('href="#audit"','href="#missing"'),
+                        ('href="#audit"','href="//outside.test"'),
+                        ('id="results" hidden','id="results"'),
+                        ('id="file"','id="demo"'),
+                        ('el("download").onclick','el("download").title'),
+                        ('id="paste"','id="noPaste"')]:
+            with self.subTest(old=old):
+                self.assertIn(old,page)
+                with self.assertRaises(ValueError):
+                    validate(page.replace(old,new,1))
+
+    def test_product_build_is_reproducible(self):
+        from skynet_runtime.workshop import _render
+        self.assertEqual(_render(),render())
+        self.assertNotIn('el("demo").click();',render().splitlines())
+
     def test_product_has_no_remote_sources(self):
         page = render()
         self.assertIn("connect-src 'none'",page)
