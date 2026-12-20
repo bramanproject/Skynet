@@ -230,6 +230,8 @@ def main():
             from .workshop import tick
             from .release import check_head
             try:
+                from .owner_plan import refresh
+                refresh(store)
                 check_head(store,now,s)
             except Exception as exc:
                 log.warning("GitHub ref check unavailable type=%s",type(exc).__name__)

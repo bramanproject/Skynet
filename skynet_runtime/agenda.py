@@ -23,7 +23,8 @@ SECTIONS = dict(owner="Владелец", git="GitHub", rail="Railway", tg="Tele
 
 def preferences():
     try:
-        data = json.loads(FILE.read_text(encoding="utf-8"))["priorities"]
+        from .owner_plan import current
+        data = current()["priorities"]
         if type(data) is dict:
             return {key: value for key, value in data.items() if key in SECTIONS and value in LEVELS}
     except (OSError, KeyError, TypeError, ValueError):

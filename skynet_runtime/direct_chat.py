@@ -74,6 +74,10 @@ def ask(store, settings, job):
     if not question.strip() or len(question) > 4000 or SECRET.search(question) or CONTACT.search(question):
         raise ValueError("Invalid private question")
     messages = [{"role":"system", "content":context(store,owner)}]
+    task = payload.get("owner_task")
+    if task in ("срочно","обычно","позже"):
+        messages[0]["content"] += ("\nПоручение владельца. Приоритет — "+task+
+            ". Предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
     from .director_core import code_question
     query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
@@ -159,6 +163,9 @@ def ask(store, settings, job):
                 return with_receipt("Сверка с установленной версией\n"+evidence)
             label = "список модулей" if arg=="files" else arg
             answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
+        if task in ("срочно","обычно","позже") and answer.strip():
+            return (f"Разбор поручения #{job['id']} · {task}\n"+with_receipt(answer)[:3000]+
+                    f"\n\nДля внесения в приватный план GitHub отправь /approve {job['id']} краткое название. Передаётся только введённое название и приоритет.")
         return with_receipt(answer)
     except RuntimeError:
         if (fallback or receipts) and store.chat_access(owner) and not store.is_paused():

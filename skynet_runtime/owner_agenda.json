@@ -1,1 +1,15 @@
-{"priorities": {}, "reviews": []}
+{
+  "priorities": {},
+  "reviews": [],
+  "tasks": [
+    {
+      "id": "chat-control-20261220",
+      "source": "chat",
+      "title": "Связать карту, Telegram и план директора с разбором через ИИ",
+      "priority": "direct",
+      "section": "owner",
+      "status": "doing"
+    }
+  ],
+  "sections": []
+}

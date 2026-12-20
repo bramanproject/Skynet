@@ -179,7 +179,11 @@ class TelegramBot:
             self.send(chat_id, process(text if csv_body else body,profile=profile))
             return
         local_command = short[0].casefold()
-        from . import owner_tasks
+        from . import owner_tasks, owner_plan
+        decision = owner_plan.handle(self.store,self.s,user_id,text)
+        if decision is not None:
+            self.send(chat_id,decision)
+            return
         if (owner_tasks.EXPLICIT.fullmatch(text) or local_command in ("/priority","/ai")
                 or text.casefold().strip(" .!") in (*owner_tasks.LEVELS,"отмена")):
             reply = owner_tasks.handle(self.store,self.s,user_id,message_id,text)
@@ -424,6 +428,7 @@ class TelegramBot:
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
+                "/agenda — план владельца · /task текст — разобрать поручение\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
                 "/sources — сбор данных · /demand — проверка карточек\n"
                 "/draft 123 — черновик по номеру из /demand\n"

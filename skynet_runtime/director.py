@@ -60,6 +60,10 @@ def review(store, settings, owner, now):
     agenda = heading()
     if agenda:
         lines.append(agenda)
+    from .owner_plan import current, ordered
+    queue = ordered(current())
+    if queue:
+        lines.append("План владельца · "+queue[0]["title"]+" · /agenda")
     skill = priority(store)
     if skill:
         lines.append(skill)

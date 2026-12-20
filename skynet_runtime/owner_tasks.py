@@ -64,7 +64,7 @@ def handle(store, settings, owner, mid, text):
             return "Поручение отменено."
         if store.is_paused() or not ready(settings):
             return "Пауза или диалог недоступен. Задача не запущена."
-        payload = dict(telegram_chat_id=owner,telegram_user_id=owner,text=draft["text"])
+        payload = dict(telegram_chat_id=owner,telegram_user_id=owner,text=draft["text"], owner_task=answer)
         # Consume and queue in one transaction, including across concurrent pollers.
         cur = store.db.execute(
             "INSERT INTO jobs(kind,payload,created_at,lane,priority,idempotency_key,owner_telegram_user_id,max_attempts) "
