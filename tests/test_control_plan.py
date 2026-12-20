@@ -1,3 +1,4 @@
+import base64
 import json
 import unittest
 from types import SimpleNamespace
@@ -218,6 +219,61 @@ class OwnerQueueIntegration(unittest.TestCase):
                 plan.restore(self.db)
                 self.assertIsNone(plan._remote)
                 network.assert_not_called()
+
+    def test_approval_lost_response_readback_and_stale_retry_after_restart(self):
+        task = dict(id="tg-7", source="telegram", section="tg", priority="urgent",
+                    status="planned", title="Сверить план")
+        methods = []
+
+        def upstream(method, url, body=None):
+            methods.append(method)
+            if method == "GET":
+                return self.read(method, url)
+            change = json.loads(body)["variables"]["input"]
+            self.assertEqual(change["expectedHeadOid"], self.sha)
+            addition, = change["fileChanges"]["additions"]
+            self.data = json.loads(base64.b64decode(addition["contents"]))
+            self.assertEqual(self.data["tasks"][-1], task)
+            self.sha = "b"*40
+            self.data["tasks"][-1].update(status="blocked", question="Выбор варианта?")
+            raise TimeoutError
+
+        with patch.object(plan, "_request", side_effect=upstream):
+            result = plan._publish(task, store=self.db)
+            self.assertIn("уже", result)
+            self.assertIn("нужно решение", result)
+            self.assertEqual(methods, ["GET", "POST", "GET"])
+            self.assertEqual(plan.current()["tasks"][-1]["question"], "Выбор варианта?")
+            self.db.close()
+            self.open_db()
+            for change in (dict(title="Другой вариант"), dict(priority="later"),
+                           dict(source="site"), dict(section="sales")):
+                result = plan._publish(dict(task, **change), store=self.db)
+                self.assertIn("не совпадает", result)
+                self.assertNotIn("уже есть", result)
+            self.assertEqual(methods.count("POST"), 1)
+            self.assertEqual(plan.current()["tasks"][-1]["status"], "blocked")
+            self.assertEqual(plan.current()["tasks"][-1]["question"], "Выбор варианта?")
+            self.assertEqual(len(plan.current()["tasks"]), 4)
+
+    def test_uncertain_write_requires_fresh_matching_task(self):
+        task = dict(id="tg-7", source="telegram", section="tg", priority="urgent",
+                    status="planned", title="Сверить план")
+        for outcome in ("absent", "unavailable", "conflict"):
+            with self.subTest(outcome=outcome):
+                latest = json.loads(json.dumps(self.data))
+                if outcome == "conflict":
+                    latest["tasks"].append(dict(task, title="Другое решение"))
+                verify = OSError() if outcome == "unavailable" else latest
+                with patch.object(plan, "_request", side_effect=[
+                        json.loads(json.dumps(self.data)), TimeoutError(), verify]) as api:
+                    if outcome == "conflict":
+                        self.assertIn("не совпадает", plan._publish(task, store=self.db))
+                    else:
+                        with self.assertRaises(OSError):
+                            plan._publish(task, store=self.db)
+                        self.assertEqual(plan.current()["tasks"], self.data["tasks"])
+                    self.assertEqual([c.args[0] for c in api.call_args_list], ["GET", "POST", "GET"])
 
     def test_cached_data_never_used_as_write_base(self):
         with patch.object(plan, "_remote", None), patch.object(

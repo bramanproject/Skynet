@@ -199,12 +199,26 @@ def refresh(store):
             logging.getLogger("skynet").warning("Owner agenda sync unavailable, previous plan retained")
 
 
+def _existing_approval(store, sha, data, task):
+    """Resolve an approval only from a freshly read plan, never from the cache."""
+    for existing in data["tasks"]:
+        if existing["id"] != task["id"]:
+            continue
+        _remember(store, sha, data)
+        # Status and the current question may have changed since approval.
+        if any(existing.get(k) != task.get(k) for k in ("source", "section", "title", "priority")):
+            return "Поручение с этим номером не совпадает с подтверждением. Повторной записи не было. /agenda"
+        state = STATE.get(existing.get("status"))
+        return "Это поручение уже есть в плане." + (f" Статус — {state}. /agenda" if state else "")
+    return None
+
+
 def _publish(task, *, store=None):
     with _LOCK:
         sha, data = _read()
-        if any(t["id"]==task["id"] for t in data.get("tasks",[])):
-            _remember(store, sha, data)
-            return "Это поручение уже есть в плане."
+        existing = _existing_approval(store, sha, data, task)
+        if existing:
+            return existing
         from .release import MUTATION
         data.setdefault("tasks",[]).append(task)
         raw = json.dumps(checked(data), ensure_ascii=False, indent=2).encode()
@@ -213,10 +227,23 @@ def _publish(task, *, store=None):
         change = {"branch":{"repositoryNameWithOwner":_REPO,"branchName":_BRANCH},
                   "expectedHeadOid":sha,"message":{"headline":"Record approved owner task"},
                   "fileChanges":{"additions":[{"path":PATH,"contents":base64.b64encode(raw).decode()}]}}
-        result = _request("POST","/graphql",json.dumps({"query":MUTATION,"variables":{"input":change}}).encode())
-        if result.get("errors") or not re.fullmatch("[a-f0-9]{40}",result["data"]["createCommitOnBranch"]["commit"]["oid"]):
-            raise ValueError
-        _remember(store, result["data"]["createCommitOnBranch"]["commit"]["oid"], data)
+        body = json.dumps({"query":MUTATION,"variables":{"input":change}}).encode()
+        try:
+            result = _request("POST", "/graphql", body)
+            if not isinstance(result, dict) or result.get("errors"):
+                raise ValueError
+            oid = result["data"]["createCommitOnBranch"]["commit"]["oid"]
+            if not re.fullmatch("[a-f0-9]{40}", oid):
+                raise ValueError
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
+            # The server may have committed before the response was lost.
+            # Read once under the same lock. Never repeat the mutation here.
+            latest_sha, latest = _read()
+            existing = _existing_approval(store, latest_sha, latest, task)
+            if existing:
+                return existing
+            raise
+        _remember(store, oid, data)
         return "Поручение добавлено в план GitHub. Выполнение проверяется отдельно. /agenda"
 
 
