@@ -35,6 +35,106 @@ class Chat(unittest.TestCase):
         self.bot._handle({"message":{"message_id":n,"from":{"id":user},
             "chat":{"type":"private","id":user},"text":text,**extra}})
 
+    def test_live_questions_and_local_controls(self):
+        from skynet_runtime import workshop
+        self.send("/ai on")
+        for n,question in enumerate(("Как дела?", "Почему нет заказов?", "Что ты сделал?",
+                "Какой план?", "Чему ты научился?", "Поставь на паузу?", "Строй Скайнет?"),2):
+            self.send(question,n)
+            job = self.store.next_job()
+            self.assertEqual(job["kind"],"deepseek_chat")
+            self.assertEqual(job["payload"]["text"],question)
+            answer = self.agent.run_job(job)
+            self.assertEqual(answer,"ответ")
+            if n==3:
+                body = json.loads(self.conn.request.call_args.args[2])
+                self.assertIn("Мастерская",body["messages"][0]["content"])
+                self.assertIn("24 ч",body["messages"][0]["content"])
+                self.assertIn("Как дела?",str(body))
+            self.store.finish_job(job["id"],answer,job["lease_generation"])
+        self.assertFalse(self.store.is_paused())
+        self.assertFalse(workshop.state(self.store,42))
+        self.send("/status",20)
+        self.send("Поставь на паузу",21)
+        self.assertTrue(self.store.is_paused())
+        self.send("Сними паузу",22)
+        self.assertFalse(self.store.is_paused())
+        self.assertIsNone(self.store.next_job())
+        self.assertEqual(self.conn.request.call_count,7)
+
+    def test_dialogue_adapts_without_charging_retries(self):
+        from skynet_runtime.direct_chat import _route, _route_key
+        self.send("/ai on")
+        response = self.conn.getresponse.return_value
+        good = response.read.return_value
+        broken = good.replace(b'"content": "',b'"content": "<||DSML||invoke> ')
+        response.read.side_effect = [broken,broken,good,good,good,good,good]
+        for n,enabled in enumerate((True,True,False,True,False,False,True),2):
+            self.send("Что в agent.py?" if n==5 else "Как дела?",n)
+            job = self.store.next_job()
+            answer = self.agent.run_job(job)
+            self.assertNotIn("DSML",answer)
+            body = json.loads(self.conn.request.call_args.args[2])
+            self.assertEqual("tools" in body,enabled)
+            self.store.finish_job(job["id"],answer,job["lease_generation"])
+        self.assertEqual(self.conn.request.call_count,7)
+        self.assertEqual(_route(self.store,_route_key(42,"chat"))["recoveries"],3)
+        self.assertEqual(_route(self.store,_route_key(43,"chat"))["recoveries"],0)
+
+    def test_skill_auto_promotion_restart_and_stop(self):
+        from skynet_runtime import workshop
+        text = "Сумма\tПочта\n10\ta@example.test\n0\tA@example.test"
+        self.send("/ai on")
+        self.send("Строй Скайнет",2)
+        data = workshop.state(self.store,42)["skill"]
+        self.assertEqual((data["action"],data["baseline"],data["passed"]),("promote",8,15))
+        self.send(text,3)
+        self.assertIn("Повтор адреса — 1, 2",self.bot.send.call_args.args[1])
+        self.assertNotIn("@",self.bot.send.call_args.args[1])
+        self.send("/csv email,amount\na@example.test,5",4)
+        self.assertIn("Без замечаний — 1",self.bot.send.call_args.args[1])
+        other = Store(self.store.path)
+        self.addCleanup(other.close)
+        with patch("skynet_runtime.skill_cycle.score",side_effect=AssertionError("duplicate")):
+            workshop.tick(other,self.s,42)
+        self.assertEqual(workshop.state(other,42)["skill"],data)
+        self.send("Останови мастерскую",5)
+        self.send(text,6)
+        self.assertNotIn("Повтор адреса",self.bot.send.call_args.args[1])
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_held_out_regression_auto_rollback(self):
+        from skynet_runtime import skill_cycle as cycle
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        first = cycle.advance({},now)
+        original = cycle.normalize
+        def damaged(raw,p):
+            if p and b"\t" in raw:
+                raise ValueError
+            return original(raw,p)
+        with patch.object(cycle,"normalize",side_effect=damaged):
+            second = cycle.advance(first,now+timedelta(days=1))
+            self.assertEqual(second["action"],"rollback")
+            self.assertEqual(cycle.active(second),0)
+            self.assertEqual(cycle.advance({},now)["action"],"reject")
+        recovered = cycle.advance(second,now+timedelta(days=2))
+        self.assertEqual(cycle.active(recovered),7)
+        self.assertEqual(len(recovered["history"]),3)
+        self.assertNotIn("@",json.dumps(recovered))
+
+    def test_invalid_skill_input_and_scoped_pause(self):
+        from skynet_runtime import skill_cycle as cycle, workshop
+        from skynet_runtime.crm_worker import process, HELP
+        for raw in ("email;amount;phone\na;2;3","почта;почта\na;2","email,amount\n1,2,3"):
+            self.assertEqual(process(raw,profile=7),HELP)
+        self.store.set_paused(True)
+        with patch.object(cycle,"advance") as advance:
+            workshop.tick(self.store,self.s,42)
+            advance.assert_not_called()
+        self.assertEqual(cycle.active({"profile":7}),0)
+
     def test_raw_protocol_falls_back_to_installed_dispatch(self):
         self.send("/ai on")
         self.send("Объясни, как работает Agent.run_job в agent.py",2)
@@ -165,7 +265,7 @@ class Chat(unittest.TestCase):
                                              ("work_status",{})),json.dumps(final).encode()]
         result = self.agent.run_job(job)
         self.assertIn("список модулей",result)
-        self.assertTrue(result.endswith("ответ"))
+        self.assertTrue(result.startswith("ответ"))
         self.assertEqual(self.conn.request.call_count,2)
         first,second = [json.loads(call.args[2]) for call in self.conn.request.call_args_list]
         self.assertIn("agent.py",first["messages"][0]["content"])
@@ -271,13 +371,17 @@ class Chat(unittest.TestCase):
             for n,phrase in enumerate(("А сейчас видишь свой код?",
                 "То есть ты и строить на гитхабе не можешь? И строить скайнет не можешь? И развиваться сам не можешь?"),2):
                 self.send(phrase,n)
-                answer = self.bot.send.call_args.args[1]
-                if n==3:
-                    self.assertIn("Мастерская выключена",answer)
-                for required in ("Agent.run_job","a"*12,"Права записи нет"):
-                    self.assertIn(required,answer)
+                job = self.store.next_job()
+                self.assertEqual(job["kind"],"deepseek_chat")
+                result = self.agent.run_job(job)
+                self.assertTrue(result.startswith("ответ"))
+                body = json.loads(self.conn.request.call_args.args[2])
+                facts = body["messages"][0]["content"]
+                for required in ("Agent.run_job","a"*12,"Права записи нет","Мастерская выключена"):
+                    self.assertIn(required,facts)
+                self.store.finish_job(job["id"],result,job["lease_generation"])
         self.assertIsNone(self.store.next_job())
-        self.http.assert_not_called()
+        self.assertEqual(self.conn.request.call_count,2)
 
     def test_read_range_and_stale_context(self):
         from skynet_runtime.director_core import read_file, installed_modules, module_outline

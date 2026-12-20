@@ -35,6 +35,35 @@ def control(store, settings, owner, action):
             "Не присылай секреты. Остановить — /ai off.")
 
 
+def _route_key(owner, category):
+    return f"dialogue-route:v1:{owner}:{category}"
+
+
+def _route(store, key):
+    with store._db_lock:
+        row = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return json.loads(row[0]) if row else {"errors":0,"remaining":0,"recoveries":0}
+
+
+def _observe(store, key, native, leaked):
+    """Back off malformed tool output for this owner and task only. Never retry a paid call."""
+    with store._db_lock, store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        data = _route(store,key)
+        if native != (data["remaining"]==0):
+            return
+        if native:
+            data["errors"] = data["errors"]+1 if leaked else 0
+            if data["errors"]>=2:
+                data.update(errors=0,remaining=3)
+                logging.getLogger("skynet").info("Dialogue switched to preloaded evidence")
+        else:
+            data["remaining"] = 0 if leaked else data["remaining"]-1
+            data["recoveries"] += int(not leaked)
+        store.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                         (key,json.dumps(data)))
+
+
 def ask(store, settings, job):
     owner, payload = job["owner_telegram_user_id"], job["payload"]
     if (not ready(settings) or owner not in settings.telegram_allowed_user_ids
@@ -48,6 +77,14 @@ def ask(store, settings, job):
     from .director_core import code_question
     query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
+    from . import workshop
+    facts = workshop.status(store,owner)
+    if re.search(r"заказ|поиск|наш[её]л|продаж|клиент|проект|доход|зарабат|что (?:ты )?сделал|как дела|что мешает|план|работа|автоном",question,re.I):
+        from .market import funnel
+        facts += "\n"+funnel(store,settings,owner)[:1800]
+    messages[0]["content"] += ("\nОтвечай как собеседник. Сначала прямой ответ, затем причина и результат. "
+        "Не перечисляй команды без просьбы. Отделяй учебные проверки от работы на реальных данных. "
+        "Вопрос сам по себе не меняет состояние. Новые факты важнее старой переписки.\n"+facts)
     for turn in () if technical else store.recent_owner_dialogue(owner, job["id"], kind="deepseek_chat"):
         history = turn["user"] + " " + turn["assistant"]
         if not SECRET.search(history) and not CONTACT.search(history) and not protocol_leak(history):
@@ -60,6 +97,11 @@ def ask(store, settings, job):
         arg = match[1].lower() if match else "files"
         from .director_core import code_panel
         evidence = code_panel(settings,owner,arg)
+        if not match:
+            from .director_core import capability_reply
+            capability = capability_reply(store,settings,owner,question.casefold().rstrip("?! ."))
+            if capability:
+                evidence += "\n"+capability
         if match:
             from .director_core import read_file, installed_modules, module_outline
             path = installed_modules().get(arg)
@@ -77,15 +119,21 @@ def ask(store, settings, job):
         logging.getLogger("skynet").info("Code route grounded module=%s",bool(match))
         messages[0]["content"] += "\nУже проверено локально, данные установленной версии —\n"+evidence
         fallback = "Ответ модели недоступен. Проверено на сервере\n"+evidence
+    key = _route_key(owner,"code" if technical else "chat")
+    native = _route(store,key)["remaining"]==0
+    if not native:
+        messages[0]["content"] += "\nИспользуй только предоставленные факты. Если сведений мало, прямо скажи об этом."
     try:
-        answer = _dialogue(store,settings,owner,job["id"],messages)
-        if protocol_leak(answer):
+        answer = _dialogue(store,settings,owner,job["id"],messages,native)
+        leak = protocol_leak(answer)
+        _observe(store,key,native,leak)
+        if leak:
             return fallback or safe_reply(answer)
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
                 return "Сверка с установленной версией\n"+evidence
             label = "список модулей" if arg=="files" else arg
-            return "Проверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])+"\n\n"+answer
+            return answer+"\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
         return answer
     except RuntimeError:
         if fallback and store.chat_access(owner) and not store.is_paused():
@@ -127,11 +175,13 @@ def _tool(store,settings,owner,name,args):
     return "Запрос отклонён. Инструмент или параметры недоступны."
 
 
-def _dialogue(store,settings,owner,jid,messages):
-    choice = _request(store,settings,owner,jid,messages,True)
+def _dialogue(store,settings,owner,jid,messages,native=True):
+    choice = _request(store,settings,owner,jid,messages,native)
     msg = choice["message"]
     logging.getLogger("skynet").info("Private tools selected=%s",choice.get("finish_reason")=="tool_calls")
     if choice.get("finish_reason")=="tool_calls":
+        if not native:
+            raise RuntimeError("Tools disabled for this round")
         calls = msg.get("tool_calls")
         if not isinstance(calls,list) or not 1<=len(calls)<=3:
             raise RuntimeError("Invalid tool count")

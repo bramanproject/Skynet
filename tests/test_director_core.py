@@ -80,7 +80,7 @@ class DirectorCore(unittest.TestCase):
     def test_local_memory_and_live_plan(self):
         self.send("/Goal Найти студию для пилота")
         self.send("Запомни: Договорились про демонстрацию")
-        self.assertIn("Найти студию",self.send("какой план?"))
+        self.assertIn("Найти студию",self.send("/plan"))
         self.assertIn("Договорились",self.send("/memory"))
         reopened = Store(self.path)
         self.addCleanup(reopened.close)

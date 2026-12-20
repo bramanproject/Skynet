@@ -17,7 +17,7 @@ HELP = ("Пришли одним сообщением /csv и со следую�
         "Для примера напиши /csv demo.")
 
 
-def process(body):
+def process(body, *, profile=0):
     if not body or len(body) > 4000:
         return HELP
     demo = body == "demo"
@@ -26,6 +26,9 @@ def process(body):
     else:
         raw = body.encode()
     try:
+        if profile:
+            from .skill_cycle import normalize
+            raw = normalize(raw,profile)
         rows = audit(raw).splitlines()[1:]
     except (ValueError, csv.Error):
         return HELP

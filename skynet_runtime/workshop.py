@@ -71,6 +71,14 @@ def tick(store,settings,owner):
                       builds=before.get("builds",0)+int(changed),error=False)
     except (OSError,ValueError,RuntimeError):
         result = dict(error=True)
+    from . import skill_cycle
+    previous = before.get("skill",{})
+    try:
+        result["skill"] = skill_cycle.advance(previous,now)
+    except Exception as exc:
+        # A failed validation cannot leave the enhanced reader enabled.
+        result["skill"] = {}
+        LOG.warning("Skill validation failed type=%s",type(exc).__name__)
     # A broken feed must not prevent creating the product.
     try:
         stats = market.daily_stats(store,settings,now)
@@ -85,8 +93,13 @@ def tick(store,settings,owner):
         if (result.get("error") or before.get("digest")!=result.get("digest")
                 or before.get("revision")!=result.get("revision")):
             LOG.info("Build cycle valid=%s",not result.get("error"))
+        changed_skill = result["skill"] != previous
         before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
         _save(store,owner,before)
+    if changed_skill and result["skill"]:
+        skill = result["skill"]
+        LOG.info("Skill cycle action=%s base=%d passed=%d total=%d",
+                 skill["action"],skill["baseline"],skill["passed"],skill["tested"])
 
 
 def status(store,owner):
@@ -105,6 +118,8 @@ def status(store,owner):
                      "Для получения напиши «Пришли продукт».")
     if data.get("links") is not None:
         lines.append(f"Уникальных ссылок за сутки {data['links']}. Разовых проектов в текущей подборке {data['projects']}.")
+    from .skill_cycle import summary
+    lines.append(summary(data.get("skill",{})))
     lines.append("Публикации и изменения GitHub не выполняются. Остановка — «Останови мастерскую».")
     return "\n".join(lines)
 

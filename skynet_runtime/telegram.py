@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 MAX_OWNER_MESSAGE_CHARS = 12000
 
 
-# Exact, read-only shortcuts. Never interpret partial matches as actions.
+# Exact local shortcuts. Questions use private dialogue when enabled.
 _LOCAL = {
     "поставь на паузу": "/pause", "приостанови работу": "/pause",
     "возобнови работу": "/resume", "сними паузу": "/resume",
@@ -166,11 +166,17 @@ class TelegramBot:
             return
 
         short = text.split(maxsplit=1)
-        csv_body = text.splitlines()[0].strip().casefold() == "email;amount"
+        from . import workshop, skill_cycle
+        header = text.splitlines()[0].strip().casefold()
+        fields = [field.strip().strip('"') for field in re.split(r"[;,\t]",header)]
+        csv_body = (header=="email;amount" or (not text.startswith("/") and "\n" in text and len(fields)>1 and
+                    any(skill_cycle.ALIAS.get(field,field) in ("email","amount") for field in fields)))
         if csv_body or short[0].lower().split("@")[0] == "/csv" or text.casefold() == "проверь таблицу":
             from .crm_worker import process
             body = short[1] if len(short) == 2 and text.startswith("/") else ""
-            self.send(chat_id, process(text if csv_body else body))
+            build = workshop.state(self.store,user_id)
+            profile = skill_cycle.active(build.get("skill",{})) if build.get("enabled") and not self.store.is_paused() else 0
+            self.send(chat_id, process(text if csv_body else body,profile=profile))
             return
         local_command = short[0].casefold()
         arg = short[1] if len(short) == 2 else ""
@@ -209,15 +215,17 @@ class TelegramBot:
             self.send(chat_id, manual_score(text[6:] if text.startswith("/score") else text))
             return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
-        from . import workshop
         from . import release
+        from .direct_chat import ready
+        direct = bool(ready(self.s) and self.store.chat_access(user_id))
+        talk = direct and not text.startswith("/") and not self.store.is_paused()
         from .director_core import capability_reply
         if not text.startswith("/"):
             if (re.fullmatch(r"(?:(?:а |то есть )?(?:ты )?(?:сейчас )?(?:видишь|покажи|перечисли|проверь|сколько|какие|что видишь|видишь что) (?:у тебя |есть )?(?:все )?(?:[0-9]+ )?вет(?:ки|ок|ку)(?: на (?:гитхабе|github))?|(?:а )?(?:сейчас )?(?:ты )?(?:видишь что|что видишь) на (?:гитхабе|github))",phrase)
                     or phrase == "ветки github"):
                 self.send(user_id,release.branch_report())
                 return
-            facts = capability_reply(self.store,self.s,user_id,phrase)
+            facts = None if talk else capability_reply(self.store,self.s,user_id,phrase)
             if facts:
                 self.send(user_id,facts)
                 return
@@ -228,12 +236,14 @@ class TelegramBot:
                 return
         requested = workshop.intent(phrase)
         if requested is not None and ("?" in text or "？" in text):
-            self.send(user_id,workshop.status(self.store,user_id)+"\nЭто вопрос. Состояние не менял.")
-            return
+            if not talk:
+                self.send(user_id,workshop.status(self.store,user_id)+"\nЭто вопрос. Состояние не менял.")
+                return
+            requested = None
         if requested is not None:
             self.send(user_id,workshop.control(self.store,self.s,user_id,message_id,requested))
             return
-        if phrase in workshop.REPORT:
+        if phrase in workshop.REPORT and not talk:
             self.send(user_id,workshop.status(self.store,user_id))
             return
         if phrase in {"пришли рабочий стол","покажи рабочий стол","открой рабочий стол","/desktop"} and "?" not in text:
@@ -244,19 +254,26 @@ class TelegramBot:
             return
         from .director_core import code_panel, code_question
         query = arg if local_command.split("@")[0]=="/code" else code_question(phrase)
-        from .direct_chat import ready
-        if (query is not None and not text.startswith("/") and ready(self.s)
-                and self.store.chat_access(user_id) and not self.store.is_paused()):
+        if query is not None and talk:
             query = None
         if query is not None:
             self.send(chat_id,code_panel(self.s,user_id,query))
             return
-        text = _LOCAL.get(phrase, text)
+        shortcut = _LOCAL.get(phrase)
+        # Preserve imperative controls and explicit panel requests. Questions cannot mutate state.
+        question = "?" in text or "？" in text
+        if shortcut in ("/pause","/resume") and question:
+            if not talk:
+                self.send(user_id,"Это вопрос. Состояние очереди не менял.")
+                return
+        elif shortcut and (not talk or (not question and
+                (len(phrase.split())==1 or phrase.startswith(("покажи ","проверь "))
+                 or shortcut in ("/pause","/resume","/memory","/finance RUB","/quality")))):
+            text = shortcut
         command, _, arg = text.partition(" ")
         command = command.split("@")[0].lower()
         funded = getattr(self.s, "funded_model_ready", True)
-        from .direct_chat import ready, control, SECRET, CONTACT
-        direct = ready(self.s) and self.store.chat_access(user_id)
+        from .direct_chat import control, SECRET, CONTACT
         from .director import estimate
         calculation = estimate(phrase) if phrase.startswith("заказ ") else None
         if calculation:
