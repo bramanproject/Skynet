@@ -45,6 +45,29 @@ def select(data):
     return ("precision",false) if false else ("recall",missed) if missed else ("observe",0)
 
 
+def mentor_signal(data):
+    """Independent of the top task so a dry feed cannot hide a failed gate."""
+    checks = data.get("engineering",{})
+    reader = int(bool(checks.get("unavailable")))
+    coverage = 0
+    for item in checks.get("checks",{}).values():
+        if item.get("failed"):
+            reader += len(item["failed"])
+        elif item.get("escalated"):
+            coverage += 1
+    report = data.get("text_lab",{})
+    cycle = report.get("cycle",{})
+    lab = int(not report or bool(report.get("cycle_error")) or
+              report.get("shadow") is False or cycle.get("approved") is False)
+    precision = 0
+    for row in cycle.get("scores",{}).values():
+        before,after = row["before"],row["after"]
+        # Unresolved false positives on the same control after a proposed change.
+        if after["false"]>=before["false"]:
+            precision += after["false"]
+    return dict(reader=reader,coverage=coverage,lab=lab,precision=precision)
+
+
 def publish(store,settings,now):
     from .workshop import state
     if len(settings.telegram_allowed_user_ids)!=1 or store.is_paused():
@@ -57,7 +80,8 @@ def publish(store,settings,now):
     if not data.get("enabled") or data.get("revision")!=revision:
         return
     code,count = select(data)
-    record = dict(sha=revision,code=code,count=count)
+    mentor = mentor_signal(data)
+    record = dict(sha=revision,code=code,count=count,mentor=mentor)
     stamp = int(now.timestamp())
     with store._db_lock:
         old = store.db.execute("SELECT value FROM settings WHERE key=?",(KEY,)).fetchone()
@@ -79,6 +103,9 @@ def publish(store,settings,now):
             return
         store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
                          (KEY,json.dumps(dict(record=record,at=stamp))))
+    if any(mentor.values()) or any(prior.get("record",{}).get("mentor",{}).values()):
+        LOG.info("MentorSignal v1 sha=%s reader=%d coverage=%d lab=%d precision=%d",
+                 revision,mentor["reader"],mentor["coverage"],mentor["lab"],mentor["precision"])
     LOG.info("DevSignal v1 sha=%s code=%s count=%d replay=%s",revision,code,count,digest)
 
 
@@ -92,8 +119,12 @@ def panel(store,settings,owner):
     if data.get("revision")!=installed_revision():
         return "Ожидаю первую проверку новой версии."
     code,count = select(data)
+    mentor = mentor_signal(data)
+    review = ("Для независимого разбора — "+", ".join(f"{k} {v}" for k,v in mentor.items() if v)
+              if any(mentor.values()) else "Запросов на независимую проверку нет.")
     return (f"Приоритет сервера · {TASKS[code]}. Показатель {code} — {count}.\n"
-            "Ежедневная разработка сверяет сигнал с кодом. Приём сигнала и выпуск проверяются отдельно. "
+            f"{review}\nЛокальная проверка после фоновых задач. Внешний разбор при обновлении PR или резервном запуске. "
+            "Сигнал не подтверждает получение ответа. "
             "Автоматическая установка выключена.")
 
 

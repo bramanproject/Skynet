@@ -31,7 +31,12 @@ WORKER_COUNT = 4
 LANE_LIMITS = {"revenue": 2, "delivery": 2, "operations": 1, "engineering": 1, "research": 1, "core": 1}
 
 
-def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
+# A completed input wakes the local reviewer. No callback re-enqueues the
+# producer or starts inference. A burst needs only one read of current state.
+REVIEW_INPUTS = frozenset(("project_rss","desk_review","director_trial","work_probe","source_collect","deepseek_chat"))
+
+
+def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event, review_ready=None):
     while not stop_event.is_set():
         try:
             if store.is_paused():
@@ -60,6 +65,8 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                 if not store.finish_job(job["id"], result, job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
                     log.warning("Discarded stale result for job %s", job["id"])
                     continue
+                if review_ready is not None and job["kind"] in REVIEW_INPUTS:
+                    review_ready.set()
                 store.event("info", "job_completed", {
                     "job_id": job["id"], "kind": job["kind"],
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
@@ -68,6 +75,8 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event):
                 if not store.fail_job(job["id"], str(exc), job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
                     log.warning("Discarded stale failure for job %s", job["id"])
                     continue
+                if review_ready is not None and job["kind"] in REVIEW_INPUTS:
+                    review_ready.set()
                 store.event("error", "job_failed", {
                     "job_id": job["id"], "error": str(exc),
                     "lane": job.get("lane", "operations"), "worker_id": worker_id,
@@ -126,6 +135,7 @@ def main():
         "background_reserved_slots": 1,
     })
     stop_event = threading.Event()
+    review_ready = threading.Event()
     if s.telegram_bot_token:
         threading.Thread(target=bot.poll_forever, name="telegram-poll", daemon=True).start()
     if s.telegram_ready:
@@ -133,7 +143,7 @@ def main():
     for worker_id in range(WORKER_COUNT):
         threading.Thread(
             target=_worker_loop,
-            args=(worker_id + 1, store, agent, bot, s, log, stop_event),
+            args=(worker_id + 1, store, agent, bot, s, log, stop_event, review_ready),
             name=f"skynet-worker-{worker_id + 1}",
             daemon=True,
         ).start()
@@ -152,6 +162,10 @@ def main():
     next_digest_attempt = 0.0
     next_evidence_attempt = 0.0
     while True:
+        # Consume before reading state. Events arriving during the read stay set.
+        completed = review_ready.is_set()
+        if completed:
+            review_ready.clear()
         now = datetime.now(timezone.utc)
         if (s.project_feed or s.extra_feeds) and time.monotonic() >= next_market_check:
             next_market_check = time.monotonic() + 60
@@ -209,7 +223,9 @@ def main():
             except Exception as exc:
                 log.warning("Desk scheduler failed type=%s",type(exc).__name__)
         if (last_backup_date == now.date().isoformat() and s.telegram_ready
-                and time.monotonic()>=next_build and not store.is_paused()):
+                and (completed or time.monotonic()>=next_build) and not store.is_paused()):
+            if completed:
+                log.info("Local development review after settled job")
             next_build = time.monotonic()+300
             from .workshop import tick
             from .release import check_head
@@ -263,7 +279,7 @@ def main():
             except Exception:
                 log.exception("Commercial scheduling failed")
                 time.sleep(30)
-        time.sleep(2)
+        review_ready.wait(2)
 
 
 if __name__ == "__main__":
