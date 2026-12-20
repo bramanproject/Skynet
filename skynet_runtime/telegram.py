@@ -196,6 +196,19 @@ class TelegramBot:
             from .text_lab import panel
             self.send(user_id,panel(self.store,self.s,user_id))
             return
+        from .direct_chat import ready
+        direct = bool(ready(self.s) and self.store.chat_access(user_id))
+        from .source_audit import requested as audit_requested
+        offline_audit = not direct and audit_requested(text)
+        if local_command.split("@")[0]=="/audit" or offline_audit:
+            from .source_audit import run
+            if self.store.is_paused():
+                self.send(user_id,"Проверка на паузе.")
+            elif arg and not offline_audit:
+                self.send(user_id,"Используй /audit без параметров.")
+            else:
+                self.send(user_id,run(self.store,self.s,user_id))
+            return
         if local_command=="/ideas":
             from .ideas import panel
             self.send(user_id,panel(self.store,self.s))
@@ -243,8 +256,6 @@ class TelegramBot:
             return
         phrase = " ".join(text.casefold().replace("ё", "е").rstrip("?! .").split())
         from . import release
-        from .direct_chat import ready
-        direct = bool(ready(self.s) and self.store.chat_access(user_id))
         talk = direct and not text.startswith("/") and not self.store.is_paused()
         from .director_core import capability_reply
         if not text.startswith("/"):
@@ -398,7 +409,7 @@ class TelegramBot:
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/engineering — диагностика · /desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
-                "Задача: текст — поручение с выбором срочности · /development — задача разработки · /intellect — обучение модели · /ideas — сигналы спроса · /mentor — тупики\n"
+                "Задача: текст — поручение с выбором срочности · /development — задача разработки · /intellect — обучение модели · /ideas — сигналы спроса · /audit — проверка лент · /mentor — тупики\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
                 "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"

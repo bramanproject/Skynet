@@ -43,6 +43,7 @@ PROJECT_FEEDS = frozenset(("dev","fl","wl"))
 
 def evaluate(store,settings,now):
     from .market import enabled, FEEDS
+    from .source_audit import classify, trend
     stamp = int(now.timestamp())
     groups = {k:[set(),set(),set()] for k in CATALOG}
     feeds = enabled(settings)
@@ -50,9 +51,14 @@ def evaluate(store,settings,now):
     examined = set()
     projects_seen = set()
     project_feeds = {}
+    project_health = {}
+    project_trend = {}
     fresh = 0
     for feed in feeds:
         state = store.market_state(feed)
+        if feed in PROJECT_FEEDS:
+            project_health[feed] = classify(state, stamp)
+            project_trend[feed] = trend(state, project_health[feed])
         if (state.get("status")!="ok" or state.get("blocked") or "signals" not in state
                 or not 0<=stamp-state.get("success",0)<10800):
             continue
@@ -81,6 +87,7 @@ def evaluate(store,settings,now):
     ranked = sorted(counts,key=lambda k:(counts[k][0],counts[k][2]),reverse=True)
     candidates = [k for k in ranked if counts[k][0]>=2 and counts[k][2]>=2]
     return dict(covered=covered,enabled=len(feeds),examined=len(examined),counts=counts,candidates=candidates,
+                project_health=project_health,project_trend=project_trend,
                 project_feeds=project_feeds,project_fresh=fresh,projects=len(projects_seen),
                 contracts=len(examined-projects_seen))
 
@@ -102,5 +109,6 @@ def panel(store,settings,now=None):
              "Сигналы по тексту · проекты / контрактные вакансии"]
     for k,(p,c,h) in data["counts"].items():
         lines.append(f"{CATALOG[k][0]} · {p} / {c}")
-    lines.append(recommendation(data))
+    from .source_audit import describe
+    lines.extend((describe(data),recommendation(data)))
     return "\n".join(lines+["Упоминания не подтверждают оплату или прибыль."])

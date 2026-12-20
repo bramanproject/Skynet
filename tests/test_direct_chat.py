@@ -240,7 +240,7 @@ class Chat(unittest.TestCase):
             self.assertEqual(len(data["messages"]),2*(n-1))
             self.assertEqual(data["model"],"deepseek-flash")
             self.assertEqual({t["function"]["name"] for t in data["tools"]},
-                             {"list_files","module_outline","work_status","read_file"})
+                             {"list_files","module_outline","work_status","read_file","audit_sources"})
             self.store.finish_job(job["id"],result,job["lease_generation"],{42})
             self.bot.deliver_one()
             self.bot.send.assert_called_with(42,"ответ")
@@ -252,6 +252,89 @@ class Chat(unittest.TestCase):
         return json.dumps({"choices":[{"finish_reason":"tool_calls",
             "message":{"role":"assistant","content":None,"tool_calls":calls}}],
             "usage":{"prompt_tokens":700,"completion_tokens":100}}).encode()
+
+    def enable_audit_feeds(self):
+        from dataclasses import replace
+        self.s = replace(self.s, project_feed=True, extra_feeds=("dev", "wl", "contract"))
+        self.bot.s = self.agent.settings = self.s
+        self.store.update_market(lambda state: state.update(
+            status="blocked", blocked=True, reason="hidden-data") or True, "dev")
+
+    def test_audit_owner_task_without_model_tool_selection(self):
+        self.enable_audit_feeds()
+        self.send("/ai on")
+        self.send("Задача: Проверь источники и объясни, почему нет заказов", 2)
+        self.assertIsNone(self.store.next_job())
+        self.send("Срочно", 3)
+        job = self.store.next_job()
+        with patch("skynet_runtime.market.fetch_https", side_effect=AssertionError):
+            result = self.agent.run_job(job)
+        self.assertIn(f"задача #{job['id']}", result)
+        self.assertIn("15/15", result)
+        self.assertIn("доступ остановлен", result)
+        self.assertTrue(result.endswith("ответ"))
+        self.assertEqual(self.conn.request.call_count, 1)
+        system = json.loads(self.conn.request.call_args.args[2])["messages"][0]["content"]
+        self.assertIn("15/15", system)
+        self.assertNotIn("hidden-data", system)
+        self.store.finish_job(job["id"], result, job["lease_generation"], {42})
+        self.bot.deliver_one()
+        self.bot.send.assert_called_with(42, result)
+        self.assertIsNone(self.store.next_job())
+
+    def test_audit_native_once_and_fallback(self):
+        self.enable_audit_feeds()
+        self.send("/ai on")
+        self.send("Где потерялись заявки?", 2)
+        r = self.conn.getresponse.return_value
+        r.read.side_effect = [self.tool_reply(("audit_sources", {}), ("audit_sources", {})), OSError()]
+        from skynet_runtime import engineering
+        with patch.object(engineering, "probe", wraps=engineering.probe) as probe:
+            result = self.agent.run_job(self.store.next_job())
+        self.assertEqual(probe.call_count, 15)
+        self.assertEqual(result.count("15/15"), 1)
+        self.assertIn("Пояснение модели недоступно", result)
+        self.assertEqual(self.conn.request.call_count, 2)
+        self.assertTrue(self.store.market_state("dev")["blocked"])
+
+    def test_audit_rejects_model_arguments_and_respects_pause(self):
+        self.enable_audit_feeds()
+        self.send("/ai on")
+        self.send("Как идёт поиск?", 2)
+        r = self.conn.getresponse.return_value
+        r.read.side_effect = [self.tool_reply(("audit_sources", {"url":"https://example.org"})), r.read.return_value]
+        with patch("skynet_runtime.source_audit.run") as audit:
+            self.assertEqual(self.agent.run_job(self.store.next_job()), "ответ")
+            self.send("/audit", 3, user=7)
+            self.send("/audit test", 4)
+            self.store.set_paused(True)
+            self.send("/audit", 5)
+            audit.assert_not_called()
+
+    def test_natural_audit_without_dialogue_or_forwarded_execution(self):
+        self.enable_audit_feeds()
+        self.send("Скайнет, проверь источники заказов")
+        self.assertIn("15/15", self.bot.send.call_args.args[1])
+        with patch("skynet_runtime.source_audit.run") as audit:
+            self.send("Не проверяй источники", 2)
+            self.send("Проверь источники", 3, forward_origin={"type":"user"})
+            self.send("Проверь источники", 4, user=7)
+            audit.assert_not_called()
+        self.http.assert_not_called()
+        self.assertIsNone(self.store.next_job())
+
+    def test_audit_offline_and_failed_first_request(self):
+        self.enable_audit_feeds()
+        self.send("/audit")
+        self.assertIn("15/15", self.bot.send.call_args.args[1])
+        self.http.assert_not_called()
+        self.send("/ai on", 2)
+        self.send("Проверь ленты заказов", 3)
+        self.conn.getresponse.return_value.status = 503
+        result = self.agent.run_job(self.store.next_job())
+        self.assertIn("15/15", result)
+        self.assertIn("недоступно", result)
+        self.assertEqual(self.conn.request.call_count, 1)
 
     def test_gemini_reproduction_and_native_tools(self):
         self.send("/ai on")

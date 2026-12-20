@@ -85,10 +85,15 @@ def daily(store,settings,owner,now,client):
     if store.is_paused():
         return "Проверка остановлена."
     if choice=="sources":
-        states = [store.market_state(k) for k in market.enabled(settings)]
-        empty = sum(s.get("status")=="ok" and s.get("stats",{}).get("read")==0 for s in states)
-        stopped = sum(bool(s.get("blocked")) for s in states)
-        detail = f"Источников {len(states)}, пустых ответов {empty}, заблокировано {stopped}."
+        from .source_audit import run
+        detail = run(store, settings, owner, now=now)
+        from .ideas import PROJECT_FEEDS
+        from .source_audit import classify, LABELS
+        for feed in market.enabled(settings):
+            if feed not in PROJECT_FEEDS:
+                reason = classify(store.market_state(feed), int(now.timestamp()))
+                label = {"ready":"доступны записи","excluded":"нет записей для анализа"}.get(reason, LABELS[reason])
+                detail += f"\nВакансии · {market.FEEDS[feed][0]} · {label}"
     elif choice=="fit":
         detail = (f"За сутки уникальных карточек {stats['links']}, отобрано проектов "
                   f"{stats['projects']}, контрактных вакансий {stats['contracts']}.")

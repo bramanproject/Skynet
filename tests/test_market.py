@@ -62,6 +62,28 @@ class MarketTests(unittest.TestCase):
         self.store.finish_job(jid,output,job["lease_generation"],{42})
         return output
 
+    def test_audit_tracks_only_completed_attempts_and_recovers(self):
+        from skynet_runtime import ideas
+        self.load.side_effect = [OSError(), response(), response(), response(item())]
+        with self.assertRaises(RuntimeError):
+            self.run_slot()
+        second = Store(self.path)
+        self.addCleanup(second.close)
+        for _ in range(3):
+            report = ideas.panel(second, self.s, NOW)
+            self.assertIn("не удалось прочитать", report)
+            self.assertNotIn("две проверки", report)
+        self.assertEqual(len(second.market_state()["project_checks"]), 1)
+        for minutes, text in ((60,"чтение восстановлено"),(90,"две проверки подряд"),
+                              (120,"есть проекты для анализа")):
+            stamp = NOW + timedelta(minutes=minutes)
+            self.run_slot(stamp)
+            self.assertIn(text, ideas.panel(second, self.s, stamp))
+            self.assertEqual(len(second.market_state()["project_checks"]), 2)
+        self.assertEqual(self.load.call_count, 4)
+        self.assertIsNone(self.store.claim_notification())
+        self.assertIsNone(self.store.next_job())
+
     def test_pinned_local_and_quiet(self):
         self.assertEqual(market.schedule(self.store,self.s,NOW),market.schedule(self.store,self.s,NOW))
         self.run_slot()

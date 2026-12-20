@@ -306,11 +306,15 @@ def collect(store, settings, job, now):
     except OSError:
         pass
 
+    from . import source_audit
+
     def settle(state):
         if state.get("attempt") != stamp or state.get("status") != "running":
             return None
         state.update(status=status, reason=reason, stats=stats, blocked=status == "blocked")
         if status != "ok":
+            if feed in ideas.PROJECT_FEEDS:
+                source_audit.record(state, stamp)
             failures = min(5, state.get("failures", 0)+1)
             state.update(failures=failures, dry_runs=0, due=stamp+min(21600, INTERVAL * 2**failures))
             return 0
@@ -326,6 +330,8 @@ def collect(store, settings, job, now):
         state["text_audit"] = signals.pack(reasons) if isinstance(signals,text_lab.Snapshot) else {}
         state.update(cards=cards, success=stamp, failures=0, new=new, latest=list(selected),
                      dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
+        if feed in ideas.PROJECT_FEEDS:
+            source_audit.record(state, stamp)
         return new
 
     sample = market_window.observation(feed,stamp,seen,selected,reasons) if status=="ok" else None

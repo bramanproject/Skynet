@@ -57,6 +57,20 @@ class DirectorTrialTests(unittest.TestCase):
         self.assertFalse(trial.schedule(self.db,self.s,self.now))
         self.assertIsNone(self.db.reserve_usage(1,100,50,50,trial=(self.until,"analysis")))
 
+    def test_no_project_traffic_runs_local_diagnosis_without_inference(self):
+        self.db.update_market(lambda s: s.update(status="unavailable") or True, "fl")
+        settings = replace(self.s, project_feed=True, extra_feeds=("dev","contract"))
+        planner = Mock()
+        with patch("skynet_runtime.market.fetch_https") as fetch:
+            result = trial.daily(self.db,settings,42,self.now,planner)
+        self.assertIn("не удалось прочитать",result)
+        self.assertIn("10/10",result)
+        self.assertIn("Вакансии · Dev Remotely",result)
+        planner.complete.assert_not_called()
+        fetch.assert_not_called()
+        self.assertIsNone(self.db.next_job())
+        self.assertIsNone(self.db.claim_notification())
+
     def test_auto_run_blind_evaluation_and_engineering(self):
         ids = trial.schedule(self.db,self.s,self.now)
         self.assertEqual(len(ids),3)

@@ -129,25 +129,37 @@ def ask(store, settings, job):
         logging.getLogger("skynet").info("Code route grounded module=%s",bool(match))
         messages[0]["content"] += "\nУже проверено локально, данные установленной версии —\n"+evidence
         fallback = "Ответ модели недоступен. Проверено на сервере\n"+evidence
+    from . import source_audit
+    receipts = {}
+    if source_audit.requested(question):
+        receipts["audit_sources"] = source_audit.run(store, settings, owner)
+        messages[0]["content"] += "\nРезультат audit_sources уже получен. Объясни кратко, без повтора таблицы.\n" + receipts["audit_sources"]
+
+    def with_receipt(reply):
+        if not receipts:
+            return reply
+        return (f"Сервер · задача #{job['id']}\n" + receipts["audit_sources"] +
+                "\n\n" + reply)[:12000]
+
     key = _route_key(owner,"code" if technical else "chat")
     native = _route(store,key)["remaining"]==0
     if not native:
         messages[0]["content"] += "\nИспользуй только предоставленные факты. Если сведений мало, прямо скажи об этом."
     try:
-        answer = _dialogue(store,settings,owner,job["id"],messages,native)
+        answer = _dialogue(store,settings,owner,job["id"],messages,native,receipts)
         leak = protocol_leak(answer)
         _observe(store,key,native,leak)
         if leak:
-            return fallback or safe_reply(answer)
+            return with_receipt(fallback or safe_reply(answer))
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
-                return "Сверка с установленной версией\n"+evidence
+                return with_receipt("Сверка с установленной версией\n"+evidence)
             label = "список модулей" if arg=="files" else arg
-            return answer+"\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
-        return answer
+            answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
+        return with_receipt(answer)
     except RuntimeError:
-        if fallback and store.chat_access(owner) and not store.is_paused():
-            return fallback
+        if (fallback or receipts) and store.chat_access(owner) and not store.is_paused():
+            return with_receipt(fallback or "Пояснение модели недоступно.")
         raise
 
 
@@ -163,11 +175,12 @@ TOOLS = [
             {"filename":{"type":"string","description":"Имя модуля, например agent.py"}}),
     _schema("read_file","До 40 строк из установленного модуля, без литералов и комментариев",
             {"file_path":{"type":"string"},"start_line":{"type":"integer"},"end_line":{"type":"integer"}}),
+    _schema("audit_sources","Проверить снимки лент разовых заказов и запустить местные тесты чтения без сети",{}),
     _schema("work_status","Состояние работы, продукта, задач и поиска за 24 часа",{}),
 ]
 
 
-def _tool(store,settings,owner,name,args):
+def _tool(store,settings,owner,name,args,receipts):
     from .director_core import code_panel
     if name=="list_files" and args=={}:
         return code_panel(settings,owner,"files")
@@ -177,6 +190,11 @@ def _tool(store,settings,owner,name,args):
     if name=="read_file" and isinstance(args,dict) and set(args)=={"file_path","start_line","end_line"}:
         from .director_core import read_file
         return read_file(**args)
+    if name=="audit_sources" and args=={}:
+        from .source_audit import run
+        if name not in receipts:
+            receipts[name] = run(store, settings, owner)
+        return receipts[name]
     if name=="work_status" and args=={}:
         from . import market, workshop, release
         funnel = market.funnel(store,settings,owner)
@@ -185,7 +203,7 @@ def _tool(store,settings,owner,name,args):
     return "Запрос отклонён. Инструмент или параметры недоступны."
 
 
-def _dialogue(store,settings,owner,jid,messages,native=True):
+def _dialogue(store,settings,owner,jid,messages,native,receipts):
     choice = _request(store,settings,owner,jid,messages,native)
     msg = choice["message"]
     logging.getLogger("skynet").info("Private tools selected=%s",choice.get("finish_reason")=="tool_calls")
@@ -215,7 +233,7 @@ def _dialogue(store,settings,owner,jid,messages,native=True):
                 args = json.loads(raw)
             except ValueError:
                 args = None
-            result = _tool(store,settings,owner,name,args)
+            result = _tool(store,settings,owner,name,args,receipts)
             results.append({"role":"tool","tool_call_id":key,"content":result[:3000]})
         messages.append({"role":"assistant","content":None,"tool_calls":validated})
         messages.extend(results)
