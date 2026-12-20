@@ -63,14 +63,26 @@ def tick(store,settings,owner):
             or owner not in settings.telegram_allowed_user_ids):
         return
     now = datetime.now(timezone.utc)
+    from . import engineering
     try:
-        page = _render()
+        diagnostics = engineering.advance(store,settings,before.get("engineering",{}),now)
+    except Exception as exc:
+        LOG.warning("Engineering review failed type=%s",type(exc).__name__)
+        diagnostics = {"unavailable":True}
+    try:
+        revision = installed_revision()
+        cached = before.get("page","")
+        # Immutable Railway build. Re-render on new release, corruption or prior failure.
+        reuse = (revision and revision==before.get("revision") and cached and not before.get("error")
+                 and hashlib.sha256(cached.encode()).hexdigest()==before.get("digest"))
+        page = cached if reuse else _render()
         digest = hashlib.sha256(page.encode()).hexdigest()
         changed = page!=before.get("page") or digest!=before.get("digest")
         result = dict(page=page,digest=digest,revision=installed_revision(),
                       builds=before.get("builds",0)+int(changed),error=False)
     except (OSError,ValueError,RuntimeError):
         result = dict(error=True)
+    result["engineering"] = diagnostics
     from . import skill_cycle
     previous = before.get("skill",{})
     try:
@@ -111,6 +123,12 @@ def status(store,owner):
     lines = ["Мастерская включена. Проверка каждые 5 минут и после перезапуска."]
     if data.get("checked"):
         lines.append("Последняя проверка "+data["checked"]+".")
+    from . import engineering
+    diagnostic = data.get("engineering",{})
+    if diagnostic.get("unavailable"):
+        lines.append("Не удалось проверить качество источников.")
+    elif diagnostic.get("checks"):
+        lines.append(engineering.summary(diagnostic))
     if data.get("error"):
         lines.append("Ошибка сборки. Повтор в следующем цикле.")
     elif data.get("digest"):

@@ -181,6 +181,10 @@ class TelegramBot:
         local_command = short[0].casefold()
         arg = short[1] if len(short) == 2 else ""
         from .invoice_worker import HEADER, RU, HELP, process as invoice
+        if local_command.split("@")[0]=="/engineering":
+            from .engineering import panel
+            self.send(user_id,panel(self.store,self.s,user_id,code=arg.strip()=="tests"))
+            return
         if local_command.split("@")[0]=="/invoice":
             self.send(chat_id,invoice(arg))
             return
@@ -369,7 +373,7 @@ class TelegramBot:
                 "/tools — находки с Хабра и Hacker News\n"
                 "/memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
-                "/desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
+                "/engineering — диагностика · /desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"

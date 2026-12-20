@@ -43,7 +43,7 @@ def listing_link(item):
 
 
 def parse(raw,now,*,reasons=None):
-    from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE
+    from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE,integration_signal
     if len(raw)>LIMIT or b"\x00" in raw or re.search(br"<!\s*(?:doctype|entity)",raw,re.I):
         raise ValueError("Invalid RSS")
     root = ET.fromstring(raw.decode("utf-8-sig"))
@@ -99,7 +99,7 @@ def parse(raw,now,*,reasons=None):
             continue
         specific = re.findall(r"\b(?:crm (?:migration|integration|cleanup)|excel automation|"
                               r"google sheets automation|api integration|telegram bot|csv import)\b",body)
-        match_text = title+" "+" ".join(specific)
+        match_text = title+" "+" ".join(specific)+integration_signal(full)
         topics = [name for pattern,name,_ in TOPICS if re.search(pattern,match_text)]
         if not topics:
             outcomes[key] = "topic"

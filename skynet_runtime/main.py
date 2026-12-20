@@ -212,6 +212,11 @@ def main():
                 and time.monotonic()>=next_build and not store.is_paused()):
             next_build = time.monotonic()+300
             from .workshop import tick
+            from .release import check_head
+            try:
+                check_head(store,now)
+            except Exception as exc:
+                log.warning("GitHub ref check unavailable type=%s",type(exc).__name__)
             for owner in s.telegram_allowed_user_ids:
                 try:
                     tick(store,s,owner)

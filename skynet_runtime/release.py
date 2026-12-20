@@ -31,7 +31,7 @@ def runtime(store):
     return ("Railway · "+(installed_revision()[:12] or "версия не определена")
             +f" · модулей {len(installed_modules())}. "
             +("Очередь на паузе." if store.is_paused() else "Очередь включена.")
-            +" Управление инфраструктурой через API не подключено.\n"+access())
+            +" Управление инфраструктурой через API не подключено.\n"+ref_summary(store)+"\n"+access())
 
 
 def verify_backup(store):
@@ -146,3 +146,76 @@ def branch_report():
             return f"GitHub · {_REPO} · получено веток — {len(rows)}{more}\n"+"\n".join(lines)
     except (OSError,http.client.HTTPException,ValueError,KeyError,TypeError,RecursionError):
         return "Не удалось проверить список веток GitHub. Данные локальной копии не подтверждают состояние GitHub."
+
+
+# One read per hour across restarts and owners. No repository name, URL or
+# headers can be provided by a message, a model or an external feed.
+_REF_KEY = "github-ref:v1"
+
+
+def _fetch_head():
+    from urllib.parse import quote
+    ref = "heads/"+_BRANCH
+    with closing(http.client.HTTPSConnection("api.github.com",timeout=6)) as conn:
+        conn.request("GET",f"/repos/{_REPO}/git/ref/"+quote(ref,safe="/"),
+                     headers={"Authorization":"Bearer "+os.environ["SKYNET_GITHUB_TOKEN"],
+                              "Accept":"application/vnd.github+json","User-Agent":"Skynet-Director"})
+        response = conn.getresponse()
+        if response.status!=200:
+            return f"http-{int(response.status)}",None
+        raw = response.read(16385)
+        if len(raw)>16384:
+            raise ValueError
+        data = json.loads(raw)
+        obj = data["object"]
+        if (data["ref"]!="refs/"+ref or obj["type"]!="commit"
+                or not re.fullmatch("[a-f0-9]{40}",obj["sha"])):
+            raise ValueError
+        return "read",obj["sha"]
+
+
+def _ref_state(store):
+    with store._db_lock:
+        row = store.db.execute("SELECT value FROM settings WHERE key=?",(_REF_KEY,)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+
+def check_head(store, now):
+    import logging
+    stamp = int(now.timestamp())
+    if not os.getenv("SKYNET_GITHUB_TOKEN") or os.getenv("RAILWAY_GIT_BRANCH")!=_BRANCH:
+        return
+    with store._db_lock,store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        old = _ref_state(store)
+        if store.is_paused() or stamp < old.get("at",0)+3600:
+            return
+        reservation = json.dumps(dict(at=stamp,status="pending"))
+        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",(_REF_KEY,reservation))
+    try:
+        status,sha = _fetch_head()
+    except (OSError,http.client.HTTPException,ValueError,KeyError,TypeError,RecursionError):
+        status,sha = "unverified",None
+    with store._db_lock,store.db:
+        updated = store.db.execute("UPDATE settings SET value=? WHERE key=? AND value=?",
+                    (json.dumps(dict(at=stamp,status=status,sha=sha)),_REF_KEY,reservation)).rowcount
+    if updated:
+        logging.getLogger("skynet").info("GitHub ref check status=%s same_revision=%s",status,
+                                         bool(sha and sha==installed_revision()))
+
+
+def ref_summary(store,now=None):
+    if not os.getenv("SKYNET_GITHUB_TOKEN"):
+        return "GitHub · доступ сервера не настроен."
+    data = _ref_state(store)
+    stamp = int((now or datetime.now(timezone.utc)).timestamp())
+    if not data or not 0<=stamp-data["at"]<3900:
+        return "GitHub · ключ настроен, свежего подтверждения чтения ветки нет."
+    when = datetime.fromtimestamp(data["at"],timezone.utc).strftime("%H:%M UTC")
+    if data["status"]!="read":
+        return f"GitHub · чтение ветки не подтверждено ({data['status']}, {when})."
+    sha = data["sha"]
+    installed = installed_revision()
+    relation = ("версия сервера неизвестна" if not installed else
+                "совпадает с сервером" if installed==sha else "отличается от сервера")
+    return f"GitHub · прочитана {_BRANCH} в {when}, HEAD {sha[:12]}, {relation}. Запись не проверялась."

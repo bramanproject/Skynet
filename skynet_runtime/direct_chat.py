@@ -78,8 +78,9 @@ def ask(store, settings, job):
     query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
     from . import workshop
-    facts = workshop.status(store,owner)
-    if re.search(r"заказ|поиск|наш[её]л|продаж|клиент|проект|доход|зарабат|что (?:ты )?сделал|как дела|что мешает|план|работа|автоном",question,re.I):
+    from .release import runtime
+    facts = runtime(store)+"\n"+workshop.status(store,owner)
+    if re.search(r"заказ|поиск|наш[её]л|продаж|клиент|проект|доход|зарабат|что (?:ты )?сделал|как дела|что мешает|план|работа|автоном|интернет|доступ|источник|гитхаб|github",question,re.I):
         from .market import funnel
         facts += "\n"+funnel(store,settings,owner)[:1800]
     messages[0]["content"] += ("\nОтвечай как собеседник. Сначала прямой ответ, затем причина и результат. "

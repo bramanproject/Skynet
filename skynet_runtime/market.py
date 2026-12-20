@@ -123,6 +123,17 @@ def parse(body, now, feed="fl", *, reasons=None):
     return stats, seen, selected
 
 
+def integration_signal(text):
+    """A concrete integration deliverable, after all risk and location checks."""
+    if re.search(r"\b(?:no|without|not|avoid|unrelated|experience with)\b.{0,45}\b(?:webhooks?|crm)\b",text):
+        return ""
+    if re.search(r"\b(?:build|implement|integrate|fix|debug|repair|configure)\b[^.!?]{0,50}\bwebhooks?\b",text):
+        return " api"
+    if re.search(r"\b(?:route|sync|push|send|transfer)\s+(?:new |incoming |inbound )?leads? (?:into|to) (?:our |a )?(?:crm|hubspot|salesforce)\b",text):
+        return " crm"
+    return ""
+
+
 def parse_jobs(text, now, feed="dev", *, reasons=None):
     him = feed=="him"
     items = json.loads(text)["jobs" if him else "items"]
@@ -205,6 +216,7 @@ def parse_jobs(text, now, feed="dev", *, reasons=None):
             body += " " + " ".join(re.findall(
                 r"\b(?:crm (?:migration|integration|cleanup)|excel automation|google sheets automation|"
                 r"api integration|telegram bot|csv import)\b",full))
+        body += integration_signal(full)
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
         outcomes[number] = "match" if topics else "topic"
         if topics:
@@ -330,9 +342,9 @@ def shortlist(state, owner, now):
         bias[topic] += value
     def score(pair):
         number, row = pair
-        fit = {"Таблицы":4, "CRM":3, "Telegram-бот":2, "API":2}[row["topics"][0]]
+        # Evidence and owner feedback decide priority, independent of the topic.
         preference = max(-2, min(2, bias[row["topics"][0]]))
-        return (fit + 3*row["in_title"] + int(bool(row["rub"])) + preference
+        return (3*row["in_title"] + int(bool(row["rub"])) + preference
                 + 2*int(stamp-row["at"] < 21600) + 5*int(number in votes), row["at"])
     active = [(n,r) for n,r in state.get("cards", {}).items() if 0 <= stamp-r["at"] < LIFETIME
               and stamp < r.get("expires", r["at"]+LIFETIME) and votes.get(n, [None, 0])[1] >= 0]
