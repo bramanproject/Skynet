@@ -84,6 +84,39 @@ class LearningTests(unittest.TestCase):
         self.tick(2)
         self.assertFalse(other.learning_snapshot()["mentor"]["issues"])
 
+    def test_offline_mentor_rehearsal_stale_replies_and_restart(self):
+        from skynet_runtime.skill_review import rehearse
+        def incident(day):
+            with patch.object(learn,"exercise",side_effect=lambda k,s:k!="director-control"):
+                self.tick(day)
+                self.tick(day+1)
+            return self.db.learning_snapshot()["mentor"]["case"]
+        first = incident(0)
+        reply = dict(case=first,skill="director-control",recommendation="compare")
+        for error, status in ((TimeoutError(),"timeout"),(OSError(),"unavailable")):
+            fake = Mock(side_effect=error)
+            self.assertEqual(rehearse(self.db,fake),status)
+            fake.assert_called_once()
+        for invalid in (None,dict(reply,skill="order-margin"),dict(reply,command="run"),
+                        dict(reply,recommendation="execute")):
+            self.assertEqual(rehearse(self.db,lambda _:invalid),"rejected")
+        def recover(request):
+            self.tick(2)
+            return reply
+        self.assertEqual(rehearse(self.db,recover),"stale")
+        self.assertEqual(rehearse(self.db,None),"clear")
+        second = incident(3)
+        self.assertNotEqual(first,second)
+        self.assertEqual(rehearse(self.db,lambda _:reply),"rejected")
+        fake = Mock(return_value=dict(reply,case=second))
+        self.assertEqual(rehearse(self.db,fake),"recorded")
+        other = Store(self.path)
+        self.addCleanup(other.close)
+        self.assertEqual(rehearse(other,fake),"duplicate")
+        fake.assert_called_once()
+        self.assertIsNone(other.next_job())
+        self.assertEqual(other.usage_today(),(0,0))
+
     def test_local_restart_and_stale_writer(self):
         with patch("socket.socket",side_effect=AssertionError):
             self.assertTrue(self.tick())

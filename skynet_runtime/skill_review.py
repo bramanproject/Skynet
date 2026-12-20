@@ -1,6 +1,8 @@
 """Bounded offline checks and a data-only handoff. No model or network access."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+import hashlib
+import json
 
 TRACKS = {
     "director": ("dialogue-routing", "dialogue-output", "director-control"),
@@ -48,7 +50,12 @@ def packet(snapshot, skills):
                 days += 1
             if days >= 2:
                 issues.append(dict(track=track, skill=key, version=version, days=days))
-    return {"schema":"skill-review-v1", "issues":issues}
+    report = {"schema":"skill-review-v1", "issues":issues}
+    if issues:
+        # Two separate incidents of equal duration must not accept the same reply.
+        source = json.dumps([snapshot["day"], issues], sort_keys=True).encode()
+        report["case"] = hashlib.sha256(source).hexdigest()
+    return report
 
 
 def preview(snapshot, skills):
@@ -60,3 +67,41 @@ def preview(snapshot, skills):
         lines.append(f"{skills[row['skill']][0]} · версия {row['version']} · дней со сбоем {row['days']}.")
     lines.append("Предложи причину, независимый проверочный пример и условие отката.")
     return "\n".join(lines)
+
+def rehearse(store, reviewer):
+    """Offline harness only. Callers supply a local fake, never a model client."""
+    from .learning import SKILLS
+    key = "skill-review-rehearsal:v1"
+    if store.is_paused():
+        return "paused"
+    request = packet(store.learning_snapshot(), SKILLS)
+    if not request["issues"]:
+        return "clear"
+    case = request["case"]
+    with store._db_lock:
+        prior = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        if prior and json.loads(prior[0])["case"] == case:
+            return "duplicate"
+    allowed = {item["skill"] for item in request["issues"]}
+    try:
+        reply = reviewer(request)
+    except TimeoutError:
+        return "timeout"
+    except (ValueError, OSError, RuntimeError):
+        return "unavailable"
+    if (type(reply) is not dict or set(reply) != {"case","skill","recommendation"}
+            or reply["case"] != case or type(reply["skill"]) is not str
+            or reply["skill"] not in allowed
+            or reply["recommendation"] not in ("reproduce","compare","abstain")):
+        return "rejected"
+    # Recheck after the simulated delay. No code, permissions or queue changes.
+    with store._db_lock, store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        if store.is_paused() or packet(store.learning_snapshot(), SKILLS).get("case") != case:
+            return "stale"
+        current = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        if current and json.loads(current[0])["case"] == case:
+            return "duplicate"
+        store.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                         (key,json.dumps(reply)))
+    return "recorded"
