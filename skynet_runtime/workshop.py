@@ -131,58 +131,57 @@ def intent(phrase):
 
 
 def desktop(store,settings,owner):
-    """Self-contained owner workspace with a dated snapshot and a working local CSV tool."""
+    """Owner snapshot only. Product delivery is independent."""
+    from collections import Counter
+    from .release import runtime
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError
-    from html import escape
-    from .release import runtime
     now = datetime.now(timezone.utc)
     stats = market.daily_stats(store,settings,now)
-    counts = store.status()["jobs"]
+    _, cards, _ = market.overview(store,settings,owner,now)
+    topics = Counter(t for _,card in cards for t in set(card["topics"]))
+    top = "\n".join(f"{name} · {count}" for name,count in topics.most_common(3))
+    calls, cost = store.usage_today()
     return desktop_page(now.strftime("%d.%m.%Y %H:%M UTC"),stats["links"],stats["projects"],
-                        counts.get("queued",0),escape(status(store,owner)),escape(runtime(store)))
+                        store.status()["jobs"].get("queued",0),status(store,owner),runtime(store),
+                        market.funnel(store,settings,owner,now),top,stats["contracts"],
+                        f"С начала суток UTC · вызовов {calls} · оценка по журналу ${cost:.6f}")
 
 
-def desktop_page(stamp,links,projects,queued,build,server):
-    page = _render()
-    head = """<style>
-    #workspace{max-width:1000px;margin:auto;padding:24px}
-    #workspace nav{display:flex;gap:8px;flex-wrap:wrap}
-    #workspace .brand{font:bold 13px system-ui;letter-spacing:3px}
-    #workspace .stamp{font-size:12px;color:#526578;letter-spacing:0}
-    #workspace button{cursor:pointer}#workspace [aria-pressed=true]{background:#123244;color:white}
-    #workspace article{white-space:pre-line;line-height:1.6;margin-top:12px;overflow-wrap:anywhere}
-    #workspace .kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-    #workspace .kpi b{display:block;font-size:clamp(22px,5vw,40px);color:#85edce}
-    #workspace .kpi span{font-size:13px;overflow-wrap:anywhere}
-    @media(max-width:560px){#workspace{padding:14px}#workspace button{padding:10px;font-size:13px}}
-    @media print{#workspace{display:none}}
-    </style></head>"""
-    body = f"""<div id="workspace">
-    <header><span class="brand">SKYNET / DESK</span><span class="stamp">Снимок · {stamp}</span></header>
-    <nav aria-label="Рабочее место">
-      <button id="overviewTab" aria-pressed="true">Сводка</button>
-      <button id="toolTab" aria-pressed="false">Аудит CSV</button>
-      <button id="serverTab" aria-pressed="false">Сервер</button>
-    </nav>
-    <div id="overviewPane"><section><small>Поиск за сутки и текущая очередь</small>
-      <div class="kpi"><span><b>{links}</b>Ссылок</span><span><b>{projects}</b>Проектов в отборе</span><span><b>{queued}</b>В очереди</span></div>
-    </section><article>{build}</article>
-    <p>Для проверки до 10 таблиц откройте «Аудит CSV». Данные остаются в браузере.</p></div>
-    <div id="serverPane" hidden><article>{server}</article>
-    <p>Это автономная копия. Для обновления попросите в Telegram «Пришли рабочий стол».</p></div>
-    </div><main id="toolPane" hidden>"""
-    script = """<script>
-    for(const id of ["overview","tool","server"]){
-      document.getElementById(id+"Tab").onclick=()=>{
-        for(const key of ["overview","tool","server"]){
-          document.getElementById(key+"Tab").setAttribute("aria-pressed",String(id===key));
-          document.getElementById(key+"Pane").hidden=id!==key;
-        }
-      };
-    }
-    </script></body>"""
-    if any(page.count(tag)!=1 for tag in ("</head>","<main>","</body>")):
-        raise ValueError("Desktop template mismatch")
-    return page.replace("</head>",head).replace("<main>",body).replace("</body>",script).replace(
-        "<title>Linevia · Аудит таблицы</title>","<title>Skynet · Рабочее место</title>").encode()
+def desktop_page(stamp,links,projects,queued,build,server,details="",top="",contracts=0,usage=""):
+    from html import escape
+    stamp,build,server,details,top,usage = map(escape,(stamp,build,server,details,top,usage))
+    return ("""<!doctype html><html lang="ru"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Skynet · Рабочее место</title><style>
+    *{box-sizing:border-box}body{margin:0;background:#101721;color:#eff4ff;font:16px/1.55 system-ui}
+    main{max-width:950px;margin:auto;padding:clamp(16px,4vw,44px);overflow-wrap:anywhere}
+    header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+    header{justify-content:space-between}strong{letter-spacing:.18em}small,h2{color:#adbed5;font-size:14px}
+    button{background:transparent;border:1px solid #384960;color:inherit;padding:10px 15px;border-radius:22px;cursor:pointer}
+    [aria-pressed=true]{background:#b7f3df;color:#102429}article,.kpi span{background:#1a2636;border-radius:18px;padding:18px}
+    article{white-space:pre-line;margin:14px 0}h2{margin:0 0 10px}
+    .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .kpi span{font-size:14px}.kpi b{display:block;font-size:34px;color:#a4eed8}
+    @media(max-width:650px){.kpi{grid-template-columns:repeat(2,1fr)}}
+    </style></head>"""+f"""<body><main><header><strong>SKYNET / DESK</strong><small>Снимок · {stamp}</small></header>
+    <nav><button id="overviewTab" aria-pressed="true">Сводка</button>
+    <button id="marketTab" aria-pressed="false">Отбор</button><button id="serverTab" aria-pressed="false">Сервер</button></nav>
+    <div id="overviewPane"><h2>За 24 часа и текущая очередь</h2><div class="kpi">
+    <span><b>{int(links)}</b>Уникальных ссылок</span><span><b>{int(projects)}</b>Проектов</span>
+    <span><b>{int(contracts)}</b>Контрактных вакансий</span><span><b>{int(queued)}</b>В очереди сейчас</span></div>
+    <article><h2>Темы в текущей подборке · до трёх</h2>{top or 'Подходящих карточек пока нет.'}</article>
+    <article><h2>Расходы API</h2>{usage}</article></div>
+    <div id="marketPane" hidden><article><h2>Проверки и причины отсева</h2>{details}</article></div>
+    <div id="serverPane" hidden><article>{server}</article><article>{build}</article>
+    <small>Сборка на сервере не подтверждает публикацию сайта. Продукт отдельно · «Пришли продукт».</small></div>
+    <p><small>Чтобы обновить снимок, напиши в Telegram «Пришли рабочий стол».</small></p></main>"""+"""
+    <script>
+    const tabs=["overview","market","server"];
+    for(const id of tabs) document.getElementById(id+"Tab").onclick=()=>{
+      for(const key of tabs){
+        document.getElementById(key+"Tab").setAttribute("aria-pressed",String(id===key));
+        document.getElementById(key+"Pane").hidden=id!==key;
+      }
+    };
+    </script></body></html>""").encode()

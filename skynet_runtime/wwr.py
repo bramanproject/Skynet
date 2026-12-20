@@ -42,7 +42,7 @@ def listing_link(item):
     return base.rstrip("/"), None
 
 
-def parse(raw,now):
+def parse(raw,now,*,reasons=None):
     from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE
     if len(raw)>LIMIT or b"\x00" in raw or re.search(br"<!\s*(?:doctype|entity)",raw,re.I):
         raise ValueError("Invalid RSS")
@@ -107,5 +107,7 @@ def parse(raw,now):
         outcomes[key] = "match"
         selected[key] = dict(url=url,at=when,expires=when+LIFETIME,topics=topics,rub=0,
                              in_title=any(re.search(p,title) for p,_,_ in TOPICS))
+    if reasons is not None:
+        reasons.update((n,outcomes[n]) for n in seen)
     return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),
                 match=len(selected),outcomes=dict(Counter(outcomes.values()))),seen,selected

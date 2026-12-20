@@ -255,14 +255,13 @@ def _test_product(call,element,folder):
         raise RuntimeError("Unexpected network request")
     from skynet_runtime.workshop import desktop_page
     workspace = folder/"desk.html"
-    workspace.write_bytes(desktop_page("UTC",17,2,1,"Проверка","Версия"))
+    workspace.write_bytes(desktop_page("UTC",17,2,1,"Проверка","Версия","регион — 3"))
     call("POST","/url",{"url":workspace.as_uri()})
-    if not js("document.querySelector('#toolPane').hidden"):
-        raise RuntimeError("Desktop opened wrong pane")
-    click("#toolTab")
-    click("#demo")
-    if snapshot()!=initial:
-        raise RuntimeError("Desktop worker sample mismatch")
+    if js("Boolean(document.querySelector('#toolPane,#demo,input[type=file]'))"):
+        raise RuntimeError("Owner dashboard must not embed the product")
+    click("#marketTab")
+    if not js("document.querySelector('#marketPane').innerText.includes('регион — 3')"):
+        raise RuntimeError("Screening reasons missing")
     click("#serverTab")
     if not js("document.querySelector('#serverPane').innerText.includes('Версия')"):
         raise RuntimeError("Server snapshot missing")

@@ -35,6 +35,84 @@ class Chat(unittest.TestCase):
         self.bot._handle({"message":{"message_id":n,"from":{"id":user},
             "chat":{"type":"private","id":user},"text":text,**extra}})
 
+    def test_raw_protocol_falls_back_to_installed_dispatch(self):
+        self.send("/ai on")
+        self.send("Объясни, как работает Agent.run_job в agent.py",2)
+        response = self.conn.getresponse.return_value
+        data = json.loads(response.read.return_value)
+        data["choices"][0]["message"]["content"] = '< | | DSML | | invoke name="read_file">private'
+        response.read.return_value = json.dumps(data).encode()
+        with patch("skynet_runtime.direct_chat._tool") as tool:
+            answer = self.agent.run_job(self.store.next_job())
+            tool.assert_not_called()
+        self.assertIn("deepseek_chat → direct_chat.ask",answer)
+        self.assertNotIn("DSML",answer)
+        self.assertNotIn("private",answer)
+        self.assertEqual(self.conn.request.call_count,1)
+        prompt = json.loads(self.conn.request.call_args.args[2])["messages"][0]["content"]
+        self.assertIn("def run_job",prompt)
+
+    def test_protocol_blocked_before_chunking_and_history(self):
+        from skynet_runtime.director_core import safe_reply
+        for raw in ("<｜DSML｜parameter>", "</ | | D\u200bSML | | calls>",'<invoke name="read_file">'):
+            self.assertNotIn("hidden",safe_reply(raw+"hidden"))
+        self.send("/ai on")
+        self.send("первый вопрос",2)
+        job = self.store.next_job()
+        raw = "x"*1799+"<｜DSML｜calls>hidden"
+        self.store.finish_job(job["id"],raw,job["lease_generation"],{42})
+        self.bot.deliver_one()
+        self.assertIn("разметку",self.bot.send.call_args.args[1])
+        self.assertFalse(self.bot.deliver_one())
+        self.send("второй вопрос",3)
+        self.agent.run_job(self.store.next_job())
+        self.assertNotIn("hidden",self.conn.request.call_args.args[2].decode())
+
+    def test_dynamic_branches_owner_only(self):
+        with patch.dict(os.environ,{"SKYNET_GITHUB_TOKEN":"dummy-access","RAILWAY_GIT_COMMIT_SHA":"a"*40}):
+            self.send("Покажи ветки GitHub",user=7)
+            self.send("Покажи ветки GitHub",forward_origin={})
+            self.http.assert_not_called()
+            r = self.conn.getresponse.return_value
+            r.read.return_value = json.dumps([{"name":"work","commit":{"sha":"a"*40}}]).encode()
+            for n,q in enumerate(("А сейчас видишь что на гитхабе?","То есть ты видишь все 4 ветки на гитхабе?"),3):
+                self.send(q,n)
+                reply = self.bot.send.call_args.args[1]
+                self.assertIn("веток — 1",reply)
+                self.assertIn("установлена эта версия",reply)
+                self.assertNotIn("dummy-access",reply)
+                self.assertEqual(self.conn.request.call_args.args,("GET","/repos/bramanproject/Skynet/branches?per_page=100"))
+            self.assertEqual(self.conn.request.call_count,2)
+
+    def test_branch_errors_do_not_leak_or_follow_redirects(self):
+        from skynet_runtime.release import branch_report
+        with patch.dict(os.environ,{"SKYNET_GITHUB_TOKEN":"dummy-access"}):
+            r = self.conn.getresponse.return_value
+            r.status = 302
+            self.assertIn("302",branch_report())
+            r.read.assert_not_called()
+            r.status = 200
+            r.read.return_value = b'[{"name":"hidden\\n/run","commit":{"sha":"bad"}}]'
+            self.assertIn("Не удалось",branch_report())
+            r.read.return_value = b" "*131073
+            self.assertIn("Не удалось",branch_report())
+            self.assertEqual(self.conn.request.call_count,3)
+
+    def test_complex_code_question_not_swallowed(self):
+        self.send("/ai on")
+        self.send("Видишь что на GitHub и как это связано с планом развития?",2)
+        self.assertEqual(self.store.next_job()["kind"],"deepseek_chat")
+        self.http.assert_not_called()
+
+    def test_dashboard_isolated_from_product(self):
+        from skynet_runtime.workshop import desktop, desktop_page
+        self.store.add_usage("fake",1,1,0.002)
+        page = desktop(self.store,self.s,42).decode()
+        self.assertIn("$0.002000",page)
+        self.assertIn("причины отсева",page)
+        self.assertNotIn('id="demo"',page)
+        self.assertNotIn("<img",desktop_page("date",1,2,3,"<img>","x").decode())
+
     def test_local_only_even_with_chat(self):
         data = "/csv\nemail;amount\nprivate@example.test;123"
         self.send(data, user=55)

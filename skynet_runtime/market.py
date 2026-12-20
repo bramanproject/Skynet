@@ -73,7 +73,7 @@ def enabled(settings):
     return feeds + tuple(key for key in ("wl","dev","contract","him","wwr") if key in getattr(settings,"extra_feeds",()))
 
 
-def parse(body, now, feed="fl"):
+def parse(body, now, feed="fl", *, reasons=None):
     if len(body) > 200000 or b"\x00" in body or re.search(br"<!\s*(?:doctype|entity)", body, re.I):
         raise ValueError("Invalid XML")
     # Only allow two known encodings. Keep raw XML, descriptions and names out of storage.
@@ -85,6 +85,7 @@ def parse(body, now, feed="fl"):
     stamp = _stamp(now)
     items = root.findall("channel/item")[:120]
     seen, valid, fresh, selected = set(), set(), set(), {}
+    outcomes = {} if reasons is None else reasons
     for item in items:
         url = (item.findtext("link") or "").strip()
         pattern = WL if feed == "wl" else CARD
@@ -92,20 +93,25 @@ def parse(body, now, feed="fl"):
             continue
         number = ("w" if feed == "wl" else "") + match[1]
         if number in seen:
+            outcomes[number] = "duplicate"
             selected.pop(number, None)  # Conflicting items require manual review.
             continue
         seen.add(number)
+        outcomes[number] = "date"
         when = _date(item.findtext("pubDate") or item.findtext("{http://purl.org/dc/elements/1.1/}date"))
         if when is None:
             continue
         valid.add(number)
+        outcomes[number] = "age"
         if not 0 <= stamp - when < LIFETIME:
             continue
         fresh.add(number)
+        outcomes[number] = "fields"
         title, detail = item.findtext("title") or "", item.findtext("description") or ""
         if not title or len(title) > 450 or len(detail) > 3500:
             continue
         text = _plain(title + " " + detail)
+        outcomes[number] = "policy"
         if EXCLUDE.search(text) or re.search(r"без (?:ии|нейросет)|отзыв[ыа]? на|бот для спама", text) or local(text)[0] != "draft":
             continue
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern, text)]
@@ -117,7 +123,7 @@ def parse(body, now, feed="fl"):
     return stats, seen, selected
 
 
-def parse_jobs(text, now, feed="dev"):
+def parse_jobs(text, now, feed="dev", *, reasons=None):
     him = feed=="him"
     items = json.loads(text)["jobs" if him else "items"]
     if not isinstance(items, list) or len(items)>20:
@@ -204,6 +210,8 @@ def parse_jobs(text, now, feed="dev"):
         if topics:
             selected[number] = dict(url=url,at=when,expires=expiry,topics=topics,rub=0,probe=work_probe.signals(full),
                                     in_title=any(re.search(p,_plain(title)) for p,_,_ in TOPICS))
+    if reasons is not None:
+        reasons.update((n,outcomes[n]) for n in seen)
     return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),match=len(selected),
                 outcomes=dict(Counter(outcomes.values()))), seen, selected
 
@@ -238,6 +246,7 @@ def collect(store, settings, job, now):
         return "Проверка уже зарезервирована."
     stats, seen, selected = {}, set(), {}
     status, reason = "unavailable","network"
+    reasons = {}
     name,url,host = FEEDS[feed]
     try:
         # The JSON feed requires a constant query. Never accept user or task URLs.
@@ -251,13 +260,13 @@ def collect(store, settings, job, now):
         if response["final_url"] != url:
             status,reason = "blocked","redirect"
         elif json_feed and mime in ("application/json","application/feed+json") and response["status"]==200:
-            stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed)
+            stats, seen, selected = parse_jobs(response["body"] if feed=="him" else response["text"], now,feed,reasons=reasons)
         elif not json_feed and (mime in ("application/rss+xml", "text/xml", "application/xml")
                 or re.match(br"(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*>\s*)?<rss[ >]",response["body"][:512])):
             if feed=="wwr":
-                stats,seen,selected = wwr.parse(response["body"],now)
+                stats,seen,selected = wwr.parse(response["body"],now,reasons=reasons)
             else:
-                stats, seen, selected = parse(response["body"], now,feed)
+                stats, seen, selected = parse(response["body"], now,feed,reasons=reasons)
         elif mime=="text/html":
             status,reason = "blocked","html"
         else:
@@ -300,7 +309,7 @@ def collect(store, settings, job, now):
                      dry_runs=0 if selected else min(1000,state.get("dry_runs",0)+1))
         return new
 
-    sample = market_window.observation(feed,stamp,seen,selected) if status=="ok" else None
+    sample = market_window.observation(feed,stamp,seen,selected,reasons) if status=="ok" else None
     new = store.update_market(settle,feed,observation=sample)
     if new is None:
         return "Сохранена более новая проверка."
@@ -462,10 +471,16 @@ def daily_stats(store,settings,now):
 def funnel(store,settings,owner,now=None):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
-    totals = daily_stats(store,settings,now or datetime.now(timezone.utc))
+    stamp = _stamp(now or datetime.now(timezone.utc))
+    histories = store.market_histories(enabled(settings), with_reasons=True)
+    totals = market_window.summarize(histories,stamp)
+    counts24 = market_window.rejections(histories,stamp)
+    detail = ", ".join(f"{REASONS.get(k,'без разбивки')} — {n}" for k,n in counts24.most_common())
     lines = [market_window.headline(totals),
              "Повторы между лентами учтены один раз. Текущий отбор — /work.",
              "Последний ответ каждой ленты · МСК"]
+    if detail:
+        lines.insert(1,"Ни разу не прошли за 24 ч · последняя причина по каждой карточке · "+detail+".")
     for key in enabled(settings):
         state = store.market_state(key)
         name = FEEDS[key][0]

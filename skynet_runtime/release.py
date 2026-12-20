@@ -114,3 +114,35 @@ def handle(store,settings,owner,phrase):
     except (ValueError,KeyError,TypeError,AttributeError,OSError,http.client.HTTPException,RecursionError):
         return "GitHub не подтвердил коммит. Проверь ветку перед новой попыткой. Автоповтора нет."
     return f"GitHub подтвердил коммит https://github.com/{_REPO}/commit/{oid}. Установка на сервер не проверена."
+
+
+def branch_report():
+    """Only fixed-origin read access. Never expose remote errors, secrets or arbitrary names."""
+    token = os.getenv("SKYNET_GITHUB_TOKEN")
+    if not token:
+        return "Список веток GitHub не проверен. Доступ к API не настроен."
+    try:
+        with closing(http.client.HTTPSConnection("api.github.com", timeout=5)) as conn:
+            conn.request("GET", f"/repos/{_REPO}/branches?per_page=100",
+                         headers={"Authorization":"Bearer "+token, "User-Agent":"Skynet-Director"})
+            response = conn.getresponse()
+            if response.status != 200:
+                return "Список веток GitHub не подтверждён. HTTP "+str(response.status)+"."
+            raw = response.read(131073)
+            if len(raw)>131072:
+                raise ValueError
+            rows = json.loads(raw)
+            if not isinstance(rows,list) or len(rows)>100:
+                raise ValueError
+            lines = []
+            for row in rows:
+                name, sha = row["name"], row["commit"]["sha"]
+                from .director_core import SECRET, CONTACT
+                if (not re.fullmatch(r"[a-zA-Z0-9_./-]{1,120}",name) or SECRET.search(name)
+                        or CONTACT.search(name) or not re.fullmatch("[a-f0-9]{40}",sha)):
+                    raise ValueError
+                lines.append(f"{name} · {sha[:12]}"+(" · установлена эта версия" if sha==installed_revision() else ""))
+            more = " (первая страница, возможны ещё)" if len(rows)==100 else ""
+            return f"GitHub · {_REPO} · получено веток — {len(rows)}{more}\n"+"\n".join(lines)
+    except (OSError,http.client.HTTPException,ValueError,KeyError,TypeError,RecursionError):
+        return "Не удалось проверить список веток GitHub. Данные локальной копии не подтверждают состояние GitHub."

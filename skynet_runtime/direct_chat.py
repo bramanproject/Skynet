@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from .director_core import SECRET, CONTACT, context
+from .director_core import SECRET, CONTACT, context, protocol_leak, safe_reply
 
 MODEL = "deepseek-flash"
 def ready(settings):
@@ -50,7 +50,7 @@ def ask(store, settings, job):
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
     for turn in () if technical else store.recent_owner_dialogue(owner, job["id"], kind="deepseek_chat"):
         history = turn["user"] + " " + turn["assistant"]
-        if not SECRET.search(history) and not CONTACT.search(history):
+        if not SECRET.search(history) and not CONTACT.search(history) and not protocol_leak(history):
             messages.extend([{"role":"user","content":turn["user"]},
                              {"role":"assistant","content":turn["assistant"]}])
     messages.append({"role":"user","content":question})
@@ -66,7 +66,10 @@ def ask(store, settings, job):
             if path:
                 try:
                     symbols = module_outline(path)
-                    point = next((v for k,v in symbols.items() if re.search(
+                    if arg=="agent.py" and re.search(r"\brun_job\b",question,re.I):
+                        from .director_core import dispatch_map
+                        evidence = "\n".join(evidence.splitlines()[:2])+"\n"+dispatch_map(path)
+                    point = next((v for k,v in sorted(symbols.items(),key=lambda pair:-len(pair[0])) if re.search(
                         r"(?<!\w)"+re.escape(k.split(".")[-1])+r"(?!\w)",question,re.I)),1)
                     evidence += "\n"+read_file(arg,point,point+19)
                 except (OSError,ValueError,SyntaxError,RecursionError):
@@ -76,6 +79,8 @@ def ask(store, settings, job):
         fallback = "Ответ модели недоступен. Проверено на сервере\n"+evidence
     try:
         answer = _dialogue(store,settings,owner,job["id"],messages)
+        if protocol_leak(answer):
+            return fallback or safe_reply(answer)
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
                 return "Сверка с установленной версией\n"+evidence
@@ -115,9 +120,9 @@ def _tool(store,settings,owner,name,args):
         from .director_core import read_file
         return read_file(**args)
     if name=="work_status" and args=={}:
-        from . import market, market_window, workshop, release
-        stats = market.daily_stats(store,settings,datetime.now(timezone.utc))
-        return (release.runtime(store)+"\n"+workshop.status(store,owner)+"\n"+market_window.headline(stats)
+        from . import market, workshop, release
+        funnel = market.funnel(store,settings,owner)
+        return (release.runtime(store)+"\n"+workshop.status(store,owner)+"\n"+funnel
                 +"\nСчётчики очереди "+json.dumps(store.status()["jobs"]))
     return "Запрос отклонён. Инструмент или параметры недоступны."
 

@@ -1041,6 +1041,8 @@ class Store:
         if job["kind"] == "deepseek_chat":
             body = str(result) if status == "done" else (
                 f"DeepSeek не ответил. Проверь /ai и /result {jid}. Повтор автоматически не отправлялся.")
+        from .director_core import safe_reply
+        body = safe_reply(body)
         # Store each chunk independently; never retry a previously confirmed chunk.
         for recipient in recipients:
             for part, pos in enumerate(range(0, len(body), 1800)):
@@ -1491,16 +1493,25 @@ class Store:
             row = self.db.execute("SELECT value FROM settings WHERE key=?", (feed+"-rss:v1",)).fetchone()
             return json.loads(row[0]) if row else {}
 
-    def market_histories(self, feeds):
+    def market_histories(self, feeds, *, with_reasons=False):
         """Read the selected feed windows in one SQLite snapshot, separately from hot card state."""
         keys = {"market-window:v1:"+feed:feed for feed in feeds}
         if not keys:
             return {}
         with self._db_lock:
-            slots = ",".join("?" for _ in keys)
-            rows = self.db.execute(f"SELECT key,value FROM settings WHERE key IN ({slots})",
-                                   tuple(keys)).fetchall()
-            return {keys[row[0]]:json.loads(row[1]) for row in rows}
+            query = list(keys)
+            if with_reasons:
+                query.extend("market-reasons:v1:"+feed for feed in keys.values())
+            slots = ",".join("?" for _ in query)
+            rows = dict(self.db.execute(f"SELECT key,value FROM settings WHERE key IN ({slots})",query))
+            result = {feed:json.loads(rows[k]) for k,feed in keys.items() if k in rows}
+            if with_reasons:
+                for feed, history in result.items():
+                    details = json.loads(rows.get("market-reasons:v1:"+feed,"{}"))
+                    for row in history:
+                        if str(row[0]) in details:
+                            row.append(details[str(row[0])])
+            return result
 
     def update_market(self, change, feed="fl", *, observation=None):
         """Serialize short, local changes only. Never run I/O inside the transaction."""
@@ -1514,7 +1525,16 @@ class Store:
                 if observation is not None:
                     from .market_window import append
                     history = self.market_histories((feed,)).get(feed,[])
-                    window = append(history,observation)
+                    # Keep the original triples readable by older deployments.
+                    window = append(history,observation[:3])
+                    key = "market-reasons:v1:"+feed
+                    old = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                    details = json.loads(old[0]) if old else {}
+                    details = {str(row[0]):details[str(row[0])] for row in window[:-1] if str(row[0]) in details}
+                    if len(observation)>3:
+                        details[str(observation[0])] = observation[3]
+                    self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                                    (key,json.dumps(details,separators=(",",":"))))
                     self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
                                     ("market-window:v1:"+feed,json.dumps(window,separators=(",",":"))))
             return result

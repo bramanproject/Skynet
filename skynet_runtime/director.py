@@ -33,12 +33,12 @@ def review(store, settings, owner, now):
     elif candidates:
         top = candidates[0]
         action = (f"Разобрать заказ №{top['id']} ({', '.join(top['topics'])}). "
-                  "Проверить доступность и цену отклика, затем подготовить черновик.")
+                  "Выделить повторяемую задачу и проверить, можно ли решить её без менеджера.")
     elif market and matches:
         number, row = matches[0]
-        action = f"Сверить полное задание и условия отклика по {row['topics'][0]}. Черновик — /work {number}."
+        action = f"Проверить спрос на самостоятельную утилиту по {row['topics'][0]}. Черновик — /work {number}."
     elif activity["review"]:
-        action = "Сверить пересланные заказы с площадкой. Уточнить бюджет и доступность отклика."
+        action = "Сверить пересланные заказы с площадкой. Выделить повторяющиеся задачи для веб-утилит."
     elif activity["source_failed"] or activity["failed"]:
         action = "Разобрать сбои за сутки до повторного запуска. Проверить, не было ли списания."
     elif market:

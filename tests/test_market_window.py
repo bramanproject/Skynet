@@ -33,6 +33,25 @@ class WindowTests(unittest.TestCase):
         with patch.object(market,"fetch_https",return_value=data,side_effect=error):
             return market.collect(self.store,self.s,job,now)
 
+    def test_daily_reason_dedup_and_old_snapshots(self):
+        sample = window.observation
+        history = {"dev":[sample("dev",STAMP-50,["d1","d2"],[],{"d1":"age","d2":"kind"}),
+                          sample("dev",STAMP-10,["d3"],[])],
+                   "contract":[sample("contract",STAMP,["c1","c2"],["c2"],{"c1":"region"})],
+                   "him":[sample("him",STAMP-window.DAY,["h7"],[],{"h7":"age"})]}
+        self.assertEqual(window.rejections(history,STAMP),{"region":1,None:1})
+
+    def test_repeated_rejections_survive_restart(self):
+        self.collect(0,[101,101])
+        self.collect(30,[101,101])
+        later = Store(self.path)
+        self.addCleanup(later.close)
+        now = NOW+timedelta(minutes=30)
+        self.assertIn("повтор ссылки — 1",market.funnel(later,self.s,42,now))
+        self.assertEqual(len(later.market_histories(("fl",))["fl"][-1]),3)
+        self.collect(60,[101])
+        self.assertNotIn("Ни разу не прошли",market.funnel(later,self.s,42,NOW+timedelta(hours=1)))
+
     def test_midnight_restart_and_repeated_pages(self):
         self.collect(0,[101,102])
         self.collect(30,[102,103])

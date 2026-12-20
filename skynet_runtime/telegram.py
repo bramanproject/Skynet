@@ -1,3 +1,4 @@
+import re
 import json
 import hashlib
 from decimal import Decimal
@@ -82,7 +83,8 @@ class TelegramBot:
         return data
 
     def send(self, chat_id, text):
-        text = str(text)
+        from .director_core import safe_reply
+        text = safe_reply(str(text))
         for i in range(0, len(text), 1800):
             self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800], "disable_web_page_preview":"true"})
 
@@ -211,6 +213,10 @@ class TelegramBot:
         from . import release
         from .director_core import capability_reply
         if not text.startswith("/"):
+            if (re.fullmatch(r"(?:(?:а |то есть )?(?:ты )?(?:сейчас )?(?:видишь|покажи|перечисли|проверь|сколько|какие|что видишь|видишь что) (?:у тебя |есть )?(?:все )?(?:[0-9]+ )?вет(?:ки|ок|ку)(?: на (?:гитхабе|github))?|(?:а )?(?:сейчас )?(?:ты )?(?:видишь что|что видишь) на (?:гитхабе|github))",phrase)
+                    or phrase == "ветки github"):
+                self.send(user_id,release.branch_report())
+                return
             facts = capability_reply(self.store,self.s,user_id,phrase)
             if facts:
                 self.send(user_id,facts)

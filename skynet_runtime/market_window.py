@@ -1,16 +1,21 @@
 """Rolling, source-aware observations. No text, owner preferences or URLs."""
 import hashlib
+from collections import Counter
 
 DAY = 86400
 CONTRACTS = frozenset(("contract","him","wwr"))
 
 
-def observation(feed, stamp, seen, selected):
+def observation(feed, stamp, seen, selected, reasons=None):
     """Match identity follows the parser's stable listing ID, shared across Dev Remotely feeds."""
     def identity(number):
         token = "dev:"+number[1:] if feed in ("dev","contract") else feed+":"+number
         return hashlib.sha256(token.encode()).hexdigest()[:32]
-    return [stamp, sorted(identity(n) for n in seen), sorted(identity(n) for n in selected)]
+    ids = {identity(n):n for n in seen}
+    row = [stamp, sorted(ids), sorted(identity(n) for n in selected)]
+    if reasons is not None:
+        row.append([reasons.get(ids[k]) if ids[k] not in selected else None for k in row[1]])
+    return row
 
 
 def append(history, sample):
@@ -26,7 +31,7 @@ def summarize(histories, stamp):
     for feed,history in histories.items():
         local_seen, local_matches = set(),set()
         runs = 0
-        for at, seen, matched in history:
+        for at, seen, matched, *_ in history:
             if not stamp-DAY < at <= stamp:
                 continue
             runs += 1
@@ -46,3 +51,17 @@ def headline(result):
     return (f"За 24 ч · уникальных карточек с корректной ссылкой — {result['links']}. "
             f"Прошли отбор хотя бы раз · проектов — {result['projects']}, "
             f"контрактных вакансий — {result['contracts']}.")
+
+def rejections(histories, stamp):
+    """Latest observation wins across feeds. Any match in the window takes precedence."""
+    latest, passed = {}, set()
+    for feed, history in sorted(histories.items()):
+        for at, seen, matched, *extra in history:
+            if not stamp-DAY < at <= stamp:
+                continue
+            passed.update(matched)
+            reasons = extra[0] if extra and len(extra[0]) == len(seen) else [None]*len(seen)
+            for key, code in zip(seen,reasons):
+                if key not in latest or at > latest[key][0]:
+                    latest[key] = (at,code)
+    return Counter(code for k,(_,code) in latest.items() if k not in passed)
