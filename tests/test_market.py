@@ -151,6 +151,42 @@ class MarketTests(unittest.TestCase):
             self.assertEqual(data["projects"],1)
             self.assertEqual(sum(data["project_losses"].get("dev",{}).values())+1,data["project_fresh"])
 
+    def test_repeated_causes_need_distinct_reads_and_survive_restart(self):
+        from skynet_runtime import ideas
+        dup = response(item(),item())
+        rejected = response(item(detail="captcha"))
+        self.load.side_effect = [dup,rejected,rejected,response(item()),rejected]
+        self.run_slot()
+        second = Store(self.path)
+        self.addCleanup(second.close)
+        for i in range(5):
+            now = NOW+timedelta(minutes=31*i)
+            if i:
+                self.run_slot(now)
+            for _ in range(2):
+                report = ideas.panel(second,self.s,now)
+                self.assertEqual("Повторная причина" in report,i==2)
+                if i==1:
+                    self.assertIn("причины изменились",report)
+                if i==2:
+                    self.assertIn("Повторная причина — ограничения содержания",report)
+                if i==3:
+                    self.assertNotIn("ограничения содержания",report)
+        self.assertEqual(self.load.call_count,5)
+
+    def test_interrupted_read_breaks_repetition_with_partial_losses(self):
+        from skynet_runtime import ideas
+        mixed = response(item(),item(),item(112))
+        self.load.side_effect = [mixed,OSError(),mixed,mixed]
+        self.run_slot()
+        with self.assertRaises(RuntimeError):
+            self.run_slot(NOW+timedelta(minutes=31))
+        for minutes in (92,123):
+            now = NOW+timedelta(minutes=minutes)
+            self.run_slot(now)
+            report = ideas.panel(self.store,self.s,now)
+            self.assertEqual("Повторная причина — дубли" in report,minutes==123)
+
     def test_pinned_local_and_quiet(self):
         self.assertEqual(market.schedule(self.store,self.s,NOW),market.schedule(self.store,self.s,NOW))
         self.run_slot()

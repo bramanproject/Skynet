@@ -78,13 +78,30 @@ def record(state, stamp):
     """Called only by the collector while settling the matching attempt."""
     history = state.get("project_checks", [])
     if not history or history[-1][0] < stamp:
-        state["project_checks"] = history[-1:] + [[stamp, classify(state, stamp)]]
+        reason = classify(state, stamp)
+        state["project_checks"] = history[-1:] + [[stamp, reason]]
+        # Persist only verified categories, never raw data. A failed attempt
+        # or a clean snapshot breaks the streak even across restarts.
+        causes = []
+        if reason in {"ready", "excluded"}:
+            stats = state["stats"]
+            excluded = stats["fresh"] - len(state["signals"])
+            causes = sorted(validated_losses(stats, excluded))
+        state["loss_checks"] = state.get("loss_checks", [])[-1:] + [[stamp, causes]]
 
 
 def trend(state, reason):
     history = state.get("project_checks", [])
     if len(history) != 2 or history[-1] != [state.get("attempt"), reason]:
         return ""
+    losses = state.get("loss_checks", [])
+    if (len(losses) == 2 and [row[0] for row in losses] == [row[0] for row in history]
+            and losses[0][1] and losses[1][1]):
+        repeated = [label for k,label in LOSS_LABELS.items()
+                    if k in losses[0][1] and k in losses[1][1]]
+        if repeated:
+            return "Повторная причина — " + ", ".join(repeated)
+        return "причины изменились"
     previous = history[0][1]
     if previous == reason:
         return "две проверки подряд"
