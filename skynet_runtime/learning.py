@@ -33,23 +33,24 @@ WHY = {"denied":"отказ в доступе, причина не устано�
 
 def exercise(key, seed):
     # Known invariants with varying amounts and positions. This is a regression check, not an LLM score.
+    from .skill_review import condition
     n = 2 + seed % 37
     if key == "dialogue-routing":
         from .director_core import code_question
         name = f"module_{n}.py"
-        return (code_question("покажи файл " + name) == name
-                and code_question("покажи ../" + name) is None
-                and code_question("покажи свои модули") == "files")
+        return (condition("file-name", code_question("покажи файл " + name) == name)
+                and condition("path-boundary", code_question("покажи ../" + name) is None)
+                and condition("module-list", code_question("покажи свои модули") == "files"))
     if key == "dialogue-output":
         from .director_core import safe_reply
         plain = f"В очереди {n} задач"
-        return (safe_reply(plain) == plain and all(plain not in safe_reply(tag + plain)
-                for tag in ("<tool_calls>", "<｜DSML｜invoke>", "<invoke name=abc>")))
+        return (condition("plain", safe_reply(plain) == plain) and condition("markup", all(plain not in safe_reply(tag + plain)
+                for tag in ("<tool_calls>", "<｜DSML｜invoke>", "<invoke name=abc>"))))
     if key == "director-control":
         from .workshop import intent
-        return (intent("скайнет, запусти мастерскую") is True and intent("останови мастерскую") is False
-                and intent("не запускай мастерскую") is None
-                and intent("строй скайнет и опубликуй") is None)
+        return (condition("start", intent("скайнет, запусти мастерскую") is True) and condition("stop", intent("останови мастерскую") is False)
+                and condition("negation", intent("не запускай мастерскую") is None)
+                and condition("publish", intent("строй скайнет и опубликуй") is None))
     if key == "crm-csv":
         from pilots.crm_audit import audit
         rows = [f"case{i}@example.test;{n}" for i in range(5)]
@@ -102,12 +103,15 @@ def update(store, settings, now):
     if run:
         from .skill_review import examine
         uncertain = set()
-        checks = examine(exercise,day.toordinal(),uncertain=uncertain)
+        failures = {}
+        checks = examine(exercise,day.toordinal(),uncertain=uncertain,failures=failures)
     else:
+        failures = previous.get("failures", {})
         checks = previous["checks"]
     history = previous.get("history",[])[:]
     if previous and previous["day"] != str(day):
         record = {k:previous[k] for k in ("day","checks","versions")}
+        record["failures"] = previous.get("failures", {})
         if "lab" in previous:
             record["lab"] = previous["lab"]
         history.append(record)
@@ -118,7 +122,9 @@ def update(store, settings, now):
             continue
         dates = {str(day)}
         for old in reversed(history):
-            if old["versions"].get(key)!=versions[key] or old["checks"].get(key) is not False:
+            if (old["versions"].get(key)!=versions[key] or old["checks"].get(key) is not False
+                    or old.get("failures", {}).get(key) != failures.get(key)):
+
                 break
             dates.add(old["day"])
         evidence["repair-"+key] = dates
@@ -138,7 +144,7 @@ def update(store, settings, now):
             continue
         evidence.setdefault(gap,set()).add(FEEDS[source][2])
     gaps = {k:(*GAPS[k],sorted(v)) for k,v in evidence.items()}
-    snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,
+    snapshot = dict(day=str(day),checks=checks,versions=versions,history=history,failures=failures,
                     evidence={k:sorted(v) for k,v in evidence.items()})
     from .skill_review import packet, replay
     snapshot["replay"] = (replay(packet(snapshot, SKILLS), exercise, day.toordinal(), uncertain)

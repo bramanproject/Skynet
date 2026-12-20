@@ -12,20 +12,45 @@ TRACKS = {
 }
 
 
-def examine(exercise, seed, *, uncertain=None):
+from contextvars import ContextVar
+
+_failure = ContextVar("skill_failure", default=None)
+CODES = frozenset(("file-name", "path-boundary", "module-list", "start", "stop",
+                   "negation", "publish", "plain", "markup", "unavailable"))
+
+
+def condition(name, ok):
+    if not ok and name in CODES:
+        _failure.set(name)
+    return ok
+
+
+def _check(exercise, key, seed):
+    token = _failure.set(None)
+    try:
+        value = exercise(key, seed)
+        if type(value) is bool:
+            return value, _failure.get() if not value else None
+    except Exception:
+        pass
+    finally:
+        _failure.reset(token)
+    return None, "unavailable"
+
+
+def examine(exercise, seed, *, uncertain=None, failures=None):
     # Workers receive only fixed skill identifiers and a synthetic seed.
     def run(keys):
         results = {}
         for key in keys:
-            try:
-                value = exercise(key, seed)
-                results[key] = value if type(value) is bool else None
-            except Exception:
-                results[key] = None
+            results[key] = _check(exercise, key, seed)
         return results
 
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="local-skill") as pool:
         outcomes = {key: ok for group in pool.map(run, TRACKS.values()) for key, ok in group.items()}
+    if failures is not None:
+        failures.update({k: code for k, (_, code) in outcomes.items() if code})
+    outcomes = {k: value for k, (value, _) in outcomes.items()}
     if uncertain is not None:
         uncertain.update(k for k,v in outcomes.items() if v is None)
     return {k:v is True for k,v in outcomes.items()}
@@ -39,11 +64,9 @@ def replay(request, exercise, seed, uncertain=()):
         if key in uncertain:
             result[key] = "unknown"
             continue
-        try:
-            value = exercise(key, seed)
-            result[key] = "failed" if value is False else "passed" if value is True else "unknown"
-        except Exception:
-            result[key] = "unknown"
+        value, code = _check(exercise, key, seed)
+        same = code == request.get("conditions", {}).get(key)
+        result[key] = "failed" if value is False and same else "passed" if value is True else "unknown"
     return result
 
 
@@ -62,7 +85,8 @@ def packet(snapshot, skills):
             days = 0
             last = None
             for row in (current, *reversed(snapshot.get("history", []))):
-                if (row.get("versions", {}).get(key) != version
+                if (row.get("failures", {}).get(key) != current.get("failures", {}).get(key)
+                        or row.get("versions", {}).get(key) != version
                         or row.get("checks", {}).get(key) is not False):
                     break
                 try:
@@ -77,12 +101,16 @@ def packet(snapshot, skills):
                 issues.append(dict(track=track, skill=key, version=version, days=days))
     report = {"schema":"skill-review-v1", "issues":issues}
     if issues:
+        conditions = {r["skill"]: snapshot["failures"][r["skill"]] for r in issues
+                      if snapshot.get("failures", {}).get(r["skill"]) in CODES}
+        if conditions:
+            report["conditions"] = conditions
         # Two separate incidents of equal duration must not accept the same reply.
         evidence = {row["skill"]: snapshot["replay"][row["skill"]] for row in issues
                     if snapshot.get("replay", {}).get(row["skill"]) in ("failed","passed","unknown")}
         if evidence:
             report["replay"] = evidence
-        source = json.dumps([snapshot["day"], issues] + ([evidence] if evidence else []), sort_keys=True).encode()
+        source = json.dumps([snapshot["day"], issues] + ([evidence] if evidence else []) + ([conditions] if conditions else []), sort_keys=True).encode()
         report["case"] = hashlib.sha256(source).hexdigest()
     return report
 
