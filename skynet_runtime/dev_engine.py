@@ -4,8 +4,6 @@ import base64
 import json
 import logging
 import threading
-import time
-from concurrent.futures import ThreadPoolExecutor
 from . import director_pr as pr, owner_plan, processes, media_sync, text_lab, senior
 
 LOG=logging.getLogger("skynet")
@@ -145,43 +143,5 @@ def run(store,owner,kind,revision):
 
 
 def monitor(store,settings):
-    owner,=settings.telegram_allowed_user_ids
-    completed={}
-    pending={}
-    retry={}
-    def finish(f):
-        WAKE.set()
-    with ThreadPoolExecutor(max_workers=3,thread_name_prefix="experiment") as pool:
-        while True:
-            WAKE.clear()
-            try:
-                for name in list(pending):
-                    f,stamp=pending[name]
-                    if f.done():
-                        del pending[name]
-                        if f.exception():
-                            retry[name]=time.monotonic()+300
-                            LOG.warning("Development deferred kind=%s type=%s",name,type(f.exception()).__name__)
-                        elif name=="audit" and f.result() in ("budget","quota","deferred","off"):
-                            retry[name]=time.monotonic()+900
-                        else:
-                            completed[name]=stamp
-                plan=owner_plan.current()
-                revision=pr.installed_revision()
-                if revision and permitted(store,owner) and not getattr(plan,"cached",False):
-                    ids={t["id"] for t in owner_plan.ordered(plan) if t["source"]=="chat"}
-                    for name,task in (("media",pr.TASK),("classifier","chat-control-20261220")):
-                        stamp=(revision,task in ids)
-                        if task not in ids:
-                            completed.pop(name,None)
-                        elif name not in pending and completed.get(name)!=stamp and time.monotonic()>=retry.get(name,0):
-                            f=pool.submit(run,store,owner,name,revision)
-                            pending[name]=f,stamp
-                            f.add_done_callback(finish)
-                    if senior.limits() and pr.load(store).get("stage")=="opened" and "audit" not in pending and "audit" not in completed and time.monotonic()>=retry.get("audit",0):
-                        f=pool.submit(senior.review,store,"review",pr.PATCH)
-                        pending["audit"]=f,revision
-                        f.add_done_callback(finish)
-            except Exception as error:
-                LOG.warning("Development scheduler deferred type=%s",type(error).__name__)
-            WAKE.wait(30)
+    from .autonomy import monitor as dispatch
+    dispatch(store,settings)

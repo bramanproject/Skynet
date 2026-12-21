@@ -20,9 +20,14 @@ NAMES = {
     "director_trial":"Планирование", "opportunity_review":"Оценка проекта",
     "fetch_url":"Чтение страницы", "evidence_digest":"Обзор источников",
     "daily_research":"Исследование", "web":"Веб-чат", "build":"Разбор результатов",
-    "github":"Сверка GitHub", "review":"GPT-5.4 · проверка кода",
-    "loop":"GPT-5.4 · диагностика", "pilot":"Подготовка PR",
+    "github":"Сверка GitHub", "review":"Советник · проверка кода",
+    "loop":"Советник · диагностика", "pilot":"Подготовка PR",
     "media":"Липсинк · испытания", "classifier":"Обучение классификатора",
+    "scheduler":"Советник · устойчивость очереди", "matrix":"Испытания переходов",
+    "generate":"Генерация теста очереди", "publish":"Черновик теста в GitHub",
+    "checks":"Проверка CI черновика", "handoff":"Отчёт по черновику",
+    "isolation":"Проверка путей и веток", "routing":"Актуальность маршрутов",
+    "identity":"Изменение критерия плана",
     "proposal":"Разработка · новый тест", "job":"Задание очереди"
 }
 LOCK = threading.Lock()
@@ -45,7 +50,7 @@ def signed(raw, signature):
 
 def audit_status(code):
     global AUDIT
-    if code in ("queued","budget","uncertain","deferred","auth","quota","model","provider"):
+    if code in ("queued","budget","uncertain","deferred","auth","quota","model","provider","rate","truncated","filtered","invalid","mismatch","delivery","parameters"):
         AUDIT=code
         LOG.info("SeniorAudit v1 result=%s",code)
 
@@ -78,7 +83,7 @@ def track(kind, jid=0):
 
 
 def snapshot(store,settings=None):
-    from . import senior,director_pr,owner_plan,dev_engine
+    from . import senior,director_pr,owner_plan,dev_engine,autonomy
     from .main import WORKER_COUNT
     with store._db_lock:
         paused=store.is_paused()
@@ -107,22 +112,35 @@ def snapshot(store,settings=None):
     recent.extend(x for x in jobs if x["job"] not in seen)
     recent.sort(key=lambda x:x["at"],reverse=True)
     workers=sum(t.name.startswith("skynet-worker-") and t.is_alive() for t in threading.enumerate())
+    cycle=autonomy.VIEW
+    audit=next((s for s in cycle["steps"] if s["code"]=="scheduler"),{})
+    model=senior.USED or audit.get("model")
+    status=AUDIT or ("queued" if model else audit.get("detail") or "ready")
     return dict(at=now(),sha=director_core.installed_revision()[:12],paused=paused,
                 development=allowed and not paused,workers=workers,capacity=WORKER_COUNT,
                 queued=queued,leased=leased,active=active,recent=recent[:60],pilot=stage,
                 pr=number if type(number) is int and number>0 else None,
                 draft=draft_state,draftPR=draft_number if type(draft_number) is int and draft_number>0 else None,
-                senior=(AUDIT or "ready") if senior.limits() else "off",reviews=reviewed)
+                senior=status if senior.limits() else "off",reviews=reviewed,cycle=cycle,
+                model=senior.LABELS.get(model,""),requestedModel=senior.LABELS.get(senior.configured(),""))
 
 
 def summary(data):
+    cycle=data.get("cycle",{})
+    progress=sum(s["state"]=="done" for s in cycle.get("steps",[]))
+    info={"review":"Ожидается независимая проверка черновика.",
+          "running":"Этапы выполняются.","blocked":"Есть препятствие, подробности в мониторе.",
+          "retry":"Ожидается повторная проверка.","sync":"Ожидается совпадение плана и версии сервера."}
     return ("Очередь "+("на паузе" if data["paused"] else "включена")+
             ". Исполнители %d/%d. Выполняется операций %d, в очереди %d. " %
             (data["workers"],data["capacity"],len(data["active"]),data["queued"])+
             ("Серверная разработка разрешена. " if data["development"] else "Разработка приостановлена или недоступна. ")+
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
-            "GPT-5.4 · "+("выключен" if data["senior"]=="off" else
+            ("Разработка · %d из %d этапов на этой версии. " % (progress,len(cycle.get("steps",[]))))+
+            ("Очередь · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            info.get(cycle.get("reason"),"Нет готовых шагов.")+" "+
+            (data.get("model") or data.get("requestedModel") or "Советник")+" · "+("выключен" if data["senior"]=="off" else
             "статус "+data["senior"]+", рекомендаций за всё время "+str(data["reviews"]))+
             ". Подробности в «Мониторинге процессов». Чат и фоновые исполнители работают отдельно.")
 
