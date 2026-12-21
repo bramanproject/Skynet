@@ -32,3 +32,25 @@ class Briefs(unittest.TestCase):
         self.assertEqual(briefs.current(data, "rev", plan=cached), [])
         fresh = dict(tasks=[dict(tasks[0], status="done"), *tasks[1:]])
         self.assertEqual(briefs.current(data, "rev", plan=fresh), saved[1:])
+
+    def test_replay_uses_live_priority_once_per_task(self):
+        routes, engineering, media = briefs.SCOPES
+        tasks = [dict(id=k, source="chat", priority="urgent", status="doing")
+                 for k in (engineering, media, routes)]
+        tasks[1]["priority"] = "direct"
+        saved = [briefs.prepare((k, "r")) for k in briefs.SCOPES]
+        data = dict(enabled=True, revision="r", briefs=saved + saved)
+        result = briefs.current(data, "r", plan=dict(tasks=tasks))
+        self.assertEqual(result, [saved[2], saved[1], saved[0]])
+        self.assertEqual(data["briefs"], saved + saved)
+
+    def test_bad_cache_item_does_not_hide_an_independent_brief(self):
+        tasks = [dict(id=k, source="chat", priority="direct", status="planned")
+                 for k in briefs.SCOPES]
+        one, two, three = [briefs.prepare((k, "r")) for k in briefs.SCOPES]
+        data = dict(enabled=True, revision="r")
+        for broken in (None, [], {"id": []}, dict(one, goal="changed")):
+            data["briefs"] = [broken, dict(two, revision="old"), three]
+            self.assertEqual(briefs.current(data, "r", plan=dict(tasks=tasks)), [three])
+        data["briefs"] = None
+        self.assertEqual(briefs.current(data, "r", plan=dict(tasks=tasks)), [])
