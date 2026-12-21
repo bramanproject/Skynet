@@ -76,8 +76,11 @@ def ask(store, settings, job):
         raise ValueError("Invalid private question")
     messages = [{"role":"system", "content":context(store,owner)}]
     task = payload.get("owner_task")
-    snapshot = mission.plan_snapshot(owner_plan.current())
-    _, plan = snapshot
+    data = owner_plan.current()
+    if task and (not data or getattr(data, "cached", False)):
+        return "Нет актуального плана для разбора. Дождись обновления /agenda и повтори поручение."
+    snapshot = mission.plan_snapshot(data)
+    version, plan = snapshot
     if not task and mission.identity_question(question):
         if store.is_paused():
             raise RuntimeError("Private chat disabled")
@@ -199,7 +202,7 @@ def ask(store, settings, job):
             header = (f"Разбор поручения #{job['id']} · {task}\n"
                       f"Чтобы добавить в приватный план GitHub, отправь /approve {job['id']} краткое название. "
                       "В план попадут название, приоритет и служебные поля.\n\n")
-            return with_receipt(answer, header)
+            return owner_plan.ReviewedTask(with_receipt(answer, header), version)
         return with_receipt(answer)
     except RuntimeError:
         if (fallback or receipts) and store.chat_access(owner) and not store.is_paused():

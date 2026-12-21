@@ -3,7 +3,7 @@ import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from skynet_runtime import owner_plan as plan
+from skynet_runtime import mission, owner_plan as plan
 
 
 class PlanTests(unittest.TestCase):
@@ -297,7 +297,7 @@ class OwnerQueueIntegration(unittest.TestCase):
             raise TimeoutError
 
         with patch.object(plan, "_request", side_effect=upstream):
-            result = plan._publish(task, store=self.db)
+            result = plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex())
             self.assertIn("уже", result)
             self.assertIn("нужно решение", result)
             self.assertEqual(methods, ["GET", "POST", "GET"])
@@ -326,10 +326,10 @@ class OwnerQueueIntegration(unittest.TestCase):
                 with patch.object(plan, "_request", side_effect=[
                         json.loads(json.dumps(self.data)), TimeoutError(), verify]) as api:
                     if outcome == "conflict":
-                        self.assertIn("не совпадает", plan._publish(task, store=self.db))
+                        self.assertIn("не совпадает", plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex()))
                     else:
                         with self.assertRaises(OSError):
-                            plan._publish(task, store=self.db)
+                            plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex())
                         self.assertEqual(plan.current()["tasks"], self.data["tasks"])
                     self.assertEqual([c.args[0] for c in api.call_args_list], ["GET", "POST", "GET"])
 
@@ -369,7 +369,7 @@ class OwnerQueueIntegration(unittest.TestCase):
 
         with patch.object(plan, "_request", side_effect=upstream):
             with self.assertLogs("skynet", level="WARNING"):
-                self.assertIn("добавлено", plan._publish(task, store=self.db))
+                self.assertIn("добавлено", plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex()))
             stamp = plan.current().stamp
             self.assertEqual(self.cache_record(), previous)
             self.assertEqual(plan.current()["tasks"][-1], task)

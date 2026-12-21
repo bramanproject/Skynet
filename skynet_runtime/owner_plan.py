@@ -23,6 +23,14 @@ _next = 0
 _remote = None
 
 
+class ReviewedTask(str):
+    """Carry local metadata through the worker without including it in the reply."""
+    def __new__(cls, reply, version):
+        result = super().__new__(cls, reply)
+        result.plan_version = version.hex()
+        return result
+
+
 def checked(data):
     if not isinstance(data, dict) or not isinstance(data.get("priorities"), dict) or not isinstance(data.get("reviews"), list):
         raise ValueError
@@ -244,12 +252,19 @@ def _existing_approval(store, sha, data, task):
     return None
 
 
-def _publish(task, *, store=None):
+def _publish(task, *, store=None, reviewed_plan=None):
     with _LOCK:
         sha, data = _read()
         existing = _existing_approval(store, sha, data, task)
         if existing:
             return existing
+        # Resolve a lost acknowledgement first. Only a new write requires
+        # the reviewed content on the exact HEAD used for expectedHeadOid.
+        from .mission import plan_version
+        if reviewed_plan != plan_version(data).hex():
+            _remember(store, sha, data)
+            return ("План изменился или версия разбора неизвестна. Записи не было. "
+                    "Проверь /agenda и заново отправь поручение на разбор.")
         from .release import MUTATION
         data.setdefault("tasks",[]).append(task)
         raw = json.dumps(checked(data), ensure_ascii=False, indent=2).encode()
@@ -294,12 +309,14 @@ def handle(store, settings, owner, text):
     with store._db_lock:
         row = store.db.execute("SELECT priority,payload FROM jobs WHERE id=? AND owner_telegram_user_id=? AND kind='deepseek_chat' AND status='done' AND result LIKE ?",
                                (n,owner,f"Разбор поручения #{n} · %")).fetchone()
-    if not row or {0:"срочно",10:"обычно",300:"позже"}.get(row[0],"") != json.loads(row[1]).get("owner_task") or row[0] not in (0,10,300):
+    payload = json.loads(row[1]) if row else {}
+    if not row or row[0] not in (0,10,300) or {0:"срочно",10:"обычно",300:"позже"}[row[0]] != payload.get("owner_task"):
         return "Нужен завершённый разбор поручения. Проверь /tasks."
     if not enabled():
         return "Нет подключения к рабочей ветке GitHub."
     try:
         return _publish(dict(id=f"tg-{n}",title=match[2].strip(),source="telegram",section="tg",
-                             priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"), store=store)
+                             priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"),
+                        store=store, reviewed_plan=payload.get("reviewed_plan"))
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
         return "Запись не подтверждена. Проверь /agenda и повтори с тем же номером."

@@ -1074,6 +1074,17 @@ class Store:
                 if row is None:
                     self.db.commit()
                     return False
+                if row["kind"] == "deepseek_chat" and status == "done":
+                    from .owner_plan import ReviewedTask
+                    # Only the local analysis can supply a version. Commit it with
+                    # the result and outbox under the same lease, never in the reply.
+                    fields = json.loads(row["payload"])
+                    if isinstance(fields, dict) and ("reviewed_plan" in fields or isinstance(result, ReviewedTask)):
+                        fields.pop("reviewed_plan", None)
+                        if isinstance(result, ReviewedTask):
+                            fields["reviewed_plan"] = result.plan_version
+                        self.db.execute("UPDATE jobs SET payload=? WHERE id=?",
+                                        (json.dumps(fields, ensure_ascii=False), job_id))
                 self.db.execute("UPDATE jobs SET status=?,finished_at=?,result=?,error=? WHERE id=?",
                                 (status, now, result, error, job_id))
                 self._queue_job_notifications(row, status, result, allowed_owners, now)

@@ -78,10 +78,13 @@ def plan_facts(data):
     return facts
 
 
+def plan_version(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+
+
 def plan_snapshot(data):
     """Keep the fingerprint local. Only the redacted facts belong in a prompt."""
-    version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
-    return version, plan_facts(data)
+    return plan_version(data), plan_facts(data)
 
 
 def current_plan():

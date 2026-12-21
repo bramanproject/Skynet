@@ -307,7 +307,9 @@ class Chat(unittest.TestCase):
         self.send("Задача: Проверь источники для учебного проекта", 2)
         self.send("Срочно", 3)
         job = self.store.next_job()
-        result = self.agent.run_job(job)
+        repo = {"sha":"a"*40, "plan":dict(priorities={"desk":"long"}, reviews=[], tasks=[])}
+        with patch.object(plan, "_remote", repo["plan"]):
+            result = self.agent.run_job(job)
         self.assertIn("15/15", result)
         self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
         self.assertEqual(self.conn.request.call_count, 1)
@@ -316,7 +318,6 @@ class Chat(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.bot.store = self.store
         cmd = f"/approve {job['id']} Проверка поиска"
-        repo = {"sha":"a"*40, "plan":dict(priorities={}, reviews=[], tasks=[])}
         attempts = []
 
         def request(method, url, body=None):
@@ -332,7 +333,8 @@ class Chat(unittest.TestCase):
             attempts.append(repo["sha"])
             if len(attempts) == 1:
                 repo["sha"] = "b"*40
-                repo["plan"]["priorities"]["desk"] = "long"
+                # Unrelated commit, identical plan despite JSON key order.
+                repo["plan"] = dict(reversed(list(repo["plan"].items())))
                 return {"errors":[{"message":"conflict"}]}
             repo.update(sha="c"*40, plan=data)
             return {"data":{"createCommitOnBranch":{"commit":{"oid":repo["sha"]}}}}
@@ -353,6 +355,93 @@ class Chat(unittest.TestCase):
             task, = plan.current()["tasks"]
             self.assertEqual(task, dict(id=f"tg-{job['id']}", source="telegram", section="tg",
                                         title="Проверка поиска", priority="urgent", status="planned"))
+
+    def test_approve_after_restart_checks_hidden_changes_before_post(self):
+        from skynet_runtime import owner_plan as plan, mission
+        self.send("/ai on")
+        self.send("Задача: Проверить макет", 2)
+        self.send("Обычно", 3)
+        job = self.store.next_job()
+        original = dict(priorities={}, reviews=[], tasks=[
+            dict(id="site-1", source="site", priority="normal", status="doing",
+                 title="Макет", check="private-old")])
+        with patch.object(plan, "_remote", original):
+            result = self.agent.run_job(job)
+        self.assertIn("/approve", result)
+        self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
+        self.store.close()
+        self.store = Store(self.store.path)
+        self.addCleanup(self.store.close)
+        self.bot.store = self.store
+        version = mission.plan_version(original).hex()
+        payload, reply = self.store.db.execute("SELECT payload,result FROM jobs WHERE id=?", (job["id"],)).fetchone()
+        self.assertEqual(json.loads(payload)["reviewed_plan"], version)
+        self.assertNotIn("private-", payload)
+        self.assertNotIn(version, reply + self.conn.request.call_args.args[2].decode())
+        latest = json.loads(json.dumps(original))
+        latest["tasks"][0]["check"] = "private-new"
+        self.assertEqual(mission.plan_facts(original), mission.plan_facts(latest))
+        with patch.object(plan, "enabled", return_value=True), patch.object(
+                plan, "_remote", original), patch.object(plan, "_read",
+                return_value=("b"*40, latest)), patch.object(plan, "_request") as post:
+            self.send(f"/approve {job['id']} Проверка макета", 4)
+            post.assert_not_called()
+            self.assertEqual(plan.current(), latest)
+            answer = self.bot.send.call_args.args[1]
+            self.assertIn("изменился", answer)
+            self.assertNotIn("private-", answer + result)
+            self.assertEqual(self.conn.request.call_count, 1)
+
+    def test_cached_plan_does_not_start_an_approvable_review(self):
+        from skynet_runtime import owner_plan as plan
+        self.send("/ai on")
+        self.send("Задача: Сверить макет", 2)
+        self.send("Срочно", 3)
+        cached = plan._Plan(dict(tasks=[], reviews=[], priorities={}), self.store.now(), True)
+        with patch.object(plan, "_remote", cached):
+            answer = self.agent.run_job(self.store.next_job())
+        self.conn.request.assert_not_called()
+        self.assertIn("/agenda", answer)
+        self.assertNotIn("/approve", answer)
+
+    def test_review_version_rolls_back_with_failed_notification(self):
+        import sqlite3
+        self.send("/ai on")
+        self.send("Задача: Проверить макет", 2)
+        self.send("Обычно", 3)
+        job = self.store.next_job()
+        result = self.agent.run_job(job)
+        self.assertIn("/approve", result)
+        with patch.object(self.store, "_queue_job_notifications", side_effect=sqlite3.IntegrityError):
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.store.finish_job(job["id"], result, job["lease_generation"], {42})
+        row = self.store.db.execute("SELECT status,payload FROM jobs WHERE id=?", (job["id"],)).fetchone()
+        self.assertEqual(row["status"], "running")
+        self.assertNotIn("reviewed_plan", json.loads(row["payload"]))
+        self.assertFalse(self.store.finish_job(job["id"], result, job["lease_generation"]+1, {42}))
+        self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
+        self.assertEqual(self.conn.request.call_count, 1)
+
+    def test_plain_reply_cannot_supply_approval_version(self):
+        from skynet_runtime import owner_plan as plan, mission
+        self.send("/ai on")
+        data = dict(priorities={}, tasks=[], reviews=[])
+        n = self.store.enqueue("deepseek_chat", dict(owner_task="обычно", telegram_user_id=42,
+            telegram_chat_id=42, reviewed_plan=mission.plan_version(data).hex()), priority=10)
+        job = self.store.next_job()
+        reply = f"Разбор поручения #{n} · обычно"
+        self.assertTrue(self.store.finish_job(n, reply, job["lease_generation"], {42}))
+        with patch.object(plan, "enabled", return_value=True), patch.object(
+                plan, "_remote", None), patch.object(plan, "_read",
+                return_value=("b"*40, data)), patch.object(plan, "_request") as post:
+            self.send(f"/approve {n} Проверка макета", 2)
+            post.assert_not_called()
+            self.assertIn("неизвестна", self.bot.send.call_args.args[1])
+            data["tasks"].append(dict(id=f"tg-{n}", title="Проверка макета", source="telegram",
+                                      section="tg", priority="normal", status="done"))
+            self.send(f"/approve {n} Проверка макета", 3)
+            self.assertIn("уже", self.bot.send.call_args.args[1])
+            post.assert_not_called()
 
     def test_changed_criterion_with_identical_summary_cannot_be_approved(self):
         from skynet_runtime import mission, owner_plan
