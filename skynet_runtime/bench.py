@@ -1,0 +1,150 @@
+"""Deterministic offline benchmarks. No executable content is accepted from a model."""
+from functools import lru_cache
+from itertools import product
+from statistics import median
+from random import Random
+from math import isfinite
+
+QUEUE = "queue"
+SYNC = "drift"
+GOALS = {
+    QUEUE: "Порядок готовых этапов равного приоритета. Уменьшить среднее время до результатов без роста общего времени. Меньше потери лучше. Методы FIFO, shortest, critical, unlock и forecast (прогноз длительности с проверкой по сравнению с FIFO). Первая метрика — полное время, вторая — сумма времён завершения. Риск задержки длинной цепочки.",
+    SYNC: "Отличить постепенный дрейф звука от постоянного смещения, ступени и одиночного выброса. Методы endpoints, thirds, pairs. Первое число потерь — ложные тревоги, второе — пропуски. Минимизировать оба."
+}
+METHODS = {QUEUE: ("FIFO","shortest","critical","unlock","forecast"), SYNC: ("endpoints","thirds","pairs")}
+RISKS = {QUEUE: ("starvation","long_chain","burst","tie"), SYNC: ("outlier","step","jitter","rate")}
+
+
+def order(names,graph,costs,method):
+    """Reorder only jobs that are already runnable, never add a job."""
+    if method=="FIFO":
+        return list(names)
+    if method not in METHODS[QUEUE]:
+        raise ValueError
+    @lru_cache(None)
+    def rank(n):
+        return costs[n]+max((rank(k) for k,v in graph.items() if n in v),default=0)
+    def key(n):
+        if method=="shortest":
+            return costs[n]
+        if method=="critical":
+            return -rank(n)
+        return -sum(n in deps for deps in graph.values()),costs[n]
+    return sorted(names,key=key)
+
+
+def forecast(graph,costs,slots):
+    metrics={k:simulate(graph,costs,slots,k) for k in METHODS[QUEUE][:-1]}
+    return best(QUEUE,metrics)
+
+
+def simulate(graph,costs,slots,method):
+    now=0
+    started=set()
+    done={}
+    running={}
+    while len(done)<len(graph):
+        free=[k for k,deps in graph.items() if k not in started and all(d in done for d in deps)]
+        for k in order(free,graph,costs,method)[:slots-len(running)]:
+            started.add(k)
+            running[k]=now+costs[k]
+        if not running:
+            raise ValueError("dependency cycle")
+        now=min(running.values())
+        for k in list(running):
+            if running[k]==now:
+                done[k]=running.pop(k)
+    return now,sum(done.values())
+
+
+def drift(speech,motion,fps,method):
+    """Estimate change over the entire span in units of nominal frame intervals."""
+    if (method not in METHODS[SYNC] or type(fps) not in (int,float) or not 1<=fps<=240
+        or len(speech)!=len(motion) or not 9<=len(speech)<=200
+        or any(not all(type(x) in (int,float) and isfinite(x) and 0<=x<=86400000 for x in seq)
+               or any(b-a<1 for a,b in zip(seq,seq[1:])) for seq in (speech,motion))):
+        raise ValueError("invalid markers")
+    offsets=[(b-a)*fps/1000 for a,b in zip(speech,motion)]
+    xs=[(t-speech[0])/(speech[-1]-speech[0]) for t in speech]
+    n=len(xs)
+    if method=="endpoints":
+        return offsets[-1]-offsets[0]
+    if method=="thirds":
+        k=n//3
+        return (median(offsets[-k:])-median(offsets[:k]))/(median(xs[-k:])-median(xs[:k]))
+    slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
+                 for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
+    intercept=median(y-slope*x for x,y in zip(xs,offsets))
+    residual=median(abs(y-intercept-slope*x) for x,y in zip(xs,offsets))
+    return slope if residual<=.095 else 0.
+
+
+def samples(split):
+    rng=Random(251+split)
+    for fps,kind,sign in product((24,25,30,50,60,24000/1001,30000/1001,60000/1001),
+                                ("flat","step","spike","linear","linear_spike","noise"),(-1,1)):
+        n=(13,17,23)[split%3]
+        speech=[round(200*(i+1)+rng.uniform(-30,30)) for i in range(n)]
+        offset=rng.uniform(-1.5,1.5)
+        truth=kind.startswith("linear")
+        spike=rng.choice((0,n//2,n-1))
+        amplitude=sign*rng.uniform(.72,1.6)
+        motion=[]
+        for i,t in enumerate(speech):
+            x=(t-speech[0])/(speech[-1]-speech[0])
+            y=offset+rng.uniform(-.04,.04)
+            if truth:
+                y+=amplitude*x
+            if kind=="step" and i>=n//2:
+                y+=amplitude
+            if kind.endswith("spike") and i==spike:
+                y+=sign*1.2
+            if kind=="noise":
+                y+=rng.uniform(-.18,.18)
+            motion.append(round(t+y*1000/fps))
+        yield speech,motion,fps,truth
+
+
+@lru_cache(maxsize=24)
+def score(area,method,split):
+    if area not in GOALS or method not in METHODS[area] or not 0<=split<=7:
+        raise ValueError
+    if area==SYNC:
+        fp=fn=0
+        for speech,motion,rate,truth in samples(split):
+            result=abs(drift(speech,motion,rate,method))>.5
+            fp+=result and not truth
+            fn+=truth and not result
+        return fp,fn
+    rng=Random(109+split)
+    error=Random(1357+split)
+    wall=completion=0
+    for i in range(48):
+        graph={j:tuple(k for k in range(j) if rng.random()<.09) for j in range(14)}
+        costs={j:rng.choice((1,2,4,30,60)) for j in graph}
+        predicted={j:max(1,round(v*error.uniform(.85,1.15))) for j,v in costs.items()}
+        policy=forecast(graph,predicted,2+i%5) if method=="forecast" else method
+        elapsed,total=simulate(graph,costs,2+i%5,policy)
+        wall+=elapsed
+        completion+=total
+    return wall,completion
+
+
+def best(area,rows):
+    first=METHODS[area][0]
+    eligible=[k for k in rows if all(x<=y for x,y in zip(rows[k],rows[first]))]
+    return min(eligible,key=lambda k:sum(rows[k]))
+
+
+def validate(area,method):
+    """Never promote a trade-off or fit on the reserved evaluation sets."""
+    first=METHODS[area][0]
+    rows=[]
+    for split in (5,6,7):
+        before=score(area,first,split)
+        after=score(area,method,split)
+        rows.append((before,after))
+    accepted=all(sum(y)<sum(x) and all(b<=a for a,b in zip(x,y)) for x,y in rows)
+    return dict(accepted=accepted,method=method,checks=(96 if area==SYNC else 48)*len(rows),
+                before=[sum(x[i] for x,y in rows) for i in range(2)],
+                after=[sum(y[i] for x,y in rows) for i in range(2)])

@@ -23,8 +23,11 @@ NAMES = {
     "github":"Сверка GitHub", "review":"Советник · проверка кода",
     "loop":"Советник · диагностика", "pilot":"Подготовка PR",
     "media":"Липсинк · испытания", "classifier":"Обучение классификатора",
-    "scheduler":"Советник · устойчивость очереди", "matrix":"Испытания переходов",
-    "generate":"Генерация теста очереди", "publish":"Черновик теста в GitHub",
+    "quality":"Оценка доставки диалогов", "hypothesis":"DeepSeek · гипотеза", "challenge":"DeepSeek · критика", "resolve":"Astra · разбор противоречия",
+    "verify":"DeepSeek · проверка совета", "benchmark":"Сравнение вариантов", "validate":"Независимое испытание",
+    "queue":"Оптимизация очерёдности", "drift":"Поиск постепенного рассинхрона",
+    "matrix":"Испытания переходов",
+    "generate":"Подготовка функции дрейфа", "publish":"Черновик детектора в GitHub",
     "checks":"Проверка CI черновика", "handoff":"Отчёт по черновику",
     "isolation":"Проверка путей и веток", "routing":"Актуальность маршрутов",
     "identity":"Изменение критерия плана",
@@ -113,21 +116,28 @@ def snapshot(store,settings=None):
     recent.sort(key=lambda x:x["at"],reverse=True)
     workers=sum(t.name.startswith("skynet-worker-") and t.is_alive() for t in threading.enumerate())
     cycle=autonomy.VIEW
-    audit=next((s for s in cycle["steps"] if s["code"]=="scheduler"),{})
-    model=senior.USED or audit.get("model")
-    status=AUDIT or ("queued" if model else audit.get("detail") or "ready")
+    from . import council
+    labs=[council.snapshot(store,k) for k in council.LABEL]
+    quality=autonomy.read(store,"plan:quality")
+    with store._db_lock:
+        saved=store.db.execute("SELECT value FROM settings WHERE key='council:last-model'").fetchone()
+        if not saved:
+            saved=store.db.execute("SELECT value FROM settings WHERE key GLOB 'senior:*:model' ORDER BY rowid DESC LIMIT 1").fetchone()
+    model=senior.USED or (saved[0] if saved else "")
+    status=AUDIT or ("queued" if model else "ready")
     return dict(at=now(),sha=director_core.installed_revision()[:12],paused=paused,
                 development=allowed and not paused,workers=workers,capacity=WORKER_COUNT,
                 queued=queued,leased=leased,active=active,recent=recent[:60],pilot=stage,
                 pr=number if type(number) is int and number>0 else None,
                 draft=draft_state,draftPR=draft_number if type(draft_number) is int and draft_number>0 else None,
-                senior=status if senior.limits() else "off",reviews=reviewed,cycle=cycle,
+                senior=status if senior.limits() else "off",reviews=reviewed,cycle=cycle,quality={k:quality[k] for k in ("total","delivered","failed","positive","negative","at") if k in quality},labs=[x for x in labs if x],
                 model=senior.LABELS.get(model,""),requestedModel=senior.LABELS.get(senior.configured(),""))
 
 
 def summary(data):
     cycle=data.get("cycle",{})
     progress=sum(s["state"]=="done" for s in cycle.get("steps",[]))
+    labs=data.get("labs",[])
     info={"review":"Ожидается независимая проверка черновика.",
           "running":"Этапы выполняются.","blocked":"Есть препятствие, подробности в мониторе.",
           "retry":"Ожидается повторная проверка.","sync":"Ожидается совпадение плана и версии сервера."}
@@ -138,7 +148,8 @@ def summary(data):
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
             ("Разработка · %d из %d этапов на этой версии. " % (progress,len(cycle.get("steps",[]))))+
-            ("Очередь · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Детектор дрейфа · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Завершено экспериментов с моделями · %d. " % sum(x["phase"]=="complete" for x in labs))+
             info.get(cycle.get("reason"),"Нет готовых шагов.")+" "+
             (data.get("model") or data.get("requestedModel") or "Советник")+" · "+("выключен" if data["senior"]=="off" else
             "статус "+data["senior"]+", рекомендаций за всё время "+str(data["reviews"]))+

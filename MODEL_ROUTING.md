@@ -1,5 +1,11 @@
 # Model routing policy — owner decision 17.12.2026
 
+## 21 декабря · Приоритет автономной разработки
+
+В autonomy-20261221 и media-20261221 сначала исполняются локальные испытания. DeepSeek предлагает гипотезу, затем критикует её на второй выборке. Для Astra нужны две проверенные записи и нерешённое противоречие. При обращении за старшим мнением DeepSeek отдельно выбирает способ проверить совет. Только численные результаты независимых испытаний допускают изменение порядка готовых шагов и изолированный черновик. Применение на видео и включение кода из PR в сервер требуют отдельной проверки.
+
+У каждой темы есть запись в SQLite, включающая измерения, риски и продолжение. Внешним моделям доступны только обезличенные описания методов и результаты экспериментов. Изменение исходных условий требует нового испытания. Повтор при потере ответа платного API не автоматический. Общие лимиты сохранены. Личный чат и его бюджет отделены. Остановка разработки сохраняет очередь.
+
 ## Goal
 Keep recurring cost close to zero without pretending the ChatGPT Free web session is a callable server API. Use deterministic Python wherever a language model adds no value. Use free/open-weight inference only when a reliable provider or local runtime is available and the task is suitable. Escalate to paid OpenAI models only when the expected quality benefit justifies the cost.
 

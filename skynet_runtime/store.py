@@ -1097,6 +1097,9 @@ class Store:
                                 (status, now, result, error, job_id))
                 self._queue_job_notifications(row, status, result, allowed_owners, now)
                 self.db.commit()
+                if row["kind"]=="deepseek_chat":
+                    from .dev_engine import WAKE
+                    WAKE.set()
                 return True
             except Exception:
                 self.db.rollback()
@@ -1392,6 +1395,8 @@ class Store:
         with self._db_lock:
             self.db.execute("INSERT INTO settings(key,value) VALUES('paused',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",('1' if paused else '0',)); self.db.commit()
         self.wake_workers()
+        from .dev_engine import WAKE
+        WAKE.set()
     def close(self): self.db.close()
 
     def set_diary_counts(self, owner, post, values):

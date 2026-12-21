@@ -7,7 +7,7 @@ import logging
 import os
 import re
 import time
-from . import owner_cycle, owner_plan, senior
+from . import owner_cycle, owner_plan
 from .director_core import _BRANCH, _REPO, installed_revision
 from .release import MUTATION
 
@@ -122,14 +122,10 @@ def pilot(store,owner):
     LOG.info("DirectorPR v1 stage=opened pr=%d sha=%s",n,oid)
     owner_cycle.put(store,"director-cadence-v1","report","Разработка · липсинк",
         f"Открыт черновик https://github.com/{_REPO}/pull/{n} · {oid[:12]}. Ожидается CI и независимая проверка.")
-    if policy(store,owner):
-        senior.review(store,"review",PATCH)
 
 
 def monitor(store,settings):
-    from . import development
     owner,=settings.telegram_allowed_user_ids
-    previous=last_signal=None
     while True:
         try:
             if not store.is_paused() and policy(store,owner) and owner_plan.enabled():
@@ -146,15 +142,6 @@ def monitor(store,settings):
                             "Создание PR не подтверждено · "+reason+". Нужна сверка GitHub через ChatGPT. Повторной записи нет.")
                     else:
                         LOG.warning("Director cycle deferred type=%s",type(error).__name__)
-                with store._db_lock:
-                    row=store.db.execute("SELECT value FROM settings WHERE key=?",(development.KEY,)).fetchone()
-                signal=json.loads(row[0]) if row else {}
-                rec=signal.get("record",{})
-                if rec.get("sha")==installed_revision() and signal.get("mentor_at")!=last_signal:
-                    last_signal=signal["mentor_at"]
-                    if policy(store,owner):
-                        senior.repeated(store,rec.get("mentor"),previous)
-                    previous=rec.get("mentor")
             else:
                 LOG.info("DirectorPolicy v1 sha=%s mode=stop",installed_revision())
         except Exception as error:

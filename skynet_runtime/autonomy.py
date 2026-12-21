@@ -7,20 +7,20 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import department_briefs as briefs, director_pr as pr, mission, owner_plan, processes, senior
+from . import department_briefs as briefs, director_pr as pr, mission, owner_plan, processes, senior, bench, council
 
 LOG = logging.getLogger("skynet")
 TASK = "autonomy-20261221"
-BRANCH = "director/queue-recovery-v1"
-PATH = "tests/test_generated_queue_recovery.py"
-DRAFT = "engineering:queue-draft-v1"
+BRANCH = "director/drift-detector-v1"
+PATH = "pilots/drift_detector.py"
+DRAFT = "engineering:drift-draft-v1"
 GRAPH = {
-    "matrix": (TASK, ()), "scheduler": (TASK, ()),
-    "generate": (TASK, ("matrix",)), "publish": (TASK, ("generate",)),
-    "checks": (TASK, ("publish",)), "handoff": (TASK, ("checks",)),
+    "matrix": (TASK, ()), "queue": (TASK, ("matrix",)),
     "isolation": ("parallel-20261221", ()), "routing": ("routes-20261221", ()),
     "identity": ("mission-20261221", ()), "classifier": ("chat-control-20261220", ()),
-    "media": (pr.TASK, ()),
+    "quality": ("chat-control-20261220", ()), "media": (pr.TASK, ()), "drift": (pr.TASK, ("media",)),
+    "generate": (pr.TASK, ("drift",)), "publish": (pr.TASK, ("generate",)),
+    "checks": (pr.TASK, ("publish",)), "handoff": (pr.TASK, ("checks",)),
 }
 VIEW = {"steps": [], "reason": "sync"}
 
@@ -48,24 +48,35 @@ def vectors():
 
 
 def generate():
-    rows = vectors()
-    body = '''import unittest
-from skynet_runtime.autonomy import ready
+    # Fixed, inert source only. No model strings, uploaded data or shell.
+    module="""from skynet_runtime.bench import drift
 
 
-class QueueRecovery(unittest.TestCase):
-    def test_fork_join_recovery(self):
-        graph = {0: (), 1: (), 2: (0, 1)}
-        states = ("new", "running", "done", "blocked", "retry")
-        cases = [
-''' + "".join("            %s,\n" % (row,) for row in rows) + '''        ]
-        for a, b, c, paused, mask in cases:
-            with self.subTest(snapshot=(a, b, c), paused=paused):
-                state = {0: states[a], 1: states[b], 2: states[c]}
-                self.assertEqual(ready(graph, state, paused), [i for i in graph if mask & (1 << i)])
-'''
-    ast.parse(body)
-    return body
+def inspect_markers(speech, motion, fps):
+    change = drift(speech, motion, fps, "pairs")
+    return {"drift_frames": change, "progressive": abs(change) > 0.5}
+"""
+    test="""import unittest
+from pilots.drift_detector import inspect_markers
+
+
+class FractionalDrift(unittest.TestCase):
+    def test_independent_series(self):
+        for fps in (24000/1001, 30000/1001, 60000/1001, 120):
+            for sign in (-1, 1):
+                for size in (11, 19, 31):
+                    speech = [250*i for i in range(1, size+1)]
+                    for gradual in (True, False):
+                        motion = [round(t + (1.2 + sign * i/(size-1)*gradual) * 1000/fps)
+                                  for i, t in enumerate(speech)]
+                        motion[1] += 1.1 * 1000/fps
+                        result = inspect_markers(speech, motion, fps)
+                        self.assertEqual(result["progressive"], gradual)
+                        self.assertAlmostEqual(result["drift_frames"], sign*gradual, delta=.2)
+"""
+    ast.parse(module)
+    ast.parse(test)
+    return {PATH:module, "tests/test_generated_drift.py":test}
 
 
 def read(store, key):
@@ -96,7 +107,7 @@ def active(store, owner, revision):
 def proposal(store, revision, guard):
     def fresh():
         sha,plan = owner_plan._read()
-        if sha != revision or TASK not in tasks(plan) or not guard():
+        if sha != revision or pr.TASK not in tasks(plan) or not guard():
             raise PermissionError
     old = read(store, DRAFT)
     if old.get("stage") == "opened":
@@ -109,6 +120,10 @@ def proposal(store, revision, guard):
                 save(store,DRAFT,**dict(old,stage="opened",number=prs[0]["number"]))
                 return "done"
         return "uncertain"
+    evidence=council.snapshot(store,bench.SYNC)
+    if (evidence.get("decision")!="tested" or evidence.get("phase")!="complete"
+            or evidence["result"]["method"]!="pairs" or not bench.validate(bench.SYNC,"pairs")["accepted"]):
+        return "hold"
     body = generate()
     fresh()
     with store._db_lock, store.db:
@@ -120,20 +135,20 @@ def proposal(store, revision, guard):
         return "uncertain"
     fresh()
     change = dict(branch=dict(repositoryNameWithOwner=pr._REPO,branchName=BRANCH),expectedHeadOid=revision,
-                  message=dict(headline="Check queue recovery against fork and join cases"),
-                  fileChanges=dict(additions=[dict(path=PATH,contents=base64.b64encode(body.encode()).decode())]))
+                  message=dict(headline="Add an isolated gradual drift detector with independent fractional-rate cases"),
+                  fileChanges=dict(additions=[dict(path=path,contents=base64.b64encode(source.encode()).decode()) for path,source in body.items()]))
     oid = pr.github("POST","/graphql",dict(query=pr.MUTATION,variables=dict(input=change)))["data"]["createCommitOnBranch"]["commit"]["oid"]
     if not pr.re.fullmatch("[0-9a-f]{40}",oid) or oid==revision:
         return "uncertain"
     save(store,DRAFT,stage="committed",base=revision,head=oid)
     fresh()
     draft = pr.github("POST",pr.ROOT+"/pulls",dict(base=pr._BRANCH,head=BRANCH,draft=True,
-        title="Director · recovery and independent progress of the queue",
-        body="250 synthetic cases. Tests only. Review before integration."))
+        title="Director · distinguish gradual drift from constant lip-sync offset",
+        body="Isolated marker analysis and regression tests. No external media or runtime activation."))
     if not match(draft,oid,revision):
         return "uncertain"
     save(store,DRAFT,stage="opened",base=revision,head=oid,number=draft["number"])
-    LOG.info("QueueDraft v1 pr=%d sha=%s cases=250",draft["number"],oid)
+    LOG.info("DriftDraft v1 pr=%d sha=%s cases=48",draft["number"],oid)
     return "done"
 
 
@@ -176,7 +191,7 @@ def experiment(name, revision):
         return len(vectors())
     if name=="generate":
         generate()
-        return 250
+        return 2
     if name=="routing":
         key=GRAPH[name][0]
         plan=owner_plan._Plan(dict(tasks=[dict(id=key,source="chat",priority="direct",status="doing")]),"",True)
@@ -196,28 +211,42 @@ def experiment(name, revision):
             raise ValueError
         return 2
     if name=="isolation":
+        from pathlib import Path
         from . import dev_engine
+        # Compare the two independently generated files in this installation.
+        tests=Path(__file__).resolve().parents[1]/"tests"
+        if not (tests/"test_generated_queue_recovery.py").is_file():
+            raise ValueError
+        if (tests/"test_generated_sync_boundaries.py").read_text()!=dev_engine.candidate(dev_engine.media()):
+            raise ValueError
         if len({pr.PATH,dev_engine.PATH,PATH})!=3 or len({pr._BRANCH,pr.BRANCH,dev_engine.BRANCH,BRANCH})!=4:
             raise ValueError
-        return 2
+        return 4
     raise ValueError
 
 
 def execute(store, owner, revision, name, task):
     from . import dev_engine
     def guard():
-        return active(store,owner,revision).get(task["id"])==task
+        return (active(store,owner,revision).get(task["id"])==task and
+                (name not in bench.GOALS or getattr(owner_plan.current(),"revision",None)==revision))
+    if name in bench.GOALS and getattr(owner_plan.current(),"revision",None)!=revision:
+        return "changed",0
     if not guard():
         return "stale",0
-    if name=="scheduler":
-        result=senior.review(store,name,senior.SPEC,guard)
-        return ("done" if result=="queued" else result),0
+    if name in bench.GOALS:
+        with processes.track(name) as event:
+            code,count=council.run(store,name,guard)
+            event.update(status="done" if code=="done" else "blocked",checks=count)
+            return code,count
     if name in ("classifier","media"):
         dev_engine.run(store,owner,name,revision)
-        return ("done" if guard() else "stale"),0
+        return ("done" if guard() else "stale"),36 if name=="media" else 2
     with processes.track(name) as event:
         code="done"
-        if name=="publish":
+        if name=="quality":
+            event["checks"]=council.update_quality(store,guard)
+        elif name=="publish":
             code=proposal(store,revision,guard)
         elif name=="checks":
             code=check_ci(read(store,DRAFT))
@@ -225,8 +254,8 @@ def execute(store, owner, revision, name, task):
             draft=read(store,DRAFT)
             code=check_ci(draft)
             if code=="done" and guard():
-                if not pr.owner_cycle.put(store,"queue-"+draft["head"][:24],"report","Автономность · тесты очереди",
-                    "Директор создал 250 сценариев для паузы, параллельных задач и повторного запуска. "
+                if not pr.owner_cycle.put(store,"drift-"+draft["head"][:24],"report","Липсинк · проверка детектора",
+                    "Директор подготовил функцию определения дрейфа и 48 дополнительных сценариев на синтетических метках. "
                     f"Проверки GitHub прошли для PR №{draft['number']} ({draft['head'][:12]}). "
                     "Требуется независимая проверка перед включением в рабочую ветку."):
                     code="delivery"
@@ -239,8 +268,8 @@ def execute(store, owner, revision, name, task):
 
 
 def checkpoint(revision,name,task):
-    config=senior.configured() if name=="scheduler" else ""
-    return "graph:v1:"+name+":"+revision+":"+mission.plan_version([task,config]).hex()[:24]
+    config=council.VERSION if name in bench.GOALS else ""
+    return "graph:v2:"+name+":"+revision+":"+mission.plan_version([task,config]).hex()[:24]
 
 
 def finish(store,key,name,code,count):
@@ -252,7 +281,7 @@ def finish(store,key,name,code,count):
         delay=min(3600,(300 if code in ("quota","budget","off") else 10)*2**(attempts-1))
     state="retry" if delay else "done" if code=="done" else "blocked"
     save(store,key,state=state,detail=code,checks=count,attempts=attempts,at=processes.now(),
-         due=int(time.time())+delay if delay else 0, model=senior.USED if name=="scheduler" and state=="done" else "")
+         due=int(time.time())+delay if delay else 0)
     LOG.info("PlanStep v1 kind=%s state=%s detail=%s checks=%d retry=%d",name,state,code,count,delay)
 
 
@@ -275,9 +304,13 @@ def tick(store,owner,pool,pending):
     revision=pr.installed_revision()
     plan=active(store,owner,revision)
     graph={n:deps for n,(task,deps) in GRAPH.items() if task in plan}
+    if "quality" in graph and not council.feedback(store):
+        del graph["quality"]
     keys={n:checkpoint(revision,n,plan[GRAPH[n][0]]) for n in graph}
     records={n:read(store,k) for n,k in keys.items()}
     states={n:"running" if n in pending else r.get("state","new") for n,r in records.items()}
+    if states.get("quality")=="done" and read(store,"plan:quality").get("stamp")!=mission.plan_version(council.feedback(store)).hex():
+        states["quality"]="new"
     wait=30
     for n,row in records.items():
         if states[n]=="retry":
@@ -286,20 +319,28 @@ def tick(store,owner,pool,pending):
                 states[n]="new"
             else:
                 wait=min(wait,left)
-    for n in ready(graph,states):
+    ready_names=ready(graph,states)
+    if ready_names and not pending and TASK in plan:
+        ready_names=council.arrange(store,ready_names,graph,states)
+    for n in ready_names:
         if len(pending)>=6:
             break
         future=pool.submit(execute,store,owner,revision,n,plan[GRAPH[n][0]])
         pending[n]=(future,keys[n])
         states[n]="running"
         future.add_done_callback(lambda _: WAKE.set())
-    steps=[dict(code=n,label=processes.NAMES[n],state=states[n],**{k:v for k,v in records[n].items()
+    display=dict(states)
+    for n,deps in graph.items():
+        if states[n]=="new" and any(display[d] in ("blocked","held") for d in deps):
+            display[n]="held"
+    steps=[dict(code=n,label=processes.NAMES[n],state=display[n],section=plan[GRAPH[n][0]].get("section",""),**{k:v for k,v in records[n].items()
             if k in ("detail","checks","at","due","model")}) for n in graph]
     draft=read(store,DRAFT)
     reason=("sync" if not plan and getattr(owner_plan.current(),"cached",True) else "idle" if not plan else "running" if pending else "retry" if "retry" in states.values()
             else "blocked" if "blocked" in states.values() else "review" if states.get("handoff")=="done" else "idle")
     VIEW=dict(steps=steps,reason=reason,pr=draft.get("number"),head=draft.get("head","")[:12],
-              unsupported=len(set(plan)-{t for t,_ in GRAPH.values()}))
+              unsupported=sum(t["id"] not in plan or t["id"] not in {u for u,_ in GRAPH.values()}
+                 for t in owner_plan.ordered(owner_plan.current())))
     return wait
 
 

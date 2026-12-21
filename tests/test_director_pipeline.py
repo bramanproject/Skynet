@@ -88,26 +88,24 @@ class Pipeline(unittest.TestCase):
             call.assert_not_called()
 
     def test_audit_dedup_limits_and_loop(self):
-        counters=dict(reader=1,coverage=0,precision=0,lab=0)
         with patch.object(senior.http.client,"HTTPSConnection") as conn:
-            self.assertEqual(senior.review(self.db,"review",pr.PATCH),"off")
+            ask=lambda: senior.decision(self.db,"queue","hypothesis",{},lambda:True)[0]
+            self.assertEqual(ask(),"off")
             conn.assert_not_called()
-            with patch.dict(os.environ,SKYNET_AUDIT_KEY="test",SKYNET_AUDIT_MODEL="gpt-5.4",
+            with patch.dict(os.environ,SKYNET_AUDIT_KEY="test",SKYNET_AUDIT_MODEL=senior.MODEL,DEEPSEEK_API_KEY="local",
                             SKYNET_AUDIT_DAILY_USD="0.10",SKYNET_AUDIT_MONTHLY_USD="0.20"):
                 response=conn.return_value.getresponse.return_value
                 response.status=200
-                response.read.return_value=json.dumps({"choices":[{"finish_reason":"stop","message":{"content":"Измерь сдвиг"}}]}).encode()
-                with self.assertRaises(ValueError):
-                    senior.review(self.db,"review","arbitrary")
+                note=dict(method="critical",risk="tie",note="Гипотеза",next="Контроль")
+                response.read.return_value=json.dumps({"choices":[{"finish_reason":"stop",
+                    "message":{"role":"assistant","content":json.dumps(note)}}]}).encode()
                 for _ in range(2):
-                    self.assertEqual(senior.review(self.db,"review",pr.PATCH),"queued")
-                senior.repeated(self.db,counters,None)
+                    self.assertEqual(ask(),"done")
                 self.assertEqual(conn.call_count,1)
-                senior.repeated(self.db,counters,counters)
-                self.assertEqual(conn.call_count,2)
-                with patch.dict(os.environ,SKYNET_AUDIT_DAILY_USD="0.001"):
-                    self.assertEqual(senior.review(self.db,"loop",dict(counters,reader=2)),"budget")
-                self.assertEqual(conn.call_count,2)
+                self.assertEqual(senior.decision(self.db,"queue","resolve",{"coverage":1},lambda:True)[0],"skipped")
+                with patch.dict(os.environ,SKYNET_AUDIT_DAILY_USD="0.00001"):
+                    self.assertEqual(senior.decision(self.db,"queue","challenge",{},lambda:True)[0],"budget")
+                self.assertEqual(conn.call_count,1)
 
     def test_pause_or_revocation_during_approval_read(self):
         from skynet_runtime.mission import plan_version
