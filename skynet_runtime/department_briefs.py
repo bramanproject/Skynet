@@ -41,6 +41,19 @@ def current(data,revision, *, plan=None):
     # stale even when the code revision is unchanged.
     if getattr(plan, "cached", False):
         return []
-    active = {t["id"] for t in owner_plan.ordered(plan) if t["source"]=="chat"}
-    return [b for b in data.get("briefs",[]) if b.get("id") in active
-            and b["id"] in SCOPES and b==prepare((b["id"],revision))]
+    saved = data.get("briefs")
+    if not isinstance(saved, list):
+        return []
+    # The cache only confirms that a canonical brief was prepared. Replay
+    # once in live plan order, ignoring stale or malformed siblings.
+    result = []
+    seen = set()
+    for task in owner_plan.ordered(plan):
+        key = task["id"]
+        if task["source"] != "chat" or key not in SCOPES or key in seen:
+            continue
+        seen.add(key)
+        expected = prepare((key, revision))
+        if expected in saved:
+            result.append(expected)
+    return result
