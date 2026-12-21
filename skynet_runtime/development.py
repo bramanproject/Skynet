@@ -180,6 +180,9 @@ def panel(store,settings,owner):
     from .department_briefs import current
     for brief in current(data,installed_revision()):
         details += "Задание · "+brief["goal"]+". "+brief["test"]+".\n"
+    from . import director_pr, senior
+    stage = director_pr.load(store).get("stage","waiting")
+    details += "PR директора · "+stage+" · API аудитора "+("настроен" if senior.limits() else "выключен")+". /dev текст — поручение по разработке.\n"
     review = ("Для независимого разбора — "+", ".join(f"{k} {v}" for k,v in mentor.items() if v)
               if any(mentor.values()) else "Запросов на независимую проверку нет.")
     return (f"Приоритет сервера · {TASKS[code]}. Показатель {code} — {count}.\n"

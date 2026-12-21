@@ -288,11 +288,15 @@ def _dialogue(store,settings,owner,jid,messages,native,receipts):
         choice = _request(store,settings,owner,f"{jid}:tools",messages,False)
         msg = choice["message"]
     answer = msg.get("content")
-    if (choice.get("finish_reason")!="stop" or msg.get("tool_calls")
+    # A partial web response is advisory only. Never accept it as a tool call or task review.
+    partial = (str(jid).startswith("web:") and not native and choice.get("finish_reason")=="length")
+    if (not (partial or choice.get("finish_reason")=="stop") or msg.get("tool_calls")
             or not isinstance(answer,str) or not answer.strip() or len(answer)>11000 or SECRET.search(answer)):
         raise RuntimeError("Invalid final answer")
     if store.is_paused() or not store.chat_access(owner):
         raise RuntimeError("Private chat disabled")
+    if partial:
+        receipts["partial"] = True
     return answer.strip()
 
 
@@ -327,6 +331,8 @@ def _request(store,settings,owner,reservation,messages,tools):
                     and type(n_out) is int and 0 < n_out <= 1600):
                 store.settle_chat(reservation, n_in, n_out)
         return choice
+    except TimeoutError:
+        raise RuntimeError("DeepSeek timeout") from None
     except (KeyError, ValueError, TypeError, RecursionError, OSError, http.client.HTTPException):
         raise RuntimeError("DeepSeek response unavailable") from None
     finally:

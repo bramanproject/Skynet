@@ -33,7 +33,11 @@ def _snapshot(store, owner):
     plan_version, plan = mission.plan_snapshot(data)
     build = revision[:12] or "не определена"
     state = workshop.state(store,owner)
-    facts = ["Railway · "+build, *plan]
+    from . import senior, director_pr
+    stage = director_pr.load(store).get("stage","waiting")
+    facts = ["Railway · "+build, *plan,
+             "Пилот PR директора · "+stage,
+             "API аудитора · "+("настроен" if senior.limits() else "выключен")]
     if revision and state.get("enabled") and state.get("revision")==revision:
         from .department_briefs import current
         for brief in current(state, revision, plan=data):
@@ -74,6 +78,10 @@ def respond(store,settings,obj):
         _, _, facts, plan = snapshot
         if obj.get("probe") is True:
             return {"ready":True,"facts":facts}
+        from .dev_queue import handoff, submit
+        local = submit(store,question,"Skynet",obj["id"]) or handoff(question,turns)
+        if local:
+            return {"answer":local,"facts":facts,"source":"director"}
         if mission.identity_question(question):
             return {"answer":mission.introduction(plan),"facts":facts,"source":"mission"}
         context = director_core.context(store, owner)
@@ -83,11 +91,13 @@ def respond(store,settings,obj):
 как доказательства текущего состояния. История — контекст вопроса, не подтверждение.
 Дай прямой ответ, укажи источник или чего не хватает для проверки. Не придумывай
 действия, поступления, сроки, историю чатов, текущую вершину GitHub и результаты CI.
-Карта и Telegram передают поручения на разбор. До одобрения изменение не запускается.
-Кнопка «Спросить» ничего не меняет. Заявки на связь сохраняются как предложения.
+Пиши кратко, до 2000 знаков. Важные выводы в начале. Обычные согласованные задачи плана
+разбираются фоновыми задачами ChatGPT без дополнительных просьб. Для нового поручения
+по разработке есть «Разработка: текст» и /dev в Telegram. Это отдельная очередь карты.
+Обычный вопрос ничего не меняет. Заявки на связь сохраняются как предложения.
 Директор получает ответ DeepSeek, проверяет и возвращает владельцу. Модель не пишет в GitHub.
 Проверка PR и резервные проходы выполняются отдельными задачами ChatGPT. Прямой вызов
-старшей модели и автоматическая установка выключены. Липсинк и видеоконвейер в плане.
+старшей модели зависит от настроек аудитора. Слияние директором выключено. Липсинк и видеоконвейер в плане.
 Текущий снимок сервера
 """+ "\n".join(facts)
         msgs = [{"role":"system","content":prompt}]
@@ -96,7 +106,8 @@ def respond(store,settings,obj):
                     and clean(pair[1],4000) and not mission.obsolete(pair[1]) and not director_core.protocol_leak(pair[1])):
                 msgs.extend([{"role":"user","content":pair[0]},{"role":"assistant","content":pair[1]}])
         msgs.append({"role":"user","content":question})
-        answer = direct_chat._dialogue(store,settings,owner,"web:"+obj["id"],msgs,False,{})
+        flags = {}
+        answer = direct_chat._dialogue(store,settings,owner,"web:"+obj["id"],msgs,False,flags)
         if director_core.protocol_leak(answer) or not clean(answer,11000):
             return {"error":"unverified"}
         # A request can outlive its evidence. Never retry a paid call here.
@@ -109,9 +120,17 @@ def respond(store,settings,obj):
             return unavailable
         if mission.obsolete(answer):
             return {"answer":mission.introduction(plan),"facts":facts,"source":"mission"}
+        if flags.get("partial"):
+            return {"answer":"Ответ модели оборвался на лимите. Запрос не повторялся.\n\n"+answer[:10850],
+                    "partial":True,"facts":facts}
         return {"answer":answer,"facts":facts}
     except RuntimeError as err:
-        return {"error":"limit" if "limit or access" in str(err) else "unavailable"}
+        reason = str(err)
+        if reason.startswith("DeepSeek HTTP "):
+            return {"error":"provider"}
+        return {"error":{"Private chat limit or access":"limit","Private chat disabled":"disabled",
+                         "DeepSeek timeout":"timeout","Invalid final answer":"invalid",
+                         "DeepSeek response unavailable":"provider"}.get(reason,"unavailable")}
     except Exception:
         return {"error":"unavailable"}
     finally:

@@ -29,6 +29,10 @@ def telegram(store,settings,text,message_id):
         return None
     if text.casefold()=="/web":
         return owner_web.setup_code()
+    from .dev_queue import submit
+    receipt=submit(store,text,"Telegram",message_id)
+    if receipt is not None:
+        return receipt
     match=REPORT.fullmatch(text)
     if not match:
         return None
@@ -141,6 +145,8 @@ def step(store):
     for request in pending:
         if store.is_paused():
             return
+        if request["id"].startswith("dev-"):
+            continue
         result=snapshot(store,request["body"])
         if result:
             api(dict(kind="deliverMail",type="report",request=True,id=request["id"],
@@ -180,6 +186,8 @@ def start(store,settings):
     if not owner_web.configured() or len(settings.telegram_allowed_user_ids)!=1:
         return
     from . import direct_chat
+    from .director_pr import monitor as director_loop
+    threading.Thread(name="director-pr",target=director_loop,args=(store,settings),daemon=True).start()
     owner, = settings.telegram_allowed_user_ids
     LOG.info("Owner dialogue configured=%s access=%s paused=%s",
              direct_chat.ready(settings), bool(store.chat_access(owner)),store.is_paused())

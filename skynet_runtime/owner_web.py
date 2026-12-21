@@ -172,7 +172,10 @@ def application(store,settings=None):
             if "answer" in result:
                 LOG.info("Owner dialogue reply channel=%s source=%s",
                          "portal" if session is not None else "map",
-                         "mission" if result.get("source")=="mission" else "model")
+                         "partial" if result.get("partial") else result.get("source","model"))
+            elif "error" in result:
+                LOG.warning("Owner dialogue rejected channel=%s code=%s",
+                            "portal" if session is not None else "map",result["error"])
             return reply(200,json.dumps(result,ensure_ascii=False).encode(),"application/json")
         if path=="/owner-dialogue" and method=="POST":
             from .web_dialogue import signed
@@ -248,4 +251,4 @@ def application(store,settings=None):
 def serve(store,settings=None):
     from waitress import serve as run
     run(application(store,settings),host="0.0.0.0",port=8080,threads=8,connection_limit=64,
-        max_request_body_size=256000,max_request_header_size=16384,channel_timeout=30)
+        max_request_body_size=256000,max_request_header_size=16384,channel_timeout=90)
