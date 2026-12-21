@@ -81,6 +81,22 @@ def mentor_signal(data):
     return dict(reader=reader,coverage=coverage,lab=lab,precision=precision)
 
 
+def _due(store, record, stamp):
+    row = store.db.execute("SELECT value FROM settings WHERE key=?", (KEY,)).fetchone()
+    cached = json.loads(row[0]) if row else {}
+    prior = cached.get("record", {})
+    # Older snapshots published both signals on the same clock.
+    primary_at = cached.get("at", 0)
+    mentor_at = cached.get("mentor_at", primary_at)
+    primary_due = (any(prior.get(k) != record[k] for k in ("sha", "code", "count"))
+                   or stamp - primary_at >= 3600)
+    before, after = prior.get("mentor", {}), record["mentor"]
+    mentor_due = ((any(before.values()) or any(after.values()))
+                  and (prior.get("sha") != record["sha"] or before != after
+                       or stamp - mentor_at >= 3600))
+    return primary_due, mentor_due, primary_at, mentor_at
+
+
 def publish(store,settings,now):
     from .workshop import state
     if len(settings.telegram_allowed_user_ids)!=1 or store.is_paused():
@@ -97,29 +113,32 @@ def publish(store,settings,now):
     record = dict(sha=revision,code=code,count=count,mentor=mentor)
     stamp = int(now.timestamp())
     with store._db_lock:
-        old = store.db.execute("SELECT value FROM settings WHERE key=?",(KEY,)).fetchone()
-        if old:
-            cached = json.loads(old[0])
-            if cached.get("record")==record and stamp-cached["at"]<3600:
-                return
+        primary_due, mentor_due, _, _ = _due(store, record, stamp)
+        if not primary_due and not mentor_due:
+            return
     digest = "none"
-    if code=="precision":
+    if primary_due and code=="precision":
         from .reproduce import source
         digest = hashlib.sha256(source().encode()).hexdigest()
     with store._db_lock,store.db:
         store.db.execute("BEGIN IMMEDIATE")
-        old = store.db.execute("SELECT value FROM settings WHERE key=?",(KEY,)).fetchone()
-        prior = json.loads(old[0]) if old else {}
-        if prior.get("record")==record and stamp-prior["at"]<3600:
+        primary_due, mentor_due, primary_at, mentor_at = _due(store, record, stamp)
+        if not primary_due and not mentor_due:
+            return
+        if primary_due and code=="precision" and digest=="none":
+            # A concurrent publisher changed the primary since the first read.
+            # Leave both clocks untouched for the next tick with a fresh replay.
             return
         if store.is_paused() or state(store,owner)!=data:
             return
-        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
-                         (KEY,json.dumps(dict(record=record,at=stamp))))
-    if any(mentor.values()) or any(prior.get("record",{}).get("mentor",{}).values()):
+        saved = dict(record=record, at=stamp if primary_due else primary_at,
+                     mentor_at=stamp if mentor_due else mentor_at)
+        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (KEY,json.dumps(saved)))
+    if mentor_due:
         LOG.info("MentorSignal v1 sha=%s reader=%d coverage=%d lab=%d precision=%d",
                  revision,mentor["reader"],mentor["coverage"],mentor["lab"],mentor["precision"])
-    LOG.info("DevSignal v1 sha=%s code=%s count=%d replay=%s",revision,code,count,digest)
+    if primary_due:
+        LOG.info("DevSignal v1 sha=%s code=%s count=%d replay=%s",revision,code,count,digest)
 
 
 def panel(store,settings,owner):

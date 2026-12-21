@@ -144,6 +144,70 @@ class Development(unittest.TestCase):
         self.assertIn("coverage=1",notices[0])
         self.assertIn("coverage=0",notices[1])
 
+    def test_mentor_transitions_do_not_delay_or_duplicate_primary_after_restart(self):
+        data = dict(enabled=True, revision="a"*40, ideas={"projects":0, "project_feeds":{"dev":0}},
+                    engineering={"checks":{"dev":dict(reason="empty", failed=[])}},
+                    text_lab={"candidate":dict(false=0, wrong=0, missed=0)})
+        with self.assertLogs("skynet", level="INFO") as log:
+            for minute, active in ((0, True), (10, False), (20, True), (59, True),
+                                   (60, True), (79, True), (80, True)):
+                data["engineering"]["checks"]["dev"]["escalated"] = active
+                with self.store.db:
+                    workshop._save(self.store, 42, data)
+                now = self.now + timedelta(minutes=minute)
+                dev.publish(self.store, self.s, now)
+                other = Store(self.store.path)
+                try:
+                    dev.publish(other, self.s, now)
+                finally:
+                    other.close()
+                primary = [x for x in log.output if "DevSignal v1" in x]
+                reviews = [x for x in log.output if "MentorSignal v1" in x]
+                self.assertEqual(len(primary), 1 + int(minute >= 60))
+                self.assertEqual(len(reviews), sum(t <= minute for t in (0, 10, 20, 80)))
+        self.assertTrue(all(x.endswith("code=coverage count=1 replay=none") for x in primary))
+        self.assertEqual([x.split("coverage=")[1][0] for x in reviews], list("1011"))
+
+    def test_legacy_clock_and_mentor_only_change_do_not_rebuild_replay(self):
+        import json
+        data = dict(enabled=True, revision="a"*40, ideas={"projects":1, "project_feeds":{"dev":0, "fl":1}},
+                    engineering={"checks":{"dev":dict(reason="empty", failed=[], escalated=True)}},
+                    text_lab={"candidate":dict(false=1, wrong=0, missed=0)})
+        record = dict(sha=data["revision"], code="precision", count=1,
+                      mentor=dev.mentor_signal(data))
+        old = dict(record=record, at=int(self.now.timestamp()))
+        with self.store.db:
+            workshop._save(self.store, 42, data)
+            self.store.db.execute("INSERT INTO settings VALUES(?,?)", (dev.KEY, json.dumps(old)))
+        with patch.object(reproduce, "source", wraps=reproduce.source) as source, self.assertLogs("skynet") as log:
+            dev.publish(self.store, self.s, self.now + timedelta(minutes=5))
+            data["engineering"]["checks"]["dev"]["escalated"] = False
+            with self.store.db:
+                workshop._save(self.store, 42, data)
+            dev.publish(self.store, self.s, self.now + timedelta(minutes=15))
+            source.assert_not_called()
+            dev.publish(self.store, self.s, self.now + timedelta(hours=1))
+            source.assert_called_once()
+        self.assertEqual(len(log.output), 2)
+        self.assertIn("coverage=0", log.output[0])
+        self.assertRegex(log.output[1], r"code=precision count=1 replay=[0-9a-f]{64}$")
+
+    def test_primary_change_does_not_repeat_mentor_or_hide_revision_change(self):
+        data = dict(enabled=True, revision="a"*40, ideas={"projects":0, "project_feeds":{"dev":0}},
+                    engineering={"checks":{"dev":dict(reason="empty", failed=[], escalated=True)}},
+                    text_lab={"candidate":dict(false=0, wrong=0, missed=1)})
+        with self.assertLogs("skynet", level="INFO") as log:
+            for minute, projects, sha in ((0,0,"a"), (10,1,"a"), (20,1,"b")):
+                data["ideas"]["projects"] = projects
+                data["revision"] = sha*40
+                with self.store.db:
+                    workshop._save(self.store, 42, data)
+                with patch.object(dev, "installed_revision", return_value=data["revision"]):
+                    dev.publish(self.store, self.s, self.now + timedelta(minutes=minute))
+        self.assertEqual(sum("DevSignal v1" in x for x in log.output), 3)
+        self.assertEqual([x.split("sha=")[1][:40] for x in log.output if "MentorSignal v1" in x],
+                         ["a"*40, "b"*40])
+
     def test_coverage_explains_last_two_settled_reads_without_live_fetch(self):
         from dataclasses import replace
         from skynet_runtime import ideas, engineering, source_audit
