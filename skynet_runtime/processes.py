@@ -14,6 +14,13 @@ from . import director_core
 
 LOG = logging.getLogger("skynet")
 NAMES = {
+    "controls":"Испытания склейки двух фрагментов",
+    "submit_controls":"Черновик тестов монтажных склеек",
+    "verify_controls":"Проверка тестов и контейнера GitHub",
+    "report_controls":"Подтверждение доставки результата",
+    "dispatch":"Независимая проверка порядка выполнения",
+    "prospects":"Разовые проекты и проверка примеров",
+    "delivery":"Проверка готовности услуг", "cadence":"Контроль дрейфа на сервере",
     "project_rss":"Чтение проектов", "source_collect":"Сбор источников",
     "work_probe":"Анализ спроса", "deepseek_chat":"Диалог Telegram",
     "desk_review":"Мастерская", "owner_prompt":"Поручение", "owner_brief":"Сводка",
@@ -138,6 +145,10 @@ def summary(data):
     cycle=data.get("cycle",{})
     progress=sum(s["state"]=="done" for s in cycle.get("steps",[]))
     labs=data.get("labs",[])
+    follow_up={"review":"Нужна независимая проверка кода.",
+               "repair":"Есть сбой для разбора разработчиком.",
+               "handler":"В плане есть поручение без исполнителя.",
+               "extend":"Испытания закончены. Следующий шаг выбирает фоновый разработчик."}
     info={"review":"Ожидается независимая проверка черновика.",
           "running":"Этапы выполняются.","blocked":"Есть препятствие, подробности в мониторе.",
           "retry":"Ожидается повторная проверка.","sync":"Ожидается совпадение плана и версии сервера."}
@@ -148,9 +159,11 @@ def summary(data):
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
             ("Разработка · %d из %d этапов на этой версии. " % (progress,len(cycle.get("steps",[]))))+
-            ("Детектор дрейфа · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Детектор дрейфа включён в сборку. " if cycle.get("integrated") else
+             "Детектор дрейфа · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Без обработчика · %d. " % cycle["unsupported"] if cycle.get("unsupported") else "")+
             ("Завершено экспериментов с моделями · %d. " % sum(x["phase"]=="complete" for x in labs))+
-            info.get(cycle.get("reason"),"Нет готовых шагов.")+" "+
+            follow_up.get(cycle.get("next",{}).get("action"),info.get(cycle.get("reason"),"Нет готовых шагов."))+" "+
             (data.get("model") or data.get("requestedModel") or "Советник")+" · "+("выключен" if data["senior"]=="off" else
             "статус "+data["senior"]+", рекомендаций за всё время "+str(data["reviews"]))+
             ". Подробности в «Мониторинге процессов». Чат и фоновые исполнители работают отдельно.")
@@ -160,6 +173,13 @@ def report(store,settings,stop):
     while not stop.is_set():
         try:
             d=snapshot(store,settings)
+            cycle=d.get("cycle",{})
+            follow=cycle.get("next")
+            if follow and d["development"]:
+                steps=cycle["steps"]
+                LOG.info("PlanNext v1 sha=%s action=%s area=%s done=%d total=%d unsupported=%d waiting=%d pr=%s",
+                         d["sha"],follow["action"],follow["area"],sum(s["state"]=="done" for s in steps),
+                         len(steps),follow["unsupported"],follow["waiting"],cycle.get("pr") or 0)
             LOG.info("ProcessMonitor v1 sha=%s paused=%s development=%s workers=%d/%d active=%s queued=%d leased=%d pilot=%s pr=%s senior=%s reviews=%d",
                      d["sha"],d["paused"],d["development"],d["workers"],d["capacity"],
                      ",".join(x["code"] for x in d["active"]) or "idle", d["queued"],d["leased"],d["pilot"],d["pr"],d["senior"],d["reviews"])

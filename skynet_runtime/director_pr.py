@@ -39,13 +39,18 @@ class CadenceRegression(unittest.TestCase):
 KEY="director-pr:v1"
 
 
-def policy(store, owner):
+def policy(store, owner, *, local=True):
     for row in store.director_records(owner):
         if row["kind"]=="decision":
             rule=row["text"].casefold()
             if rule in ("разработка стоп","разработка pr"):
                 return rule=="разработка pr"
-    return True
+    return local
+
+
+def write_allowed(store, owner):
+    # A missing, unrelated or removed owner decision cannot authorize a new PR.
+    return policy(store,owner,local=False) and not store.is_paused() and owner_plan.enabled()
 
 
 def github(method,path,data=None):
@@ -84,7 +89,7 @@ def pilot(store,owner):
         return
     sha=installed_revision()
     def guard():
-        if (store.is_paused() or not policy(store,owner) or not owner_plan.enabled()
+        if (not write_allowed(store,owner)
                 or not sha or installed_revision()!=sha):
             raise PermissionError
     guard()
@@ -128,7 +133,7 @@ def monitor(store,settings):
     owner,=settings.telegram_allowed_user_ids
     while True:
         try:
-            if not store.is_paused() and policy(store,owner) and owner_plan.enabled():
+            if write_allowed(store,owner):
                 LOG.info("DirectorPolicy v1 sha=%s mode=pr",installed_revision())
                 try:
                     pilot(store,owner)
@@ -143,7 +148,8 @@ def monitor(store,settings):
                     else:
                         LOG.warning("Director cycle deferred type=%s",type(error).__name__)
             else:
-                LOG.info("DirectorPolicy v1 sha=%s mode=stop",installed_revision())
+                mode = "local" if not store.is_paused() and policy(store,owner) and owner_plan.enabled() else "stop"
+                LOG.info("DirectorPolicy v1 sha=%s mode=%s",installed_revision(),mode)
         except Exception as error:
             LOG.warning("Director monitor deferred type=%s",type(error).__name__)
         time.sleep(300)

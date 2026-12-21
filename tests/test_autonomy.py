@@ -75,9 +75,11 @@ class Progress(unittest.TestCase):
         draft=dict(head=branch,base=self.sha,number=8)
         info=dict(number=8,state="open",head=dict(ref=a.BRANCH,sha=branch,repo=dict(full_name=pr._REPO)),
                   base=dict(ref=pr._BRANCH,sha=self.sha))
-        run=dict(head_sha="c"*40,head_branch=a.BRANCH,status="completed",conclusion="success",
+        run=dict(id=42,head_sha="c"*40,head_branch=a.BRANCH,status="completed",conclusion="success",
                  name="tests",path=".github/workflows/tests.yml")
-        with patch.object(pr,"github",side_effect=[info,dict(workflow_runs=[run]),info,dict(workflow_runs=[dict(run,head_sha=branch)])]):
+        with patch.object(pr,"github",side_effect=[info,dict(workflow_runs=[run]),info,dict(workflow_runs=[dict(run,head_sha=branch)]),
+                dict(jobs=[dict(name=n,status="completed",head_sha=branch,conclusion="success")
+                           for n in ("python-tests","container-smoke")])]):
             self.assertEqual(a.check_ci(draft),"waiting")
             self.assertEqual(a.check_ci(draft),"done")
 

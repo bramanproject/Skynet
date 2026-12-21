@@ -65,3 +65,46 @@ class MillisecondCadence(unittest.TestCase):
                 frames = segment[:3] + [100000 + t for t in segment]
                 self.assertFalse(measure(frames, [0], [0], actual)["wrong_rate"])
                 self.assertTrue(measure(frames, [0], [0], nominal)["wrong_rate"])
+
+    def test_isolated_cut_is_not_evidence_of_a_wrong_rate(self):
+        for rate, length, gap in ((240, 10, 40), (120, 5, 112), (60, 3, 308)):
+            with self.subTest(rate=rate):
+                clip = [round(i * 1000 / rate) for i in range(length)]
+                frames = clip + [clip[-1] + gap + t for t in clip]
+                result = measure(frames, [0], [0], rate)
+                self.assertEqual(result["gaps"], [length])
+                self.assertFalse(result["wrong_rate"])
+                self.assertTrue(measure(frames, [0], [0], rate / 2)["wrong_rate"])
+
+    def test_isolated_edit_among_real_drops(self):
+        for rate in (120, 240):
+            clip = [round(i * 1000 / rate) for i in range(10)]
+            for gap in range(20, 150):
+                start = clip[-1] + gap
+                tail = [start + round(i * 1000 / rate) for i in range(80) if i % 5 != 4]
+                self.assertFalse(measure(clip + tail, [0], [0], rate)["wrong_rate"],
+                                 (rate, gap))
+
+    def test_cuts_separate_independently_rounded_clocks(self):
+        for rate in (120, 144, 180, 240):
+            for cut in (40, 41, 90, 1000):
+                for left, right in ((5,10), (10,5), (9,17), (20,13)):
+                    a = [round(i * 1000 / rate) for i in range(left)]
+                    b = [round(i * 1000 / rate) for i in range(right)]
+                    frames = a + [t + a[-1] + cut for t in b]
+                    with self.subTest(rate=rate, cut=cut, lengths=(left,right)):
+                        result = measure(frames,[1],[1],rate)
+                        self.assertFalse(result["wrong_rate"])
+                        self.assertEqual(result["gaps"],[left])
+
+    def test_edit_with_repeated_single_and_double_losses(self):
+        for rate in (120, 144, 180, 240, 24000/1001, 60000/1001):
+            for phase in (0, .3, .7):
+                for stride, count in ((3, 1), (4, 2)):
+                    for offset in range(stride):
+                        clip = [round(phase+i*1000/rate) for i in range(120)
+                                if (i+offset)%stride >= count]
+                        frames = clip + [x+clip[-1]+max(40,round(6000/rate)) for x in clip]
+                        with self.subTest(rate=rate,phase=phase,loss=count,offset=offset):
+                            self.assertFalse(measure(frames,[0],[0],rate)["wrong_rate"])
+                            self.assertTrue(measure(frames,[0],[0],rate*.95)["wrong_rate"])

@@ -1,10 +1,12 @@
 """Bounded development graph. Plan fields select local handlers, never commands."""
 import ast
+from . import continuation as edits
 import base64
 import itertools
 import json
 import logging
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from . import department_briefs as briefs, director_pr as pr, mission, owner_plan, processes, senior, bench, council
@@ -79,6 +81,13 @@ class FractionalDrift(unittest.TestCase):
     return {PATH:module, "tests/test_generated_drift.py":test}
 
 
+def integrated():
+    """Detect the reviewed pilot in this build, never infer integration from PR status."""
+    root = Path(__file__).resolve().parents[1]
+    return all((root/path).is_file() and (root/path).read_bytes()==content.encode()
+               for path,content in generate().items())
+
+
 def read(store, key):
     with store._db_lock:
         row = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -91,77 +100,83 @@ def save(store, key, **data):
 
 
 def tasks(plan):
+    done = {t["id"] for t in owner_plan.visible_tasks(plan) if t["status"]=="done"}
     return {t["id"]: t for t in owner_plan.ordered(plan)
-            if t["source"] == "chat" and t["status"] == "doing"}
+            if t["source"] == "chat" and t["status"] == "doing" and
+            ("after" not in t or (isinstance(t["after"],str) and t["after"] in done))}
 
 
 def active(store, owner, revision):
     from .dev_engine import permitted
     plan = owner_plan.current()
     if (not revision or pr.installed_revision() != revision or not permitted(store, owner)
-            or getattr(plan, "cached", True) or not getattr(plan, "revision", None)):
+            or getattr(plan, "cached", True) or getattr(plan, "revision", None) != revision):
         return {}
     return tasks(plan)
 
 
-def proposal(store, revision, guard):
+def proposal(store, revision, guard, *, follow=False):
+    key,branch = (edits.DRAFT,edits.BRANCH) if follow else (DRAFT,BRANCH)
     def fresh():
         sha,plan = owner_plan._read()
-        if sha != revision or pr.TASK not in tasks(plan) or not guard():
+        if (sha != revision or pr.TASK not in tasks(plan) or not guard()
+                or follow and tasks(plan)[pr.TASK].get("next_trial")!="clock-edits-v1"):
             raise PermissionError
-    old = read(store, DRAFT)
+    old = read(store, key)
     if old.get("stage") == "opened":
         return "done" if old.get("base")==revision else "changed"
     if old:
         # Never replay an ambiguous write. Recover an opened PR by exact refs.
-        if old.get("head"):
-            prs = pr.github("GET", pr.ROOT+"/pulls?state=open&head="+pr._REPO.split("/")[0]+":"+BRANCH)
-            if len(prs)==1 and match(prs[0], old["head"], old["base"]):
-                save(store,DRAFT,**dict(old,stage="opened",number=prs[0]["number"]))
+        if old.get("head") and old.get("base")==revision:
+            prs = pr.github("GET", pr.ROOT+"/pulls?state=open&head="+pr._REPO.split("/")[0]+":"+branch)
+            if len(prs)==1 and match(prs[0], old["head"], old["base"],branch):
+                save(store,key,**dict(old,stage="opened",number=prs[0]["number"]))
                 return "done"
         return "uncertain"
     evidence=council.snapshot(store,bench.SYNC)
     if (evidence.get("decision")!="tested" or evidence.get("phase")!="complete"
             or evidence["result"]["method"]!="pairs" or not bench.validate(bench.SYNC,"pairs")["accepted"]):
         return "hold"
-    body = generate()
+    body = edits.generate() if follow else generate()
+    if follow and (Path(__file__).resolve().parents[1]/edits.PATH).exists():
+        return "changed"
     fresh()
     with store._db_lock, store.db:
         if not store.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",
-                (DRAFT,json.dumps(dict(stage="creating",base=revision)))).rowcount:
+                (key,json.dumps(dict(stage="creating",base=revision)))).rowcount:
             return "uncertain"
-    ref = pr.github("POST",pr.ROOT+"/git/refs",dict(ref="refs/heads/"+BRANCH,sha=revision))
-    if ref["ref"]!="refs/heads/"+BRANCH or ref["object"]["sha"]!=revision:
+    ref = pr.github("POST",pr.ROOT+"/git/refs",dict(ref="refs/heads/"+branch,sha=revision))
+    if ref["ref"]!="refs/heads/"+branch or ref["object"]["sha"]!=revision:
         return "uncertain"
     fresh()
-    change = dict(branch=dict(repositoryNameWithOwner=pr._REPO,branchName=BRANCH),expectedHeadOid=revision,
-                  message=dict(headline="Add an isolated gradual drift detector with independent fractional-rate cases"),
+    change = dict(branch=dict(repositoryNameWithOwner=pr._REPO,branchName=branch),expectedHeadOid=revision,
+                  message=dict(headline=edits.TITLE if follow else "Add an isolated gradual drift detector with independent fractional-rate cases"),
                   fileChanges=dict(additions=[dict(path=path,contents=base64.b64encode(source.encode()).decode()) for path,source in body.items()]))
     oid = pr.github("POST","/graphql",dict(query=pr.MUTATION,variables=dict(input=change)))["data"]["createCommitOnBranch"]["commit"]["oid"]
     if not pr.re.fullmatch("[0-9a-f]{40}",oid) or oid==revision:
         return "uncertain"
-    save(store,DRAFT,stage="committed",base=revision,head=oid)
+    save(store,key,stage="committed",base=revision,head=oid)
     fresh()
-    draft = pr.github("POST",pr.ROOT+"/pulls",dict(base=pr._BRANCH,head=BRANCH,draft=True,
-        title="Director · distinguish gradual drift from constant lip-sync offset",
-        body="Isolated marker analysis and regression tests. No external media or runtime activation."))
-    if not match(draft,oid,revision):
+    draft = pr.github("POST",pr.ROOT+"/pulls",dict(base=pr._BRANCH,head=branch,draft=True,
+        title=edits.TITLE if follow else "Director · distinguish gradual drift from constant lip-sync offset",
+        body=edits.BODY if follow else "Isolated marker analysis and regression tests. No external media or runtime activation."))
+    if not match(draft,oid,revision,branch):
         return "uncertain"
-    save(store,DRAFT,stage="opened",base=revision,head=oid,number=draft["number"])
-    LOG.info("DriftDraft v1 pr=%d sha=%s cases=48",draft["number"],oid)
+    save(store,key,stage="opened",base=revision,head=oid,number=draft["number"])
+    LOG.info("ClockDraft v1 pr=%d sha=%s cases=22" if follow else "DriftDraft v1 pr=%d sha=%s cases=48",draft["number"],oid)
     return "done"
 
 
-def match(draft,oid,base):
+def match(draft,oid,base,branch=BRANCH):
     return (type(draft["number"]) is int and draft["number"]>0 and draft["head"]["sha"]==oid
-            and draft["head"]["ref"]==BRANCH and draft["head"]["repo"]["full_name"]==pr._REPO
+            and draft["head"]["ref"]==branch and draft["head"]["repo"]["full_name"]==pr._REPO
             and draft["base"]["sha"]==base and draft["base"]["ref"]==pr._BRANCH)
 
 
-def check_ci(draft):
+def check_ci(draft,branch=BRANCH):
     head = draft["head"]
     info = pr.github("GET",pr.ROOT+"/pulls/"+str(draft["number"]))
-    if not match(info,head,draft["base"]) or info["state"]!="open":
+    if not match(info,head,draft["base"],branch) or info["state"]!="open":
         return "changed"
     try:
         data = pr.github("GET",pr.ROOT+"/actions/runs?head_sha="+head+"&per_page=10")
@@ -180,13 +195,26 @@ def check_ci(draft):
         passed = {x.get("name") for x in roll["contexts"]["nodes"] if x.get("conclusion")=="SUCCESS"}
         return "done" if roll["state"]=="SUCCESS" and {"python-tests","container-smoke"}<=passed else "waiting"
     runs = [r for r in data["workflow_runs"] if r["head_sha"]==head and r["name"]=="tests"
-            and r["path"]==".github/workflows/tests.yml" and r["head_branch"]==BRANCH]
+            and r["path"]==".github/workflows/tests.yml" and r["head_branch"]==branch]
     if not runs or any(r["status"]!="completed" for r in runs):
         return "waiting"
-    return "done" if all(r["conclusion"]=="success" for r in runs) else "failed"
+    for run in runs:
+        if run["conclusion"]!="success":
+            return "failed"
+        if type(run.get("id")) is not int:
+            return "waiting"
+        jobs=pr.github("GET",pr.ROOT+"/actions/runs/"+str(run["id"])+"/jobs")["jobs"]
+        passed={job["name"] for job in jobs if job.get("head_sha")==head and
+                job.get("status")=="completed" and job.get("conclusion")=="success"}
+        if not {"python-tests","container-smoke"} <= passed:
+            return "waiting"
+    return "done"
 
 
 def experiment(name, revision):
+    if name=="controls":
+        edits.generate()
+        return 22
     if name=="matrix":
         return len(vectors())
     if name=="generate":
@@ -228,10 +256,7 @@ def experiment(name, revision):
 def execute(store, owner, revision, name, task):
     from . import dev_engine
     def guard():
-        return (active(store,owner,revision).get(task["id"])==task and
-                (name not in bench.GOALS or getattr(owner_plan.current(),"revision",None)==revision))
-    if name in bench.GOALS and getattr(owner_plan.current(),"revision",None)!=revision:
-        return "changed",0
+        return active(store,owner,revision).get(task["id"])==task
     if not guard():
         return "stale",0
     if name in bench.GOALS:
@@ -244,21 +269,31 @@ def execute(store, owner, revision, name, task):
         return ("done" if guard() else "stale"),36 if name=="media" else 2
     with processes.track(name) as event:
         code="done"
+        follow = name in ("submit_controls","verify_controls","report_controls")
+        branch = edits.BRANCH if follow else BRANCH
+        key = edits.DRAFT if follow else DRAFT
         if name=="quality":
             event["checks"]=council.update_quality(store,guard)
-        elif name=="publish":
-            code=proposal(store,revision,guard)
-        elif name=="checks":
-            code=check_ci(read(store,DRAFT))
-        elif name=="handoff":
-            draft=read(store,DRAFT)
-            code=check_ci(draft)
+        elif name in ("publish","submit_controls"):
+            def may_write():
+                return guard() and pr.write_allowed(store,owner)
+            code=proposal(store,revision,may_write,follow=follow) if may_write() else "off"
+        elif name in ("checks","verify_controls"):
+            code=check_ci(read(store,key),branch)
+        elif name in ("handoff","report_controls"):
+            draft=read(store,key)
+            code=check_ci(draft,branch)
             if code=="done" and guard():
-                if not pr.owner_cycle.put(store,"drift-"+draft["head"][:24],"report","Липсинк · проверка детектора",
-                    "Директор подготовил функцию определения дрейфа и 48 дополнительных сценариев на синтетических метках. "
-                    f"Проверки GitHub прошли для PR №{draft['number']} ({draft['head'][:12]}). "
-                    "Требуется независимая проверка перед включением в рабочую ветку."):
+                uid=("portfolio-" if follow else "drift-")+draft["head"][:24]
+                subject="Липсинк · монтажные склейки" if follow else "Липсинк · проверка детектора"
+                intro=("Директор составил 22 проверки частоты кадров до и после склейки."
+                       if follow else "Директор подготовил детектор дрейфа и 48 контрольных сценариев.")
+                body=(f"{intro} Данные синтетические. Оба задания GitHub прошли для PR №{draft['number']} "
+                      f"({draft['head'][:12]}). Дальше нужна независимая проверка перед выпуском.")
+                if not pr.owner_cycle.put(store,uid,"report",subject,body) or not pr.owner_cycle.receipt(store,uid):
                     code="delivery"
+                else:
+                    LOG.info("PlanReceipt v1 pr=%d sha=%s delivered=1",draft["number"],draft["head"])
         else:
             event["checks"]=experiment(name,revision)
         if not guard():
@@ -273,40 +308,69 @@ def checkpoint(revision,name,task):
 
 
 def finish(store,key,name,code,count):
-    attempts=read(store,key).get("attempts",0)+1
+    # Waits are not failed attempts. Only retry reads, idempotent delivery
+    # and confirmed rejections. Unconfirmed external writes stay blocked.
+    previous=read(store,key)
+    attempts=previous.get("attempts",0)
+    streak=previous.get("streak",0)+1 if previous.get("detail")==code else 1
     delay=0
-    if code=="waiting" and attempts<45:
-        delay=min(60,5*attempts)
-    elif code in ("retry","rate","quota","budget","delivery","off") and attempts<=6:
-        delay=min(3600,(300 if code in ("quota","budget","off") else 10)*2**(attempts-1))
+    if code in ("stale","deferred"):
+        delay=min(300,5*2**min(6,streak-1))
+    elif code=="waiting":
+        delay=min(900,5*streak)
+    elif code in ("rate","quota","budget","delivery","off"):
+        delay=min(3600,(300 if code in ("quota","budget","off") else 15)*2**min(8,streak-1))
+    elif code=="retry":
+        attempts+=1
+        if attempts<=6:
+            delay=10*2**(attempts-1)
     state="retry" if delay else "done" if code=="done" else "blocked"
-    save(store,key,state=state,detail=code,checks=count,attempts=attempts,at=processes.now(),
+    save(store,key,state=state,detail=code,checks=count,attempts=attempts,streak=streak,at=processes.now(),
          due=int(time.time())+delay if delay else 0)
     LOG.info("PlanStep v1 kind=%s state=%s detail=%s checks=%d retry=%d",name,state,code,count,delay)
 
 
-def tick(store,owner,pool,pending):
+def tick(store,owner,pool,pending,settings=None):
     global VIEW
     from .dev_engine import WAKE
+    from . import portfolio
     for name,(future,key) in list(pending.items()):
         if not future.done():
             continue
         try:
             code,count=future.result()
         except PermissionError:
-            code,count="changed",0
+            code,count="deferred",0
         except Exception as exc:
             LOG.warning("PlanStep error kind=%s type=%s",name,type(exc).__name__)
             code,count="retry",0
-        if code!="stale":
-            finish(store,key,name,code,count)
+        finish(store,key,name,code,count)
         del pending[name]
     revision=pr.installed_revision()
+    snapshot=owner_plan.current()
     plan=active(store,owner,revision)
-    graph={n:deps for n,(task,deps) in GRAPH.items() if task in plan}
+    if plan and owner_plan.current() is not snapshot:
+        return 1
+    spec=GRAPH.copy()
+    graph={n:deps for n,(task,deps) in spec.items() if task in plan}
+    current=snapshot
+    selected=portfolio.select(current) if plan else {}
+    installed=bool("cadence" in selected and pr.TASK in plan and integrated())
+    if installed:
+        # Do not replay a proposal from a previous release or compare its
+        # original base against this newer, already integrated revision.
+        for key in ("generate","publish","checks","handoff"):
+            graph.pop(key,None)
+    follow=bool(installed and plan[pr.TASK].get("next_trial")=="clock-edits-v1")
+    if follow:
+        graph["controls"]=("media",)
+        if not edits.installed() and pr.write_allowed(store,owner):
+            graph.update(submit_controls=("controls","drift"),verify_controls=("submit_controls",),
+                         report_controls=("verify_controls",))
+        spec.update({n:(pr.TASK,deps) for n,deps in graph.items() if n not in spec})
     if "quality" in graph and not council.feedback(store):
         del graph["quality"]
-    keys={n:checkpoint(revision,n,plan[GRAPH[n][0]]) for n in graph}
+    keys={n:checkpoint(revision,n,plan[spec[n][0]]) for n in graph}
     records={n:read(store,k) for n,k in keys.items()}
     states={n:"running" if n in pending else r.get("state","new") for n,r in records.items()}
     if states.get("quality")=="done" and read(store,"plan:quality").get("stamp")!=mission.plan_version(council.feedback(store)).hex():
@@ -319,13 +383,18 @@ def tick(store,owner,pool,pending):
                 states[n]="new"
             else:
                 wait=min(wait,left)
-    ready_names=ready(graph,states)
+    def guard():
+        return bool(active(store,owner,revision) and owner_plan.current() is current)
+    local = {}
+    if settings is not None and selected and guard():
+        local=portfolio.cycle(store,settings,owner,revision,current,guard)
+    ready_names=ready(graph,states) if guard() else []
     if ready_names and not pending and TASK in plan:
         ready_names=council.arrange(store,ready_names,graph,states)
     for n in ready_names:
         if len(pending)>=6:
             break
-        future=pool.submit(execute,store,owner,revision,n,plan[GRAPH[n][0]])
+        future=pool.submit(execute,store,owner,revision,n,plan[spec[n][0]])
         pending[n]=(future,keys[n])
         states[n]="running"
         future.add_done_callback(lambda _: WAKE.set())
@@ -333,14 +402,23 @@ def tick(store,owner,pool,pending):
     for n,deps in graph.items():
         if states[n]=="new" and any(display[d] in ("blocked","held") for d in deps):
             display[n]="held"
-    steps=[dict(code=n,label=processes.NAMES[n],state=display[n],section=plan[GRAPH[n][0]].get("section",""),**{k:v for k,v in records[n].items()
+    steps=[dict(code=n,label=processes.NAMES[n],state=display[n],section=plan[spec[n][0]].get("section",""),**{k:v for k,v in records[n].items()
             if k in ("detail","checks","at","due","model")}) for n in graph]
-    draft=read(store,DRAFT)
-    reason=("sync" if not plan and getattr(owner_plan.current(),"cached",True) else "idle" if not plan else "running" if pending else "retry" if "retry" in states.values()
-            else "blocked" if "blocked" in states.values() else "review" if states.get("handoff")=="done" else "idle")
+    draft=read(store,edits.DRAFT if follow else DRAFT)
+    if local and guard():
+        steps.extend(portfolio.steps(store,revision,current,local))
+    syncing=(not revision or getattr(current,"cached",True) or getattr(current,"revision",None)!=revision)
+    reason=("sync" if syncing else "idle" if not plan else "running" if pending else "retry" if "retry" in states.values()
+            else "blocked" if "blocked" in states.values() else "review" if states.get("handoff")=="done" or states.get("report_controls")=="done" else "idle")
+    supported={task for task,_ in GRAPH.values()} | {t["id"] for group in selected.values() for t in group}
+    if any(step["state"]=="blocked" for step in steps) and reason=="idle":
+        reason="blocked"
+    supported &= set(plan)
+    next_step = (edits.next_work(current,steps,supported) if not syncing and
+                 pr.installed_revision()==revision and owner_plan.current() is current and
+                 not store.is_paused() and pr.policy(store,owner) else {})
     VIEW=dict(steps=steps,reason=reason,pr=draft.get("number"),head=draft.get("head","")[:12],
-              unsupported=sum(t["id"] not in plan or t["id"] not in {u for u,_ in GRAPH.values()}
-                 for t in owner_plan.ordered(owner_plan.current())))
+              integrated=installed,follow=follow,next=next_step,unsupported=next_step.get("unsupported",0))
     return wait
 
 
@@ -353,7 +431,7 @@ def monitor(store,settings):
             WAKE.clear()
             wait=30
             try:
-                wait=tick(store,owner,pool,pending)
+                wait=tick(store,owner,pool,pending,settings)
             except Exception as exc:
                 LOG.warning("Development scheduler deferred type=%s",type(exc).__name__)
             WAKE.wait(wait)

@@ -153,10 +153,16 @@ def arrange(store,names,graph,states):
     """Only use the validated method on finite, equal-priority batches."""
     if len(names)<2:
         return names
-    evidence=snapshot(store,bench.QUEUE)
-    if (evidence.get("decision")!="tested" or evidence.get("phase")!="complete"
-            or evidence["result"]["method"]!="forecast"):
-        return names
+    from . import portfolio, owner_plan, director_pr
+    plan=owner_plan.current()
+    if "dispatch" in portfolio.select(plan):
+        if not portfolio.use_forecast(store,director_pr.installed_revision(),plan):
+            return names
+    else:
+        evidence=snapshot(store,bench.QUEUE)
+        if (evidence.get("decision")!="tested" or evidence.get("phase")!="complete"
+                or evidence["result"]["method"]!="forecast"):
+            return names
     pending={n:tuple(d for d in deps if states[d]!="done") for n,deps in graph.items()
              if states[n]=="new" and all(states[d] in ("new","done") for d in deps)}
     while any(d not in pending for deps in pending.values() for d in deps):
