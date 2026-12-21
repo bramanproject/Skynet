@@ -1,0 +1,139 @@
+"""One telemetry source for the owner portal, local chat and Railway logs."""
+import hashlib
+import hmac
+import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from . import director_core
+
+LOG = logging.getLogger("skynet")
+NAMES = {
+    "project_rss":"Чтение проектов", "source_collect":"Сбор источников",
+    "work_probe":"Анализ спроса", "deepseek_chat":"Диалог Telegram",
+    "desk_review":"Мастерская", "owner_prompt":"Поручение", "owner_brief":"Сводка",
+    "director_trial":"Планирование", "opportunity_review":"Оценка проекта",
+    "fetch_url":"Чтение страницы", "evidence_digest":"Обзор источников",
+    "daily_research":"Исследование", "web":"Веб-чат", "build":"Разбор результатов",
+    "github":"Сверка GitHub", "review":"GPT-5.4 · проверка кода",
+    "loop":"GPT-5.4 · диагностика", "pilot":"Подготовка PR",
+    "media":"Липсинк · испытания", "classifier":"Обучение классификатора",
+    "proposal":"Разработка · новый тест", "job":"Задание очереди"
+}
+LOCK = threading.Lock()
+RECENT = deque(maxlen=100)
+ACTIVE = {}
+AUDIT = ""
+SEQ = 0
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def signed(raw, signature):
+    key = os.getenv("SKYNET_BRIDGE","")
+    return (len(key)>=40 and re.fullmatch(rb"[0-9]{10}",raw)
+            and abs(time.time()-int(raw))<30 and re.fullmatch("[a-f0-9]{64}",signature)
+            and hmac.compare_digest(signature,hmac.new(key.encode(),b"process-v1\n"+raw,hashlib.sha256).hexdigest()))
+
+
+def audit_status(code):
+    global AUDIT
+    if code in ("queued","budget","uncertain","deferred","auth","quota","model","provider"):
+        AUDIT=code
+        LOG.info("SeniorAudit v1 result=%s",code)
+
+
+@contextmanager
+def track(kind, jid=0):
+    global SEQ
+    code=kind if kind in NAMES else "job"
+    start=time.monotonic()
+    with LOCK:
+        SEQ+=1
+        seq=SEQ
+        item=dict(seq=seq,code=code,label=NAMES[code],job=jid,at=now(),status="running")
+        ACTIVE[seq]=item
+    LOG.info("ProcessEvent v1 seq=%d kind=%s job=%d state=running",seq,code,jid)
+    result={"status":"done","checks":0}
+    try:
+        yield result
+    except BaseException:
+        result["status"]="failed"
+        raise
+    finally:
+        status=result["status"] if result["status"] in ("done","failed","deferred","blocked","opened","budget","queued") else "failed"
+        elapsed=round((time.monotonic()-start)*1000)
+        with LOCK:
+            ACTIVE.pop(seq,None)
+            RECENT.appendleft(dict(item,at=now(),status=status,ms=elapsed,checks=int(result["checks"])))
+        LOG.info("ProcessEvent v1 seq=%d kind=%s job=%d state=%s ms=%d checks=%d",
+                 seq,code,jid,status,elapsed,result["checks"])
+
+
+def snapshot(store,settings=None):
+    from . import senior,director_pr,owner_plan,dev_engine
+    from .main import WORKER_COUNT
+    with store._db_lock:
+        paused=store.is_paused()
+        allowed=bool(settings and len(settings.telegram_allowed_user_ids)==1 and owner_plan.enabled()
+                     and director_pr.policy(store,next(iter(settings.telegram_allowed_user_ids))))
+        queued=store.db.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'").fetchone()[0]
+        leased=store.db.execute("SELECT COUNT(*) FROM jobs WHERE status='running'").fetchone()[0]
+        jobs=[dict(job=r[0],label=NAMES.get(r[1],"Задание очереди"),status=r[2],at=r[3])
+              for r in store.db.execute("SELECT id,kind,status,finished_at FROM jobs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 20")
+              if r[2] in ("done","failed","dead_letter")]
+        pr=director_pr.load(store)
+        reviewed=store.db.execute("SELECT count(*) FROM settings WHERE key GLOB 'senior:*' AND value='queued'").fetchone()[0]
+        stage=pr.get("stage","waiting")
+        if stage not in ("creating","committed","opened","blocked"):
+            stage="waiting"
+        number=pr.get("number")
+        draft=dev_engine.state(store)
+        draft_number=draft.get("number")
+        draft_state=draft.get("stage")
+        if draft_state not in ("creating","committed","opened"):
+            draft_state="waiting"
+    with LOCK:
+        active=list(ACTIVE.values())
+        recent=list(RECENT)
+    seen={x["job"] for x in recent+active}
+    recent.extend(x for x in jobs if x["job"] not in seen)
+    recent.sort(key=lambda x:x["at"],reverse=True)
+    workers=sum(t.name.startswith("skynet-worker-") and t.is_alive() for t in threading.enumerate())
+    return dict(at=now(),sha=director_core.installed_revision()[:12],paused=paused,
+                development=allowed and not paused,workers=workers,capacity=WORKER_COUNT,
+                queued=queued,leased=leased,active=active,recent=recent[:60],pilot=stage,
+                pr=number if type(number) is int and number>0 else None,
+                draft=draft_state,draftPR=draft_number if type(draft_number) is int and draft_number>0 else None,
+                senior=(AUDIT or "ready") if senior.limits() else "off",reviews=reviewed)
+
+
+def summary(data):
+    return ("Очередь "+("на паузе" if data["paused"] else "включена")+
+            ". Исполнители %d/%d. Выполняется операций %d, в очереди %d. " %
+            (data["workers"],data["capacity"],len(data["active"]),data["queued"])+
+            ("Серверная разработка разрешена. " if data["development"] else "Разработка приостановлена или недоступна. ")+
+            ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
+            ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
+            "GPT-5.4 · "+("выключен" if data["senior"]=="off" else
+            "статус "+data["senior"]+", рекомендаций за всё время "+str(data["reviews"]))+
+            ". Подробности в «Мониторинге процессов». Чат и фоновые исполнители работают отдельно.")
+
+
+def report(store,settings,stop):
+    while not stop.is_set():
+        try:
+            d=snapshot(store,settings)
+            LOG.info("ProcessMonitor v1 sha=%s paused=%s development=%s workers=%d/%d active=%s queued=%d leased=%d pilot=%s pr=%s senior=%s reviews=%d",
+                     d["sha"],d["paused"],d["development"],d["workers"],d["capacity"],
+                     ",".join(x["code"] for x in d["active"]) or "idle", d["queued"],d["leased"],d["pilot"],d["pr"],d["senior"],d["reviews"])
+        except Exception as error:
+            LOG.warning("ProcessMonitor unavailable type=%s",type(error).__name__)
+        stop.wait(30)

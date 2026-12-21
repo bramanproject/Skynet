@@ -96,7 +96,7 @@ def _session(product,workspace=None,*,batch_data=None):
                  "HOME":home,"TMPDIR":home}) as process:
         session = ""
         def call(method, path, data=None):
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=18)
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60 if path == '/session' else 18)
             try:
                 conn.request(method, session + path, None if data is None else json.dumps(data),
                              {"Content-Type":"application/json"})

@@ -187,6 +187,8 @@ def start(store,settings):
         return
     from . import direct_chat
     from .director_pr import monitor as director_loop
+    from .dev_engine import monitor as experiments
+    threading.Thread(name="development",target=experiments,args=(store,settings),daemon=True).start()
     threading.Thread(name="director-pr",target=director_loop,args=(store,settings),daemon=True).start()
     owner, = settings.telegram_allowed_user_ids
     LOG.info("Owner dialogue configured=%s access=%s paused=%s",

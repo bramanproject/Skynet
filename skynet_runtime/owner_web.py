@@ -139,7 +139,7 @@ def application(store,settings=None):
         if environ.get("HTTP_HOST")!=HOST or method not in ("GET","POST"):
             return reply(403)
         if method=="POST" and environ.get("HTTP_ORIGIN")!=ROOT and not (
-                path=="/owner-dialogue" and "HTTP_ORIGIN" not in environ):
+                path in ("/owner-dialogue","/owner-processes") and "HTTP_ORIGIN" not in environ):
             # Privacy settings can suppress Origin on a native form submission.
             # Require browser-provided proof of exact same origin in that case.
             if (path not in ("/login","/setup","/logout")
@@ -162,7 +162,14 @@ def application(store,settings=None):
                 payload=json.loads(raw)
             except (ValueError, RecursionError):
                 return reply(400)
-            result=respond(store,settings,payload)
+            from . import processes
+            if isinstance(payload,dict) and payload.get("probe") is True:
+                result=respond(store,settings,payload)
+            else:
+                with processes.track("web") as action:
+                    result=respond(store,settings,payload)
+                    if "error" in result:
+                        action["status"]="failed"
             # Logout or bridge rotation during inference invalidates the reply.
             if session is not None:
                 if not valid_session(session):
@@ -177,6 +184,11 @@ def application(store,settings=None):
                 LOG.warning("Owner dialogue rejected channel=%s code=%s",
                             "portal" if session is not None else "map",result["error"])
             return reply(200,json.dumps(result,ensure_ascii=False).encode(),"application/json")
+        if path=="/owner-processes" and method=="POST":
+            from . import processes
+            if query or not processes.signed(raw,environ.get("HTTP_X_OWNER_SIGNATURE","")):
+                return reply(403)
+            return reply(200,json.dumps(processes.snapshot(store,settings)).encode(),"application/json")
         if path=="/owner-dialogue" and method=="POST":
             from .web_dialogue import signed
             if (query or len(raw)>64000 or environ.get("CONTENT_TYPE")!="application/json" or
@@ -210,6 +222,12 @@ def application(store,settings=None):
             return reply(200,login_page(path=="/setup"))
         if not ok:
             return reply(401)
+        if path=="/api/owner" and method=="GET" and query=="processes=1":
+            from . import processes
+            data=processes.snapshot(store,settings)
+            if not valid_session(sid):
+                return reply(401)
+            return reply(200,json.dumps(data).encode(),"application/json")
         if path=="/api/owner":
             if query not in ("","mail","finance=1"):
                 return reply(404)

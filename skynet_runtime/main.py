@@ -27,7 +27,9 @@ def _renew_lease_while_running(store, job_id, lease_generation, stop_event, log)
             return
 
 
-WORKER_COUNT = 4
+from . import processes
+
+WORKER_COUNT = 8
 LANE_LIMITS = {"revenue": 2, "delivery": 2, "operations": 1, "engineering": 1, "research": 1, "core": 1}
 
 
@@ -39,18 +41,21 @@ REVIEW_INPUTS = frozenset(("project_rss","desk_review","director_trial","work_pr
 def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event, review_ready=None):
     while not stop_event.is_set():
         try:
+            epoch = store.job_epoch
             if store.is_paused():
-                stop_event.wait(1)
+                with store.job_ready:
+                    store.job_ready.wait_for(lambda: epoch != store.job_epoch, 1)
                 continue
             job = store.next_job(
                 max_active=WORKER_COUNT,
-                commercial_reserve=2,
+                commercial_reserve=4,
                 owner_reserve=1,
                 lane_limits=LANE_LIMITS,
                 notification_owners=settings.telegram_allowed_user_ids if settings.telegram_ready else (),
             )
             if not job:
-                stop_event.wait(0.5)
+                with store.job_ready:
+                    store.job_ready.wait_for(lambda: epoch != store.job_epoch, 1)
                 continue
             stop_heartbeat = threading.Event()
             heartbeat = threading.Thread(
@@ -61,10 +66,12 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event, review
             )
             heartbeat.start()
             try:
-                result = agent.run_job(job)
-                if not store.finish_job(job["id"], result, job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
-                    log.warning("Discarded stale result for job %s", job["id"])
-                    continue
+                with processes.track(job["kind"],job["id"]) as action:
+                    result = agent.run_job(job)
+                    if not store.finish_job(job["id"], result, job["lease_generation"], settings.telegram_allowed_user_ids if settings.telegram_ready else ()):
+                        action["status"]="deferred"
+                        log.warning("Discarded stale result for job %s", job["id"])
+                        continue
                 if review_ready is not None and job["kind"] in REVIEW_INPUTS:
                     review_ready.set()
                 store.event("info", "job_completed", {
@@ -83,6 +90,7 @@ def _worker_loop(worker_id, store, agent, bot, settings, log, stop_event, review
                 })
                 log.exception("Job %s failed", job["id"])
             finally:
+                store.wake_workers()
                 stop_heartbeat.set()
                 heartbeat.join(timeout=2)
         except Exception:
@@ -134,9 +142,9 @@ def main():
         "safe_fetch_enabled": bool(s.fetch_allowed_hosts),
         "worker_count": WORKER_COUNT,
         "lane_limits": LANE_LIMITS,
-        "commercial_reserved_slots": 2,
+        "commercial_reserved_slots": 4,
         "owner_reserved_slots": 1,
-        "background_reserved_slots": 1,
+        "background_reserved_slots": 3,
     })
     stop_event = threading.Event()
     review_ready = threading.Event()
@@ -151,6 +159,7 @@ def main():
             name=f"skynet-worker-{worker_id + 1}",
             daemon=True,
         ).start()
+    threading.Thread(target=processes.report,args=(store,s,stop_event),name="process-monitor",daemon=True).start()
     next_brief_check = 0.0
     next_market_check = 0.0
     last_backup_date = None
@@ -235,13 +244,15 @@ def main():
             from .release import check_head
             try:
                 from .owner_plan import refresh
-                refresh(store)
-                check_head(store,now,s)
+                with processes.track("github"):
+                    refresh(store)
+                    check_head(store,now,s)
             except Exception as exc:
                 log.warning("GitHub ref check unavailable type=%s",type(exc).__name__)
             for owner in s.telegram_allowed_user_ids:
                 try:
-                    tick(store,s,owner)
+                    with processes.track("build"):
+                        tick(store,s,owner)
                 except Exception as exc:
                     log.warning("Build cycle failed type=%s",type(exc).__name__)
             try:

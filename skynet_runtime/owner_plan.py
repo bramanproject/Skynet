@@ -110,6 +110,8 @@ def _remember(store, sha, data):
     stamp = store.now()
     raw = json.dumps(dict(sha=sha, stamp=stamp, data=_projection(data)), ensure_ascii=False)
     _remote = _Plan(data, stamp, False, _save_projection(store, raw))
+    from .dev_engine import WAKE
+    WAKE.set()
 
 
 def restore(store):

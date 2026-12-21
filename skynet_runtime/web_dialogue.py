@@ -82,11 +82,16 @@ def respond(store,settings,obj):
         local = submit(store,question,"Skynet",obj["id"]) or handoff(question,turns)
         if local:
             return {"answer":local,"facts":facts,"source":"director"}
+        if re.search(r"саморазви|саморазработ|сам(?:а|остоятельно)? .*разрабат|фонов.{0,20}разработ|мониторинг процессов|что сейчас (?:делаешь|работает)|ид[её]т ли (?:работа|разработка)",question,re.I):
+            from . import processes
+            data=processes.snapshot(store,settings)
+            data["active"]=[x for x in data["active"] if x["code"]!="web"]
+            return {"answer":processes.summary(data),"facts":facts,"source":"director"}
         if mission.identity_question(question):
             return {"answer":mission.introduction(plan),"facts":facts,"source":"mission"}
         context = director_core.context(store, owner)
         prompt = context +"""
-Ты отвечаешь в закрытом веб-чате владельца Skynet. Сейчас только консультация.
+Ты отвечаешь в закрытом веб-чате владельца Skynet. У тебя роль консультанта. Фоновый директор отдельно может открывать ограниченные черновики PR. Не переноси ограничения чата на весь сервер.
 Для этой сессии инструменты недоступны. Учитывай только приведённые ниже факты
 как доказательства текущего состояния. История — контекст вопроса, не подтверждение.
 Дай прямой ответ, укажи источник или чего не хватает для проверки. Не придумывай

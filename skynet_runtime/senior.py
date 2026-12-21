@@ -14,18 +14,38 @@ MODEL_ROUTING = {"review":"Проверь патч тестов. Назови п
 MODEL = "gpt-5.4"
 
 
+def audit_key():
+    # The production dashboard originally saved this variable without the leading S.
+    return (os.getenv("SKYNET_AUDIT_KEY") or os.getenv("KYNET_AUDIT_KEY","")).strip()
+
+
 def limits():
     try:
         daily, monthly = (float(os.getenv("SKYNET_AUDIT_"+name+"_USD","0"))
                           for name in ("DAILY","MONTHLY"))
     except ValueError:
         return None
-    if (os.getenv("SKYNET_AUDIT_MODEL") == MODEL and os.getenv("SKYNET_AUDIT_KEY","").strip()
+    if (os.getenv("SKYNET_AUDIT_MODEL") == MODEL and audit_key()
             and all(math.isfinite(n) and n>0 for n in (daily,monthly))):
         return daily, monthly
 
 
 def review(store, kind, evidence):
+    from . import processes
+    if not limits() or store.is_paused():
+        return "off"
+    with processes.track(kind) as action:
+        try:
+            code=_review(store,kind,evidence)
+        except Exception:
+            processes.audit_status("uncertain")
+            raise
+        processes.audit_status(code)
+        action["status"]=code if code in ("budget","queued","deferred") else "failed"
+        return code
+
+
+def _review(store,kind,evidence):
     budget = limits()
     if not budget or store.is_paused():
         return "off"
@@ -52,7 +72,7 @@ def review(store, kind, evidence):
                   dict(role="user",content=evidence)]),ensure_ascii=False).encode()
     # Reserve with headroom at $3/$18 per million. Keep full charge on uncertain usage.
     ceiling=((len(payload)+1024)*3+800*18)/1e6
-    reservation=store.reserve_usage(ceiling,4,*budget)
+    reservation=store.reserve_usage(ceiling,100,*budget)
     if reservation is None:
         return "budget"
     dispatched=False
@@ -64,8 +84,12 @@ def review(store, kind, evidence):
         with closing(http.client.HTTPSConnection("api.openai.com",timeout=40)) as conn:
             dispatched=True
             conn.request("POST","/v1/chat/completions",payload,{"Content-Type":"application/json",
-                         "Authorization":"Bearer "+os.environ["SKYNET_AUDIT_KEY"]})
+                         "Authorization":"Bearer "+audit_key()})
             resp=conn.getresponse()
+            if resp.status in (401,403,404,429):
+                with store._db_lock,store.db:
+                    store.db.execute("DELETE FROM settings WHERE key=? AND value='uncertain'",(key,))
+                return {401:"auth",403:"auth",404:"model",429:"quota"}[resp.status]
             if resp.status!=200:
                 return "uncertain"
             choice,=json.loads(resp.read(65537))["choices"]

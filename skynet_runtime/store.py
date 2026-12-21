@@ -17,6 +17,8 @@ class Store:
         self.db = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self._db_lock = threading.RLock()
+        self.job_ready = threading.Condition()
+        self.job_epoch = 0
         self.db.execute("PRAGMA journal_mode=WAL"); self.db.execute("PRAGMA foreign_keys=ON")
         try:
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
@@ -804,6 +806,11 @@ class Store:
     def event(self, level, event, details=None):
         with self._db_lock:
             self.db.execute("INSERT INTO events(level,event,details,created_at) VALUES(?,?,?,?)",(level,event,json.dumps(details or {},ensure_ascii=False),self.now())); self.db.commit()
+    def wake_workers(self):
+        with self.job_ready:
+            self.job_epoch += 1
+            self.job_ready.notify_all()
+
     def enqueue(self, kind, payload, lane="operations", priority=100, workstream_id=None, idempotency_key=None):
         lane = self._job_lane(lane)
         if not isinstance(priority, int) or isinstance(priority, bool) or not 0 <= priority <= 1000:
@@ -831,6 +838,7 @@ class Store:
                     "INSERT INTO jobs(kind,payload,created_at,lane,priority,workstream_id,idempotency_key,owner_telegram_user_id,max_attempts) VALUES(?,?,?,?,?,?,?,?,?)",
                     (kind, json.dumps(payload, ensure_ascii=False), self.now(), lane, priority, workstream_id, idempotency_key, owner_id, 3 if kind == "fetch_url" else 1))
                 self.db.commit()
+                self.wake_workers()
                 return cur.lastrowid
             except Exception:
                 self.db.rollback()
@@ -1383,6 +1391,7 @@ class Store:
     def set_paused(self, paused):
         with self._db_lock:
             self.db.execute("INSERT INTO settings(key,value) VALUES('paused',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",('1' if paused else '0',)); self.db.commit()
+        self.wake_workers()
     def close(self): self.db.close()
 
     def set_diary_counts(self, owner, post, values):
