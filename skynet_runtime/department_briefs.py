@@ -37,6 +37,10 @@ def current(data,revision, *, plan=None):
         return []
     if plan is None:
         plan = owner_plan.current()
+    # After restart the stored workshop and the restored plan can both be
+    # stale even when the code revision is unchanged.
+    if getattr(plan, "cached", False):
+        return []
     active = {t["id"] for t in owner_plan.ordered(plan) if t["source"]=="chat"}
     return [b for b in data.get("briefs",[]) if b.get("id") in active
             and b["id"] in SCOPES and b==prepare((b["id"],revision))]

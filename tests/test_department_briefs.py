@@ -19,3 +19,16 @@ class Briefs(unittest.TestCase):
             self.assertEqual(briefs.current(data,"abc"),results[2:])
             results[2]["goal"]="replaced"
             self.assertEqual(briefs.current(data,"abc"),[])
+
+    def test_restored_plan_cannot_revalidate_saved_briefs_until_refresh(self):
+        tasks = [dict(id=k, source="chat", priority="direct", status="doing")
+                 for k in briefs.SCOPES]
+        cached = briefs.owner_plan._Plan(dict(tasks=tasks), "2026-12-21T00:00:00Z", True)
+        saved = [briefs.prepare((k, "rev")) for k in briefs.SCOPES]
+        data = dict(enabled=True, revision="rev", briefs=saved)
+        with patch.object(briefs.owner_plan, "current", return_value=cached):
+            self.assertEqual(briefs.collect("rev"), [])
+            self.assertEqual(briefs.current(data, "rev"), [])
+        self.assertEqual(briefs.current(data, "rev", plan=cached), [])
+        fresh = dict(tasks=[dict(tasks[0], status="done"), *tasks[1:]])
+        self.assertEqual(briefs.current(data, "rev", plan=fresh), saved[1:])

@@ -17,9 +17,27 @@ def measure(frames, speech, motion, fps):
     gaps = [b-a for a,b in zip(frames,frames[1:])]
     cadence = median(gaps)
     missed = [i+1 for i,gap in enumerate(gaps) if gap > cadence*1.5]
+    wrong_rate = abs(cadence - step) > step * 0.02
+    # Millisecond rounding can make the median period 8 ms at 120 fps.
+    # Check elapsed time on each uninterrupted run instead. Rounding its
+    # two endpoints can change the span by at most one millisecond total.
+    # Retain the robust median for irregular or sub-millisecond intervals.
+    regular = [gap for gap in gaps if gap <= cadence * 1.5]
+    if (all(gap % 1 == 0 for gap in regular)
+            and max(regular) - min(regular) <= 1):
+        wrong_rate = False
+        start = 0
+        for stop in [*missed, len(frames)]:
+            if stop - start > 1:
+                expected = (stop - start - 1) * step
+                elapsed = frames[stop - 1] - frames[start]
+                if abs(elapsed - expected) > expected * 0.02 + 1:
+                    wrong_rate = True
+                    break
+            start = stop
     offsets = [m-s for s,m in zip(speech,motion)]
     return dict(offset_ms=median(offsets), shifted=any(abs(d)>step/2 for d in offsets),
-                gaps=missed, wrong_rate=abs(cadence-step)>step*0.02)
+                gaps=missed, wrong_rate=wrong_rate)
 
 
 def self_check():
