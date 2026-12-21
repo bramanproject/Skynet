@@ -51,11 +51,23 @@ class _Plan(dict):
         self.pending = pending
 
 
+def visible_tasks(data):
+    """A review may veto its own live site row, never grant or redirect approval."""
+    withheld = {
+        review["id"] for review in data.get("reviews", [])
+        if isinstance(review, dict) and isinstance(review.get("id"), str)
+        and (review.get("blocked") is True or "duplicate_of" in review)
+    }
+    return [task for task in data.get("tasks", [])
+            if not (task["source"] == "site" and task["status"] in ACTIVE
+                    and task["id"] in withheld)]
+
+
 def _projection(data):
     # Only approved queue fields and recognized horizons, never comments or answers.
     from .agenda import LEVELS, SECTIONS
     return dict(tasks=[{k: row[k] for k in ("id", "source", "priority", "status", "title")}
-                       for row in data["tasks"]], reviews=[],
+                       for row in visible_tasks(data)], reviews=[],
                 priorities={k: v for k, v in data["priorities"].items()
                             if k in SECTIONS and v in LEVELS})
 
@@ -136,7 +148,7 @@ def current():
 
 
 def ordered(data, active=True):
-    return sorted((t for t in data.get("tasks", []) if not active or t["status"] in ACTIVE),
+    return sorted((t for t in visible_tasks(data) if not active or t["status"] in ACTIVE),
                   key=lambda t: (t["status"] not in ACTIVE, RANK[t["priority"]]))
 
 

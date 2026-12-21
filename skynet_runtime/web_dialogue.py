@@ -40,12 +40,13 @@ def _snapshot(store, owner):
     revision = director_core.installed_revision()
     data = owner_plan.current()
     plan_version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+    visible = owner_plan.visible_tasks(data)
     tasks = [TOPICS[t["id"]]+" — "+owner_plan.STATE[t["status"]]
-             for t in data.get("tasks",[]) if t["id"] in TOPICS]
+             for t in visible if t["id"] in TOPICS]
     build = revision[:12] or "не определена"
     state = workshop.state(store,owner)
     facts = ["Railway · "+build, "План · "+(owner_plan._notice(data) or "снимок сервера"),
-             *tasks, "Другие поручения без текста · "+str(len(data.get("tasks",[]))-len(tasks))]
+             *tasks, "Другие поручения без текста · "+str(len(visible)-len(tasks))]
     if revision and state.get("enabled") and state.get("revision")==revision:
         from .department_briefs import current
         for brief in current(state, revision, plan=data):

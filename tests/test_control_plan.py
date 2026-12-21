@@ -113,6 +113,64 @@ class OwnerQueueIntegration(unittest.TestCase):
         self.bot.send.assert_called_once()
         return self.bot.send.call_args.args[1]
 
+    def test_late_duplicate_does_not_enter_plan_cache_or_dialogue(self):
+        from skynet_runtime import web_dialogue
+        self.data["tasks"][2]["status"] = "done"
+        self.data["tasks"].append(dict(id="site-2", source="site", priority="urgent",
+                                       status="doing", title="Поздний дубль"))
+        self.refresh()
+        self.assertIn("site-2", str(self.cache_record()["data"]))
+        self.sha = "b"*40
+        self.data["reviews"] = [
+            dict(id="site-1", seq=1, section="strategy", answer="private-original"),
+            dict(id="site-2", seq=2, section="strategy", answer="private-copy",
+                 blocked=False, duplicate_of="site-1")]
+        self.refresh()
+        self.assertEqual(plan.current()["tasks"], self.data["tasks"])
+        self.assertEqual(plan.current()["reviews"], self.data["reviews"])
+        self.assertEqual([t["id"] for t in plan.ordered(plan.current())], ["tg-2", "site-1"])
+        self.assertNotIn("Поздний дубль", self.query("/agenda"))
+        self.assertIn("Срочное", self.query("/plan"))
+        facts = web_dialogue._snapshot(self.db, 42)[2]
+        self.assertIn("Другие поручения без текста · 3", facts)
+        self.assertNotIn("private-", str(facts))
+        cached = self.cache_record()["data"]
+        self.assertEqual(cached["reviews"], [])
+        self.assertNotIn("site-2", str(cached))
+        self.db.close()
+        with patch.object(plan, "_request", side_effect=OSError):
+            self.open_db()
+            self.assertTrue(plan.current().cached)
+            self.assertNotIn("Поздний дубль", self.query("/agenda"))
+            self.assertEqual([t["id"] for t in plan.ordered(plan.current())], ["tg-2", "site-1"])
+
+    def test_duplicate_never_approves_original_and_only_fresh_review_restores_choice(self):
+        self.data["tasks"][2]["status"] = "done"
+        self.data["tasks"][0]["priority"] = "urgent"
+        review = dict(id="site-1", seq=2, section="strategy", duplicate_of="original")
+        self.data["reviews"] = [dict(id="original", seq=1, section="strategy"), review]
+        self.refresh()
+        self.assertEqual([t["id"] for t in plan.ordered(plan.current())], ["tg-2"])
+        del review["duplicate_of"]
+        review["blocked"] = True
+        self.sha = "b"*40
+        self.refresh()
+        self.assertEqual([t["id"] for t in plan.ordered(plan.current())], ["tg-2"])
+        review["blocked"] = False
+        self.sha = "c"*40
+        self.refresh()
+        self.assertEqual([t["id"] for t in plan.ordered(plan.current())], ["site-1", "tg-2"])
+        self.assertEqual(plan.next_line().count("site-1"), 1)
+        self.assertIsNone(self.db.next_job())
+
+    def test_review_cannot_hide_telegram_chat_or_archive(self):
+        self.data["tasks"][0]["status"] = "done"
+        self.data["reviews"] = [dict(id=t["id"], duplicate_of="other") for t in self.data["tasks"]]
+        self.refresh()
+        rows = plan.ordered(plan.current(), active=False)
+        self.assertEqual([t["id"] for t in rows], ["chat-3", "tg-2", "site-1"])
+        self.assertEqual(len(self.cache_record()["data"]["tasks"]), 3)
+
     def test_saved_report_follows_active_queue_after_reopen(self):
         from skynet_runtime.director import daily_review
         self.assertTrue(daily_review(self.db, self.settings, self.now))
