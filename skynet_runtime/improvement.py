@@ -104,6 +104,57 @@ class Corroborated(Supplement):
         return label if support >= 2 else ""
 
 
+# Domain verbs and task nouns from the definitions of the two supported services.
+# Require evidence for the operation as well as a match to the topic.
+ACTIONS = {
+    "leads": r"qualif\w*|scor\w*|rout\w*|assign\w*|triag\w*|распредел\w*|раздел\w*|разда\w*|разобра\w*|квалифиц\w*|сортиров\w*|оцен\w*",
+    "tender": r"track\w*|alert\w*|monitor\w*|digest\w*|deadline\w*|search\w*|find|подбор\w*|поиск\w*|уведом\w*|найти|отслеж\w*|оповещ\w*|дайджест\w*|срок\w*",
+}
+
+
+class OperationMatch(Corroborated):
+    def predict(self,title,threshold):
+        label = super().predict(title,threshold)
+        if label in ACTIONS and not re.search(r"\b(?:"+ACTIONS[label]+r")\b", title[:450], re.I):
+            return ""
+        return label
+
+
+# Calibration is distinct from the final challenge. No online data.
+CALIBRATION = {
+    "leads": ("route sales leads by district", "сортировка входящих заявок"),
+    "tender": ("track new procurement bids", "поиск тендеров по региону"),
+    "": ("sales team biographies", "procurement notices redesign", "буклет отдела продаж", "перевод тендерной документации"),
+}
+CHALLENGE = {
+    "leads": ("assign crm prospects automatically", "score inbound leads by source",
+              "распределить лиды по филиалам", "сортировка заявок между продавцами"),
+    "tender": ("send weekly procurement alerts", "monitor public bid opportunities",
+               "поиск закупок для подрядчика", "дайджест тендеров на ремонт"),
+    "": ("sales team retreat", "edit public bid notices", "sales team handbook",
+         "archive procurement notices", "government procurement glossary", "public tender illustrations",
+         "официальный перевод извещений о закупках", "сайт отдела продаж", "вычитка заявок",
+         "инструктаж менеджеров отдела продаж", "проверка сметы закупок", "дизайн формы для входящих лидов"),
+}
+
+
+def check_operations(current, threshold, rows, previous):
+    variant = OperationMatch(current.base,current.extra,current.targets)
+    tuning,challenge,audit,exam,validation = (tuple(lab.samples(split)) for split in
+        (CALIBRATION,CHALLENGE,AUDIT,text_examples.EXAM,text_examples.VALIDATION))
+    combined = previous+audit+tuning+challenge
+    if len({t for _,t in combined})!=len(combined) or any(
+            k and k not in ACTIONS for k,_ in tuning+challenge):
+        return None
+    if not compare(current,variant,threshold,tuning)[1]:
+        return None
+    for test in (validation,exam,audit,rows):
+        if not compare(current,variant,threshold,test,allow_tie=True)[1]:
+            return None
+    summary, improved = compare(current,variant,threshold,challenge)
+    return (variant,summary) if improved else None
+
+
 def propose(base,report,train):
     errors = report["candidate"]["errors"]
     ranked = sorted((k for k in errors if k in LESSONS),key=lambda k:(-errors[k],k))
@@ -173,6 +224,18 @@ def run(base,report,train,previous):
         trace["corroborated"] = bool(checked)
         if checked:
             candidate, control, independent = checked
+            try:
+                operation = check_operations(candidate, report["threshold"], rows, all_rows)
+            except ValueError:
+                operation = None
+            if operation:
+                candidate, trace["operation"] = operation
+                control, _ = compare(checked[0], candidate, report["threshold"], rows, allow_tie=True)
+                audit = tuple(lab.samples(AUDIT))
+                independent, _ = compare(Supplement(candidate.base, candidate.extra, targets),
+                                         candidate, report["threshold"], audit, allow_tie=True)
+                digest = sha256(json.dumps([digest, ACTIONS, CALIBRATION, CHALLENGE],
+                                           sort_keys=True).encode()).hexdigest()[:12]
             trace["audit"] = independent
             for lang, row in control.items():
                 scores[lang]["after"] = row["after"]
@@ -195,5 +258,10 @@ def summary(trace):
         for lang, row in trace["audit"].items():
             lines.append(f"{lang} · {row['before']['false']} → {row['after']['false']} "
                          f"из {row['after']['total']}, пропусков {row['after']['missed']}.")
+    if trace.get("operation"):
+        lines.append("Проверка действия и темы на новых учебных примерах")
+        for lang,row in trace["operation"].items():
+            lines.append(f"{lang} · ложных совпадений {row['before']['false']} → {row['after']['false']}, "
+                         f"пропусков {row['after']['missed']}.")
     lines.append("Вариант принят для наблюдения." if trace["approved"] else "Оставлена прежняя версия.")
     return "\n".join(lines)

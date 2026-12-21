@@ -1,0 +1,40 @@
+"""Read-only development briefs. Never copy a request, model output or private record."""
+from concurrent.futures import ThreadPoolExecutor
+from . import owner_plan
+
+# Source id, scope, deliverable and acceptance. No executable task definitions.
+SCOPES = {
+    "routes-20261221": ("routes", "Сверить новую связь карты с приёмником",
+                        "Проверить отправителя, схему, повтор, запоздалый ответ и отказ доступа"),
+    "parallel-20261221": ("engineering", "Проверить независимость рабочих веток",
+                          "Одновременные правки одного файла не должны затирать друг друга"),
+    "media-20261221": ("media", "Подготовить контроль липсинка без отправки медиа",
+                       "На синтетических таймкодах распознать сдвиг, пропуск кадра и неверную частоту"),
+}
+
+
+def prepare(item):
+    key,revision = item
+    area,goal,test = SCOPES[key]
+    return dict(id=key, area=area, revision=revision, goal=goal, test=test,
+                rollback="При регрессии или смене версии отклонить результат и заново сверить задачу")
+
+
+def collect(revision):
+    plan = owner_plan.current()
+    if getattr(plan,"cached",False):
+        return []
+    ids = {t["id"] for t in plan.get("tasks",[]) if t["source"]=="chat" and t["status"] in owner_plan.ACTIVE}
+    inputs = [(key,revision) for key in SCOPES if key in ids]
+    if not inputs:
+        return []
+    with ThreadPoolExecutor(max_workers=3,thread_name_prefix="brief") as pool:
+        return list(pool.map(prepare,inputs))
+
+
+def current(data,revision):
+    if not revision or data.get("revision")!=revision or not data.get("enabled"):
+        return []
+    active = {t["id"] for t in owner_plan.ordered(owner_plan.current()) if t["source"]=="chat"}
+    return [b for b in data.get("briefs",[]) if b.get("id") in active
+            and b["id"] in SCOPES and b==prepare((b["id"],revision))]

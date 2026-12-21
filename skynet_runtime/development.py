@@ -173,6 +173,9 @@ def panel(store,settings,owner):
     if code == "coverage" and market.get("project_health"):
         from .source_audit import describe
         details = "На момент проверки мастерской\n" + describe(market) + "\n"
+    from .department_briefs import current
+    for brief in current(data,installed_revision()):
+        details += "Задание · "+brief["goal"]+". "+brief["test"]+".\n"
     review = ("Для независимого разбора — "+", ".join(f"{k} {v}" for k,v in mentor.items() if v)
               if any(mentor.values()) else "Запросов на независимую проверку нет.")
     return (f"Приоритет сервера · {TASKS[code]}. Показатель {code} — {count}.\n"

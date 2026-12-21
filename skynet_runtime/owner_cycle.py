@@ -174,6 +174,10 @@ def planned_jobs(store,settings):
 def start(store,settings):
     if not owner_web.configured() or len(settings.telegram_allowed_user_ids)!=1:
         return
+    from . import direct_chat
+    owner, = settings.telegram_allowed_user_ids
+    LOG.info("Owner dialogue configured=%s access=%s paused=%s",
+             direct_chat.ready(settings), bool(store.chat_access(owner)),store.is_paused())
     threading.Thread(name="plan-checks",target=planned_jobs,args=(store,settings),daemon=True).start()
     for name,target in (("owner-portal",owner_web.serve),("owner-mail",monitor)):
-        threading.Thread(name=name,target=target,args=(store,),daemon=True).start()
+        threading.Thread(name=name,target=target,args=(store,settings) if name=="owner-portal" else (store,),daemon=True).start()

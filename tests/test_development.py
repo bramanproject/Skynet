@@ -25,8 +25,15 @@ class Development(unittest.TestCase):
         self.s = Settings.from_env()
         self.now = datetime.now(timezone.utc)
 
+    def seed_precision(self):
+        # Exercise the replay path even when the current model has no false positives.
+        with self.store.db:
+            workshop._save(self.store,42,dict(enabled=True,revision="a"*40,
+                ideas={"examined":1},text_lab={"cycle":{"approved":True, "scores":{
+                    "en":{"after":dict(false=2,wrong=0,missed=0)}}}}))
+
     def test_signal_heartbeat_dedup_restart_and_pause(self):
-        workshop.control(self.store,self.s,42,1,True)
+        self.seed_precision()
         with self.assertLogs("skynet",level="INFO") as output:
             dev.publish(self.store,self.s,self.now)
             other = Store(self.store.path)
@@ -43,6 +50,13 @@ class Development(unittest.TestCase):
         self.assertRegex(events[0],r"DevSignal v1 sha=a{40} code=precision count=2 replay=[0-9a-f]{64}$")
         with self.assertRaises(PermissionError):
             dev.panel(self.store,self.s,7)
+
+    def test_real_lab_reports_remaining_misses_without_false_alarm(self):
+        workshop.control(self.store,self.s,42,1,True)
+        with self.assertLogs("skynet",level="INFO") as log:
+            dev.publish(self.store,self.s,self.now)
+        self.assertEqual(len(log.output),1)
+        self.assertIn("code=recall count=12 replay=none", log.output[0])
 
     def test_coverage_and_reader_priority(self):
         check = dict(reason="stale",failed=[])
@@ -217,7 +231,7 @@ class Development(unittest.TestCase):
     def test_publish_rechecks_changed_snapshot_after_concurrent_replay(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier, Event
-        workshop.control(self.store, self.s, 42, 1, True)
+        self.seed_precision()
         other = Store(self.store.path)
         self.addCleanup(other.close)
         started = Barrier(3, timeout=10)
@@ -253,7 +267,7 @@ class Development(unittest.TestCase):
 
     def test_switch_to_precision_builds_replay_once_outside_transaction(self):
         import hashlib
-        workshop.control(self.store, self.s, 42, 1, True)
+        self.seed_precision()
         current = workshop.state(self.store, 42)
         with self.store.db:
             workshop._save(self.store, 42, dict(current, engineering={"unavailable":True}))
@@ -282,7 +296,7 @@ class Development(unittest.TestCase):
         self.assertTrue(log.output[1].endswith("replay="+hashlib.sha256(original_source().encode()).hexdigest()))
 
     def test_replay_does_not_publish_after_pause_disable_or_revision_change(self):
-        workshop.control(self.store, self.s, 42, 1, True)
+        self.seed_precision()
         current = workshop.state(self.store, 42)
         original = reproduce.source
         for change in ({"enabled":False}, {"revision":"b"*40}, {}):
@@ -306,7 +320,7 @@ class Development(unittest.TestCase):
 
     def test_signal_write_must_commit_before_logging(self):
         import sqlite3
-        workshop.control(self.store, self.s, 42, 1, True)
+        self.seed_precision()
         with patch.object(dev.LOG, "info") as log:
             for mode in ("IGNORE", "ABORT, 'disk error'"):
                 self.store.db.execute(f"""

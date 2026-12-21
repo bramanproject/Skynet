@@ -98,6 +98,12 @@ def tick(store,settings,owner):
         result["ideas"] = None
     from . import text_lab
     result.update(text_lab.review(store,settings,before,now))
+    from .department_briefs import collect
+    try:
+        result["briefs"] = collect(revision) if revision else []
+    except Exception as exc:
+        result["briefs"] = []
+        LOG.warning("Brief preparation unavailable type=%s",type(exc).__name__)
     # A broken feed must not prevent creating the product.
     try:
         stats = market.daily_stats(store,settings,now)
@@ -117,8 +123,12 @@ def tick(store,settings,owner):
             LOG.info("Idea scan feeds=%d examined=%d candidates=%d",report["covered"],
                      report["examined"],len(report["candidates"]))
         changed_skill = result["skill"] != previous
+        changed_briefs = result["briefs"] != before.get("briefs",[])
         before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
         _save(store,owner,before)
+    if changed_briefs:
+        LOG.info("DepartmentBrief v1 sha=%s areas=%s", revision,
+                 ",".join(b["area"] for b in result["briefs"]) or "none")
     if changed_skill and result["skill"]:
         skill = result["skill"]
         LOG.info("Skill cycle action=%s base=%d passed=%d total=%d",

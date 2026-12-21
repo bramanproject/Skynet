@@ -124,7 +124,7 @@ button{{background:#6fe1ff;color:#051726;font-weight:700;cursor:pointer}}strong{
 <p>Для первого входа или сброса пароля отправь /web своему боту Skynet в Telegram. Код действует 10 минут. Введи его в поле кода на странице «Новый пароль». Для обычного входа используй свой пароль.</p></main></html>""".encode()
 
 
-def application(store):
+def application(store,settings=None):
     def handle(environ,start_response):
         def reply(code,body=b"",mime="text/html",extra=()):
             headers=[("Content-Type",mime+"; charset=utf-8"),("Cache-Control","private, no-store"),
@@ -138,7 +138,8 @@ def application(store):
         query=environ.get("QUERY_STRING","")
         if environ.get("HTTP_HOST")!=HOST or method not in ("GET","POST"):
             return reply(403)
-        if method=="POST" and environ.get("HTTP_ORIGIN")!=ROOT:
+        if method=="POST" and environ.get("HTTP_ORIGIN")!=ROOT and not (
+                path=="/owner-dialogue" and "HTTP_ORIGIN" not in environ):
             # Privacy settings can suppress Origin on a native form submission.
             # Require browser-provided proof of exact same origin in that case.
             if (path not in ("/login","/setup","/logout")
@@ -151,6 +152,20 @@ def application(store):
             if not 0<=n<=256000:
                 return reply(413)
             raw=environ["wsgi.input"].read(n)
+        def dialogue():
+            from .web_dialogue import respond
+            try:
+                payload=json.loads(raw)
+            except (ValueError, RecursionError):
+                return reply(400)
+            result=respond(store,settings,payload)
+            return reply(200,json.dumps(result,ensure_ascii=False).encode(),"application/json")
+        if path=="/owner-dialogue" and method=="POST":
+            from .web_dialogue import signed
+            if (query or len(raw)>64000 or environ.get("CONTENT_TYPE")!="application/json" or
+                    not signed(raw,environ.get("HTTP_X_OWNER_SIGNATURE",""))):
+                return reply(403)
+            return dialogue()
         cookies=SimpleCookie()
         try:
             cookies.load(environ.get("HTTP_COOKIE",""))
@@ -189,6 +204,8 @@ def application(store):
                 obj=json.loads(raw)
                 if not isinstance(obj,dict) or obj.get("kind")=="deliverMail":
                     return reply(403)
+                if obj.get("kind")=="ask":
+                    return dialogue()
                 raw=json.dumps(obj,ensure_ascii=False).encode()
         elif method!="GET" or (path!="/" and path not in FILES) or query:
             return reply(404)
@@ -215,7 +232,7 @@ def application(store):
     return app
 
 
-def serve(store):
+def serve(store,settings=None):
     from waitress import serve as run
-    run(application(store),host="0.0.0.0",port=8080,threads=8,connection_limit=64,
+    run(application(store,settings),host="0.0.0.0",port=8080,threads=8,connection_limit=64,
         max_request_body_size=256000,max_request_header_size=16384,channel_timeout=30)

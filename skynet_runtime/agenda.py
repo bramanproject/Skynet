@@ -18,6 +18,7 @@ SECTIONS = dict(owner="Владелец", git="GitHub", rail="Railway", tg="Tele
                 business="Новые бизнесы", independence="Самостоятельность",
                 research="Исследования", capital="Реинвестирование", memory="Память",
                 scale="Масштабирование", human="Команда людей", products="Продукты",
+                brief="Подготовка заданий", lipsync="Липсинк",
                 lab="Лаборатория", finance="Финансы", payments="Платёжные системы")
 
 

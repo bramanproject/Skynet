@@ -102,8 +102,34 @@ class Improvement(unittest.TestCase):
                     self.assertEqual(row, cycle["audit"][lang])
                     self.assertLess(row["after"]["false"], row["before"]["false"])
         self.assertIn("двум словам", imp.summary(cycle))
-        self.assertEqual(len(reproduce.reproduce()), 2)
-        self.assertEqual(development.select({"text_lab": report}), ("precision", 2))
+        self.assertIsInstance(model, imp.OperationMatch)
+        self.assertEqual(reproduce.reproduce(), [])
+        self.assertEqual(development.select({"text_lab": report}), ("recall", 12))
+        self.assertEqual(development.mentor_signal({"text_lab":report})["precision"],0)
+        for word in ("восстановление файлов","proofread public notices","sales team coaching","file recovery service"):
+            self.assertEqual(model.predict(word,report["threshold"]),"")
+
+    def test_operation_gate_rejects_overlap_or_regression(self):
+        from skynet_runtime import reproduce
+        good,report=lab.experiment()
+        self.assertIn("operation",report["cycle"])
+        for row in report["cycle"]["operation"].values():
+            self.assertEqual(row["after"]["missed"],row["before"]["missed"])
+            self.assertLess(row["after"]["false"],row["before"]["false"])
+        overlap=dict(imp.CHALLENGE,leads=imp.CALIBRATION["leads"])
+        older=imp.Corroborated(good.base,good.extra,good.targets)
+        label,title=next((older.predict(t,.2),t) for k,t in lab.samples(imp.CHALLENGE)
+                         if not k and older.predict(t,.2) and not good.predict(t,.2))
+        regression=dict(imp.CHALLENGE)
+        regression[""]=tuple(t for t in regression[""] if t!=title)
+        regression[label]+=(title,)
+        for bad in (overlap,regression):
+            lab.experiment.cache_clear()
+            with patch.object(imp,"CHALLENGE",bad):
+                model,prior=lab.experiment()
+                self.assertIs(type(model),imp.Corroborated)
+                self.assertEqual(len(reproduce.reproduce()),2)
+                self.assertNotEqual(prior["digest"],report["digest"])
 
     def test_reject_support_on_overlap_or_language_regression_keeps_supplement(self):
         selected, report = lab.experiment()
