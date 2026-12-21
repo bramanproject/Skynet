@@ -5,7 +5,7 @@ import ast
 import json
 import logging
 
-from . import market, wwr
+from . import ideas, market, source_audit, wwr
 from .director_core import installed_revision
 
 LOG = logging.getLogger("skynet")
@@ -80,6 +80,16 @@ def source(feed, cases):
     return code
 
 
+def _majority_loss(state, stamp):
+    """Only a measured exclusion of all fresh projects explains zero coverage."""
+    if source_audit.classify(state, stamp) != "excluded":
+        return None
+    stats = state["stats"]
+    fresh = stats["fresh"]
+    counts = source_audit.validated_losses(stats, fresh)
+    return next((key for key, n in counts.items() if key != "other" and 2*n > fresh), None)
+
+
 def advance(store,settings,previous,now):
     stamp = int(now.timestamp())
     epoch = [now.astimezone(timezone.utc).date().isoformat(),installed_revision()]
@@ -97,8 +107,18 @@ def advance(store,settings,previous,now):
         if not reason:
             continue
         same = last.get("reason")==reason
+        filtered = reason == "filtered" and feed in ideas.PROJECT_FEEDS
+        loss = _majority_loss(state, stamp) if filtered else None
+        same_loss = loss is not None and loss == last.get("loss")
         if same and (last.get("day",prior[0])==epoch[0] or last.get("escalated")):
-            checks[feed] = last
+            # Reuse passing probes, but revoke an obsolete coverage diagnosis
+            # immediately, even when daily tests are suspended.
+            changed = loss != last.get("loss") or (loss is None and last.get("escalated"))
+            if filtered and not last.get("failed") and changed:
+                checks[feed] = dict(last, loss=loss, day=epoch[0],
+                                    attempt=state["attempt"], escalated=False)
+            else:
+                checks[feed] = last
             continue
         failed = []
         for case in CASES:
@@ -108,10 +128,13 @@ def advance(store,settings,previous,now):
                 failed.append(case)
         # Require two distinct daily observations of the same failure on one build.
         repeated = (same and last.get("failed")==failed and
+                    (not filtered or bool(failed) or same_loss) and
                     state["attempt"]>last.get("attempt",stamp))
         code = source(feed,failed or CASES)
         checks[feed] = dict(reason=reason,failed=failed,code=code,day=epoch[0],
                             attempt=state["attempt"],escalated=repeated)
+        if loss:
+            checks[feed]["loss"] = loss
         LOG.info("Engineering feed=%s reason=%s passed=%d total=%d escalated=%s",
                  feed,reason,len(CASES)-len(failed),len(CASES),repeated)
     return dict(epoch=epoch,checks=checks)
@@ -126,7 +149,12 @@ def mentor(data):
         if not item.get("escalated"):
             continue
         cases = ", ".join(item["failed"]) or "нет"
-        lines.append(f"{market.FEEDS[feed][0]} · {REASONS[item['reason']]}. Сбои тестов — {cases}.")
+        reason = REASONS[item["reason"]]
+        if not item["failed"] and item["reason"] == "filtered":
+            label = source_audit.LOSS_LABELS.get(item.get("loss"))
+            if label:
+                reason += f". Больше половины в обеих проверках — {label}"
+        lines.append(f"{market.FEEDS[feed][0]} · {reason}. Сбои тестов — {cases}.")
     if not lines:
         return "Повторяющихся тупиков в активных проверках лент нет. Внешние модели не подключены к разбору."
     return ("Повтор тестов для этих лент остановлен до изменения диагноза или версии. Сбор продолжается. "

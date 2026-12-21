@@ -89,6 +89,77 @@ class Engineering(unittest.TestCase):
         self.assertNotIn("dev",eng.advance(self.store,self.s,result,NOW)["checks"])
         self.http.assert_not_called()
 
+    def _project_check(self, previous, now, regions, kinds, *, accepted=0, legacy=False, failed=False):
+        from skynet_runtime import development, ideas, source_audit
+        items = []
+        for location in ["US"]*regions + [None]*kinds + ["Worldwide"]*accepted:
+            items.append(dict(url=f"https://devremotely.com/jobs/sample-{len(items)}",
+                              title="Design", date_published=now.isoformat(),
+                              _job=dict(remote=True, type="freelance", location=location)
+                              if location else {}))
+        signals = {}
+        stats, _, _ = market.parse_jobs(json.dumps(dict(items=items)), now, signals=signals)
+        self.assertEqual(stats["fresh"], len(items))
+        self.assertEqual(sum(stats.get("losses", {}).values()), regions+kinds)
+        if legacy:
+            stats.pop("losses", None)
+        stamp = int(now.timestamp())
+
+        def settle(state):
+            state.update(status="ok", attempt=stamp, success=stamp, dry_runs=4,
+                         stats=stats, signals=list(signals.values()))
+            source_audit.record(state, stamp)
+            return True
+
+        self.store.update_market(settle, "dev")
+        result = eng.advance(self.store, self.s, json.loads(json.dumps(previous)), now)
+        data = dict(engineering=result, ideas=ideas.evaluate(self.store, self.s, now),
+                    text_lab={"candidate": dict(false=0, wrong=0, missed=0)})
+        expected = ("observe", 0) if accepted else ("coverage", 1)
+        self.assertEqual(development.select(data), ("reader", 1) if failed else expected)
+        return result, development.mentor_signal(data)["coverage"]
+
+    def test_different_majorities_do_not_escalate_same_loss_total(self):
+        first, _ = self._project_check({}, NOW, 2, 1)
+        day = NOW + timedelta(days=1)
+        second, count = self._project_check(first, day, 1, 2)
+        self.assertEqual(count, 0)
+        third, count = self._project_check(second, day+timedelta(days=1), 0, 4)
+        self.assertEqual(count, 1)
+        self.assertIn("тип занятости или формат работы", eng.mentor(third))
+        with patch.object(eng, "probe") as probe:
+            reset, count = self._project_check(third, day+timedelta(days=1, hours=1), 3, 0)
+            self.assertEqual(count, 0)
+            self.assertFalse(reset["checks"]["dev"]["escalated"])
+            probe.assert_not_called()
+        confirmed, count = self._project_check(reset, day+timedelta(days=2), 2, 1)
+        self.assertEqual(count, 1)
+        self.assertIn("регион", eng.mentor(confirmed))
+        self.http.assert_not_called()
+
+    def test_loss_change_preserves_repeated_reader_failures(self):
+        from skynet_runtime import development
+        probe = eng.probe
+
+        def faulty(feed, case):
+            if case == "fresh":
+                raise ValueError
+            probe(feed, case)
+
+        with patch.object(eng, "probe", side_effect=faulty):
+            first, _ = self._project_check({}, NOW, 2, 1, failed=True)
+            second, _ = self._project_check(first, NOW+timedelta(days=1), 1, 2, failed=True)
+        self.assertTrue(second["checks"]["dev"]["escalated"])
+        self.assertEqual(development.mentor_signal({"engineering":second})["reader"], 1)
+        self.assertNotIn("Больше половины", eng.mentor(second))
+
+    def test_unconfirmed_project_losses_do_not_request_mentor(self):
+        for regions, kinds, options in [(1,1,{}), (2,1,{"legacy":True}), (2,0,{"accepted":1})]:
+            with self.subTest(options=options):
+                first, _ = self._project_check({}, NOW, regions, kinds, **options)
+                _, count = self._project_check(first, NOW+timedelta(days=1), regions, kinds, **options)
+                self.assertEqual(count, 0)
+
     def test_isolates_reader_failure_and_owner(self):
         self.store.update_market(lambda s:s.update(status="format",attempt=int(NOW.timestamp())) or True,"him")
         with patch.object(eng,"probe",side_effect=[None,ValueError(),None,None,None]):
