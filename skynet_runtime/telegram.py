@@ -185,6 +185,10 @@ class TelegramBot:
             self.send(chat_id, process(text if csv_body else body,profile=profile))
             return
         local_command = short[0].casefold()
+        from . import mission
+        if local_command == "/mission" or mission.identity_question(text):
+            self.send(chat_id, mission.introduction(mission.current_plan().splitlines()))
+            return
         from . import owner_tasks, owner_plan
         decision = owner_plan.handle(self.store,self.s,user_id,text)
         if decision is not None:
@@ -425,7 +429,7 @@ class TelegramBot:
                 "/diary — семь выпусков · /funnel — результаты канала\n"
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"
                 "/tools — находки с Хабра и Hacker News\n"
-                "/memory — память · /goal текст — цель · /decision текст — решение\n"
+                "/mission — цели и план · /memory — память · /goal текст — цель · /decision текст — решение\n"
                 "/quality — скорость, расходы и оценки ответов · /bench — задачи для моделей\n"
                 "/engineering — диагностика · /desktop — рабочее место · /runtime — сервер · /release — подготовить коммит Linevia\n"
                 "Строй Скайнет · Как идёт сборка · Пришли продукт · Останови мастерскую\n"

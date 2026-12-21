@@ -104,6 +104,15 @@ def tick(store,settings,owner):
     except Exception as exc:
         result["briefs"] = []
         LOG.warning("Brief preparation unavailable type=%s",type(exc).__name__)
+    result["media_check"] = None
+    if any(b["id"] == "media-20261221" for b in result["briefs"]):
+        from .media_sync import self_check
+        try:
+            result["media_check"] = self_check()
+        except Exception as exc:
+            LOG.warning("Media check unavailable type=%s",type(exc).__name__)
+        if before.get("revision") != revision or before.get("media_check") != result["media_check"]:
+            LOG.info("Media synthetic check passed=%s",result["media_check"])
     # A broken feed must not prevent creating the product.
     try:
         stats = market.daily_stats(store,settings,now)
@@ -157,6 +166,8 @@ def status(store,owner):
                      "Для получения напиши «Пришли продукт».")
     if data.get("links") is not None:
         lines.append(f"Уникальных ссылок за сутки {data['links']}. Разовых проектов в текущей подборке {data['projects']}.")
+    if data.get("revision") == installed_revision() and data.get("media_check") is True:
+        lines.append("Медиастудия · пройдены четыре проверки синтетических таймкодов. Видео не проверялось.")
     from .skill_cycle import summary
     lines.append(summary(data.get("skill",{})))
     lines.append("Публикации и изменения GitHub не выполняются. Остановка — «Останови мастерскую».")

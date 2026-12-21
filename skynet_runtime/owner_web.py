@@ -169,6 +169,10 @@ def application(store,settings=None):
                     return reply(401)
             elif not signed(raw, environ.get("HTTP_X_OWNER_SIGNATURE", "")):
                 return reply(403)
+            if "answer" in result:
+                LOG.info("Owner dialogue reply channel=%s source=%s",
+                         "portal" if session is not None else "map",
+                         "mission" if result.get("source")=="mission" else "model")
             return reply(200,json.dumps(result,ensure_ascii=False).encode(),"application/json")
         if path=="/owner-dialogue" and method=="POST":
             from .web_dialogue import signed

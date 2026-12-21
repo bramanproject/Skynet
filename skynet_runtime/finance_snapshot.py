@@ -51,3 +51,32 @@ def report(store, settings, owner):
     return json.dumps(dict(source="skynet-usage-v1", provider="deepseek",
                            period="lifetime", currency="USD", balance=balance,
                            asOf=store.now(), **counts), allow_nan=False, separators=(",", ":"))
+
+
+def sync_usage(store, deliver):
+    """Mirror only changed aggregate pilot usage to the existing private map."""
+    import uuid
+    if store.is_paused():
+        return
+    key = "owner-map:usage:v1"
+    with store._db_lock, store.db:
+        counts = totals(store)
+        if not any(counts.values()):
+            return
+        row = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        last = json.loads(row[0]) if row else {}
+        if last.get("counts") == counts and last.get("sent"):
+            return
+        if last.get("counts") != counts:
+            last = dict(counts=counts, id=str(uuid.uuid4()), stamp=store.now(), sent=False)
+            store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key,json.dumps(last)))
+    if store.is_paused():
+        return
+    value = dict(source="skynet-usage-v1", provider="deepseek", currency="USD",
+                 period="lifetime", asOf=last["stamp"], balance=None, **counts)
+    response = deliver(dict(kind="finance", id=last["id"], value=value))
+    if response.get("id") != last["id"]:
+        raise ValueError("Unconfirmed usage snapshot")
+    with store._db_lock, store.db:
+        store.db.execute("UPDATE settings SET value=? WHERE key=? AND value=?",
+                         (json.dumps(dict(last,sent=True)), key, json.dumps(last)))

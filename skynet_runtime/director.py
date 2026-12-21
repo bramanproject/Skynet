@@ -63,11 +63,11 @@ def review(store, settings, owner, now):
     from .owner_plan import next_line
     task = next_line()
     if task:
-        lines.append(task)
+        lines.insert(1,task)
     skill = priority(store)
     if skill:
         lines.append(skill)
-    lines.append(("По заказам — " if skill else "Приоритет — ") + action)
+    lines.append(("По заказам — " if skill or task else "Приоритет — ") + action)
     if cash["pending_entries"]:
         lines.append(f"Проверить неподтверждённые записи в рублях — {cash['pending_entries']}.")
     if not cash["confirmed_inflows_minor"]:

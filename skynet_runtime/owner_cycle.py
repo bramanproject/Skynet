@@ -154,6 +154,11 @@ def monitor(store):
         WAKE.clear()
         try:
             step(store)
+            from .finance_snapshot import sync_usage
+            try:
+                sync_usage(store, api)
+            except Exception as exc:
+                LOG.warning("Owner usage sync deferred type=%s", type(exc).__name__)
         except Exception as exc:
             LOG.warning("Owner cycle retry type=%s status=%s",type(exc).__name__,
                         str(exc)[-3:] if str(exc).startswith("Map response ") else "unknown")

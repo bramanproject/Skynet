@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
+from . import mission
 from .director_core import SECRET, CONTACT, context, protocol_leak, safe_reply
 
 MODEL = "deepseek-flash"
@@ -31,7 +32,7 @@ def control(store, settings, owner, action):
             "\nПробный срок 30 дней без автопродления. Расчётные пределы $0,10 в сутки UTC и $1 за срок. "
             f"С учётом резервов осталось на сегодня ${max(0,min(100000-daily,1000000-total))/1e6:.4f}, "
             f"на срок ${max(0,1000000-total)/1e6:.4f}. Это лимиты Skynet.\n"
-            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и числа задач и заявок. По вопросам о системе доступны структура и фрагменты кода без комментариев и литералов, статистика работы. "
+            "DeepSeek получит твой вопрос, до трёх предыдущих пар реплик и сводку плана, целей и числа задач и заявок. По вопросам о системе доступны структура и фрагменты кода без комментариев и литералов, статистика работы. "
             "Не присылай секреты. Остановить — /ai off.")
 
 
@@ -75,6 +76,12 @@ def ask(store, settings, job):
         raise ValueError("Invalid private question")
     messages = [{"role":"system", "content":context(store,owner)}]
     task = payload.get("owner_task")
+    plan = mission.current_plan()
+    if not task and mission.identity_question(question):
+        if store.is_paused():
+            raise RuntimeError("Private chat disabled")
+        return mission.introduction(plan.splitlines())
+    messages[0]["content"] += "\n" + plan
     if task in ("срочно","обычно","позже"):
         messages[0]["content"] += ("\nПоручение владельца. Приоритет — "+task+
             ". Если без критического решения владельца нельзя продолжить, начни с [OWNER_DECISION] и задай один вопрос с вариантами. Иначе предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
@@ -104,7 +111,7 @@ def ask(store, settings, job):
         "Вопрос сам по себе не меняет состояние. Новые факты важнее старой переписки.\n"+facts)
     for turn in () if technical else store.recent_owner_dialogue(owner, job["id"], kind="deepseek_chat"):
         history = turn["user"] + " " + turn["assistant"]
-        if not SECRET.search(history) and not CONTACT.search(history) and not protocol_leak(history):
+        if not mission.obsolete(turn["assistant"]) and not SECRET.search(history) and not CONTACT.search(history) and not protocol_leak(history):
             messages.extend([{"role":"user","content":turn["user"]},
                              {"role":"assistant","content":turn["assistant"]}])
     messages.append({"role":"user","content":question})
@@ -167,6 +174,10 @@ def ask(store, settings, job):
         _observe(store,key,native,leak)
         if leak:
             return with_receipt(fallback or safe_reply(answer))
+        if plan != mission.current_plan():
+            return "План изменился во время ответа. Предыдущий разбор отменён.\n" + mission.current_plan()
+        if mission.obsolete(answer):
+            return mission.introduction(plan.splitlines())
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
                 return with_receipt("Сверка с установленной версией\n"+evidence)

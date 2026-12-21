@@ -1,5 +1,9 @@
 # Context continuity and recovery protocol
 
+## 21 декабря 2026 · Миссия владельца
+
+[Общий приоритет компании](AGENTS.md) — выполнять цели и поручения владельца и планы компании. Skynet объединяет всю компанию и личного помощника. Постоянно развивать доход и собственные технологии параллельно. Продажи — один отдел. [Единая инструкция моделей](skynet_runtime/mission.py) и [очередь](skynet_runtime/owner_agenda.json) действуют независимо от выбранной модели.
+
 ## Canonical source
 The private GitHub repository `bramanproject/Skynet` is the source of truth. The active engineering branch is `reconcile/0.4.0-security-hardening-current`. Do not assume the chat transcript is complete or authoritative.
 
