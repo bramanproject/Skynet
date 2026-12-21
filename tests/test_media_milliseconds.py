@@ -65,3 +65,22 @@ class MillisecondCadence(unittest.TestCase):
                 frames = segment[:3] + [100000 + t for t in segment]
                 self.assertFalse(measure(frames, [0], [0], actual)["wrong_rate"])
                 self.assertTrue(measure(frames, [0], [0], nominal)["wrong_rate"])
+
+    def test_isolated_cut_is_not_evidence_of_a_wrong_rate(self):
+        for rate, length, gap in ((240, 10, 40), (120, 5, 112), (60, 3, 308)):
+            with self.subTest(rate=rate):
+                clip = [round(i * 1000 / rate) for i in range(length)]
+                frames = clip + [clip[-1] + gap + t for t in clip]
+                result = measure(frames, [0], [0], rate)
+                self.assertEqual(result["gaps"], [length])
+                self.assertFalse(result["wrong_rate"])
+                self.assertTrue(measure(frames, [0], [0], rate / 2)["wrong_rate"])
+
+    def test_isolated_edit_among_real_drops(self):
+        for rate in (120, 240):
+            clip = [round(i * 1000 / rate) for i in range(10)]
+            for gap in range(20, 150):
+                start = clip[-1] + gap
+                tail = [start + round(i * 1000 / rate) for i in range(80) if i % 5 != 4]
+                self.assertFalse(measure(clip + tail, [0], [0], rate)["wrong_rate"],
+                                 (rate, gap))

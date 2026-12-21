@@ -27,11 +27,18 @@ def _rounded_rate_error(frames, missed, step, regular):
     if low <= 0 or low > high:
         return False
 
+    # One edit between two good clips can resemble a unique number of
+    # lost frames. Require confirmation across a different set of gaps.
+    # A bad uninterrupted run has already failed the first pass.
+    suspect = False
     start = anchor = ticks = 0
     for stop in stops:
         ticks += stop - start - 1
         if outside(frames[stop - 1] - frames[anchor], ticks):
-            return True
+            if suspect:
+                return True
+            suspect = True
+            anchor, ticks = start, stop - start - 1
         if stop == len(frames):
             break
         gap = frames[stop] - frames[stop - 1]
@@ -43,6 +50,7 @@ def _rounded_rate_error(frames, missed, step, regular):
             ticks += fewest
         else:
             anchor, ticks = stop, 0
+            suspect = False
         start = stop
     return False
 
