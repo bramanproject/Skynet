@@ -34,9 +34,10 @@ class Improvement(unittest.TestCase):
 
     def test_veto_regression_or_tie_even_with_global_gain(self):
         rows = [("video","ролик"),("","другое"),("video","movie"),("","unknown")]
-        def result(n,fp=0,wrong=0):
-            return dict(correct=n,false=fp,wrong=wrong)
-        for scores in ((result(4),result(3),result(1),result(5)),
+        def result(n,fp=0,wrong=0,missed=0):
+            return dict(correct=n,false=fp,wrong=wrong,missed=missed)
+        for scores in ((result(2,2),result(3,0,0,1),result(2),result(3)),
+                       (result(4),result(3),result(1),result(5)),
                        (result(3),result(3),result(2),result(2)),
                        (result(2),result(4,1),result(1),result(2)),
                        (result(2),result(3),result(3),result(4,0,1))):
@@ -66,3 +67,66 @@ class Improvement(unittest.TestCase):
             other,_ = lab.experiment()
         self.assertEqual(other.extra.centers,model.extra.centers)
         self.assertEqual(other.targets,model.targets)
+
+    def test_support_uses_winning_center_and_distinct_words(self):
+        base, extra = Mock(width=4), Mock(width=4)
+        base.centers = {"video": {"film": 1}}
+        extra.centers = {"video": {"film": 1, "clip": 1}}
+        variant = imp.Corroborated(base, extra, ["video"])
+        base.predict.return_value = "video"
+        self.assertEqual(variant.predict("film clips", .2), "")
+        extra.predict.assert_not_called()
+        base.predict.return_value = ""
+        extra.predict.return_value = "video"
+        self.assertEqual(variant.predict("film film", .2), "")
+        self.assertEqual(variant.predict("film " + "x"*450 + " clips", .2), "")
+        self.assertEqual(variant.predict("film-clips", .2), "video")
+        extra.predict.return_value = "cart"
+        self.assertEqual(variant.predict("film clips", .2), "")
+
+    def test_bilingual_support_audit_and_replay(self):
+        from skynet_runtime import development, reproduce
+        model, report = lab.experiment()
+        self.assertIsInstance(model, imp.Corroborated)
+        old = imp.Supplement(model.base, model.extra, model.targets)
+        cycle = report["cycle"]
+        for split in (data.VALIDATION, data.EXAM, imp.CONTROL, imp.AUDIT):
+            scores, safe = imp.compare(old, model, report["threshold"],
+                                       tuple(lab.samples(split)), allow_tie=True)
+            self.assertTrue(safe)
+            for lang, row in scores.items():
+                self.assertEqual(row["before"]["missed"], row["after"]["missed"])
+                if split is imp.CONTROL:
+                    self.assertEqual(row["after"], cycle["scores"][lang]["after"])
+                if split is imp.AUDIT:
+                    self.assertEqual(row, cycle["audit"][lang])
+                    self.assertLess(row["after"]["false"], row["before"]["false"])
+        self.assertIn("двум словам", imp.summary(cycle))
+        self.assertEqual(len(reproduce.reproduce()), 2)
+        self.assertEqual(development.select({"text_lab": report}), ("precision", 2))
+
+    def test_reject_support_on_overlap_or_language_regression_keeps_supplement(self):
+        selected, report = lab.experiment()
+        # A previously rejected single-word prediction becomes a true positive
+        # on the modified audit. Losing it must veto the new rule.
+        old = imp.Supplement(selected.base, selected.extra, selected.targets)
+        threshold = report["threshold"]
+        label, title = next((old.predict(t, threshold), t)
+                            for k, t in lab.samples(imp.AUDIT)
+                            if not k and not lab.rules(t) and old.predict(t, threshold)
+                            and not selected.predict(t, threshold))
+        changed = dict(imp.AUDIT)
+        changed[""] = tuple(t for t in changed[""] if t != title)
+        changed[label] += (title,)
+        overlap = dict(imp.AUDIT, video=data.TRAIN["video"])
+        for audit in (changed, overlap):
+            lab.experiment.cache_clear()
+            with patch.object(imp, "AUDIT", audit):
+                model, reverted = lab.experiment()
+                self.assertIs(type(model), imp.Supplement)
+                self.assertEqual(model.predict(title, threshold), label)
+                self.assertNotEqual(reverted["digest"], report["digest"])
+                self.assertTrue(reverted["cycle"]["approved"])
+                self.assertFalse(reverted["cycle"]["corroborated"])
+                self.assertEqual(sum(r["after"]["false"] for r in
+                                     reverted["cycle"]["scores"].values()), 4)

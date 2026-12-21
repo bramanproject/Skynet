@@ -39,8 +39,8 @@ class Development(unittest.TestCase):
         reviews = [x for x in output.output if "MentorSignal v1" in x]
         self.assertEqual(len(events),2)
         self.assertEqual(len(reviews),2)
-        self.assertRegex(reviews[0],r"MentorSignal v1 sha=a{40} reader=0 coverage=0 lab=0 precision=4$")
-        self.assertRegex(events[0],r"DevSignal v1 sha=a{40} code=precision count=\d+ replay=[0-9a-f]{64}$")
+        self.assertRegex(reviews[0],r"MentorSignal v1 sha=a{40} reader=0 coverage=0 lab=0 precision=2$")
+        self.assertRegex(events[0],r"DevSignal v1 sha=a{40} code=precision count=2 replay=[0-9a-f]{64}$")
         with self.assertRaises(PermissionError):
             dev.panel(self.store,self.s,7)
 
@@ -123,7 +123,13 @@ class Development(unittest.TestCase):
                 "text_lab":{"cycle":{"approved":True,"scores":{"ru":{"before":{"false":2},"after":{"false":2}}}}}}
         self.assertEqual(dev.select(data),("coverage",1))
         self.assertEqual(dev.mentor_signal(data),dict(reader=0,coverage=1,lab=0,precision=2))
-        data["text_lab"]["cycle"]["scores"]["ru"]["after"]["false"]=0
+        cycle = data["text_lab"]["cycle"]
+        cycle["scores"]["ru"]["after"]["false"] = 1
+        self.assertEqual(dev.mentor_signal(data)["precision"], 1)
+        cycle["approved"] = False
+        self.assertEqual(dev.mentor_signal(data)["precision"], 2)
+        cycle["approved"] = True
+        cycle["scores"]["ru"]["after"]["false"] = 0
         self.assertEqual(dev.mentor_signal(data)["precision"],0)
 
     def test_mentor_change_and_resolution_even_without_new_primary_task(self):

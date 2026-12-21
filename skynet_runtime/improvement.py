@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 import re
 
-from . import text_lab as lab
+from . import text_examples, text_lab as lab
 
 # Original, synthetic supplementary lessons. The scheduler chooses topics from
 # measured errors, never from incoming titles, ratings or model predictions.
@@ -49,17 +49,59 @@ CONTROL = {
 }
 
 
+# Fresh bilingual audit. Never used for fitting, topic selection or calibration.
+AUDIT = {
+    "content": ("план публикаций в блоге", "schedule channel posts for tomorrow"),
+    "leads": ("разделить заявки между менеджерами", "route inbound sales leads"),
+    "saas": ("веб калькулятор стоимости услуг", "custom quote calculator for repairs"),
+    "prices": ("следить за изменением цен конкурентов", "track daily product prices"),
+    "video": ("нарезать выпуск на клипы", "короткие ролики из записи лекции",
+              "create short clips from streams", "turn webinar recordings into reels"),
+    "hiring": ("скрининг резюме кандидатов", "schedule interviews for staff"),
+    "tender": ("подбор извещений о закупках", "найти тендеры на перевозки",
+               "send alerts for public tenders", "track procurement deadlines"),
+    "cart": ("напоминание о брошенной покупке", "recover abandoned shopping carts"),
+    "seo": ("создание посадочных страниц городов", "bulk landing pages for local stores"),
+    "risk": ("контроль размера позиции", "estimate portfolio risk limits"),
+    "": ("реставрация старых публикаций", "замена вертикальных направляющих",
+         "сканирование резюме", "дизайн обложки подкаста", "проверка орфографии",
+         "ремонт калькулятора", "реставрация корзин", "настройка уведомлений",
+         "вычитка субтитров", "логотип для блога", "расшифровка собеседований",
+         "база поставщиков мебели", "translate procurement guidelines",
+         "illustrate a publishing manual", "restore old recordings", "repair calculator keys",
+         "transcribe interviews", "style sheet for checkouts", "crop vertical photos",
+         "design portfolio cover", "calendar artwork", "proofread subtitles",
+         "translate recruitment brochure", "remove glare from product photos"),
+}
+
+
 class Supplement:
     def __init__(self,base,extra,targets):
         self.base,self.extra,self.targets = base,extra,targets
         self.centers = base.centers
 
-    def predict(self,title,threshold):
-        current = self.base.predict(title,threshold)
+    def _prediction(self, title, threshold):
+        current = self.base.predict(title, threshold)
         if current:
-            return current
-        guess = self.extra.predict(title,threshold)
-        return guess if guess in self.targets else ""
+            return self.base, current
+        guess = self.extra.predict(title, threshold)
+        return self.extra, guess if guess in self.targets else ""
+
+    def predict(self, title, threshold):
+        return self._prediction(title, threshold)[1]
+
+
+class Corroborated(Supplement):
+    """Only keep guesses supported by two distinct words in the winning model."""
+    def predict(self, title, threshold):
+        model, label = self._prediction(title, threshold)
+        if not label:
+            return ""
+        center = model.centers[label]
+        words = set(re.findall(r"[a-zа-я0-9]+", title[:450]))
+        support = sum(any(g in center for g in lab.features(word, model.width))
+                      for word in words)
+        return label if support >= 2 else ""
 
 
 def propose(base,report,train):
@@ -72,7 +114,7 @@ def propose(base,report,train):
     return Supplement(base,lab.Classifier(rows,base.width),targets),targets
 
 
-def compare(old,new,threshold,rows):
+def compare(old,new,threshold,rows, *, allow_tie=False):
     scores = {}
     better = False
     safe = True
@@ -83,8 +125,29 @@ def compare(old,new,threshold,rows):
         a,b = (lab.score(group,m,threshold) for m in (old,new))
         better |= b["correct"]>a["correct"]
         safe &= (b["correct"]>=a["correct"] and b["wrong"]<=a["wrong"] and b["false"]<=a["false"])
+        safe &= b["missed"] <= a["missed"]
         scores[language] = dict(before=a,after=b)
-    return scores,safe and better
+    return scores, safe and (better or allow_tie)
+
+
+def check_support(current, threshold, rows, previous):
+    variant = Corroborated(current.base, current.extra, current.targets)
+    validation = tuple(lab.samples(text_examples.VALIDATION))
+    _, calibrated = compare(current, variant, threshold, validation)
+    if not calibrated:
+        return None
+    # The remaining sets can veto the fixed rule, never select its parameters.
+    audit = tuple(lab.samples(AUDIT))
+    if (len({t for _, t in previous + audit}) != len(previous) + len(audit)
+            or any(k and k not in LESSONS for k, _ in audit)):
+        raise ValueError("Invalid support audit")
+    exam = tuple(lab.samples(text_examples.EXAM))
+    _, stable = compare(current, variant, threshold, exam, allow_tie=True)
+    control, safe = compare(current, variant, threshold, rows, allow_tie=True)
+    independent, improved = compare(current, variant, threshold, audit)
+    if stable and safe and improved:
+        return variant, control, independent
+    return None
 
 
 def run(base,report,train,previous):
@@ -102,6 +165,19 @@ def run(base,report,train,previous):
                  added=sum(len(LESSONS[k]) for k in targets))
     digest = sha256(json.dumps([report["digest"],candidate.extra.centers,rows,trace],
                                 sort_keys=True).encode()).hexdigest()[:12]
+    if approved:
+        try:
+            checked = check_support(candidate, report["threshold"], rows, all_rows)
+        except ValueError:
+            checked = None
+        trace["corroborated"] = bool(checked)
+        if checked:
+            candidate, control, independent = checked
+            trace["audit"] = independent
+            for lang, row in control.items():
+                scores[lang]["after"] = row["after"]
+            digest = sha256(json.dumps([digest, "two-words-v1", AUDIT, trace],
+                                       sort_keys=True).encode()).hexdigest()[:12]
     return (candidate if approved else base),dict(report,cycle=trace,digest=digest if approved else report["digest"])
 
 
@@ -114,5 +190,10 @@ def summary(trace):
         a,b = row["before"],row["after"]
         lines.append(f"{label} · верно {a['correct']} → {b['correct']} из {a['total']}, "
                      f"ложных совпадений {a['false']} → {b['false']}.")
+    if trace.get("corroborated"):
+        lines.append("Совпадение по двум словам · отдельная проверка ложных срабатываний")
+        for lang, row in trace["audit"].items():
+            lines.append(f"{lang} · {row['before']['false']} → {row['after']['false']} "
+                         f"из {row['after']['total']}, пропусков {row['after']['missed']}.")
     lines.append("Вариант принят для наблюдения." if trace["approved"] else "Оставлена прежняя версия.")
     return "\n".join(lines)

@@ -73,12 +73,9 @@ def mentor_signal(data):
     cycle = report.get("cycle",{})
     lab = int(not report or bool(report.get("cycle_error")) or
               report.get("shadow") is False or cycle.get("approved") is False)
-    precision = 0
-    for row in cycle.get("scores",{}).values():
-        before,after = row["before"],row["after"]
-        # Unresolved false positives on the same control after a proposed change.
-        if after["false"]>=before["false"]:
-            precision += after["false"]
+    # Report residual errors of the selected model, even after a partial gain.
+    selected = "after" if cycle.get("approved") else "before"
+    precision = sum(row[selected]["false"] for row in cycle.get("scores", {}).values())
     return dict(reader=reader,coverage=coverage,lab=lab,precision=precision)
 
 
