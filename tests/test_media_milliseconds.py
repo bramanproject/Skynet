@@ -32,3 +32,36 @@ class MillisecondCadence(unittest.TestCase):
     def test_single_short_interval_does_not_change_robust_rate(self):
         frames = [0, 10, 20, 23, 33, 43, 53]
         self.assertFalse(measure(frames, [10], [10], 100)["wrong_rate"])
+
+    def test_repeated_drops_cannot_mask_a_rate_error(self):
+        for actual, nominal, stride in ((125, 120, 5), (120, 125, 5), (100, 95, 4),
+                                        (50, 48, 4), (120000 / 1001, 125, 4)):
+            with self.subTest(actual=actual, nominal=nominal):
+                frames = [round(i * 1000 / actual) for i in range(60 * stride)
+                          if (i + 1) % stride]
+                expected = list(range(stride - 1, len(frames), stride - 1))
+                for rate in (actual, nominal):
+                    result = measure(frames, [10], [10], rate)
+                    self.assertEqual(result["gaps"], expected)
+                    self.assertEqual(result["wrong_rate"], rate != actual)
+
+    def test_rounded_clock_with_bursts_and_discontinuity(self):
+        for rate in (60, 120000 / 1001, 180, 240):
+            with self.subTest(rate=rate):
+                frames = [round(0.7 + i * 1000 / rate) for i in range(300) if i % 7 < 5]
+                frames[100:] = [t + 12345 for t in frames[100:]]
+                result = measure(frames, [100], [140], rate)
+                self.assertFalse(result["wrong_rate"])
+                self.assertIn(100, result["gaps"])
+                self.assertTrue(result["shifted"])
+
+    def test_missing_frame_count_must_be_unambiguous(self):
+        # A long cut must not reset evidence within the following segment.
+        for actual, nominal, stride, lost in ((240, 230, 4, 1), (200, 192, 6, 2),
+                                              (80, 77, 4, 1), (32, 31, 4, 1)):
+            with self.subTest(actual=actual):
+                segment = [round(i * 1000 / actual) for i in range(240)
+                           if i % stride < stride - lost]
+                frames = segment[:3] + [100000 + t for t in segment]
+                self.assertFalse(measure(frames, [0], [0], actual)["wrong_rate"])
+                self.assertTrue(measure(frames, [0], [0], nominal)["wrong_rate"])
