@@ -14,6 +14,9 @@ from . import director_core
 
 LOG = logging.getLogger("skynet")
 NAMES = {
+    "dispatch":"Независимая проверка порядка выполнения",
+    "prospects":"Разовые проекты и проверка примеров",
+    "delivery":"Проверка готовности услуг", "cadence":"Контроль дрейфа на сервере",
     "project_rss":"Чтение проектов", "source_collect":"Сбор источников",
     "work_probe":"Анализ спроса", "deepseek_chat":"Диалог Telegram",
     "desk_review":"Мастерская", "owner_prompt":"Поручение", "owner_brief":"Сводка",
@@ -148,7 +151,9 @@ def summary(data):
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
             ("Разработка · %d из %d этапов на этой версии. " % (progress,len(cycle.get("steps",[]))))+
-            ("Детектор дрейфа · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Детектор дрейфа включён в сборку. " if cycle.get("integrated") else
+             "Детектор дрейфа · PR №%d. " % cycle["pr"] if cycle.get("pr") else "")+
+            ("Без обработчика · %d. " % cycle["unsupported"] if cycle.get("unsupported") else "")+
             ("Завершено экспериментов с моделями · %d. " % sum(x["phase"]=="complete" for x in labs))+
             info.get(cycle.get("reason"),"Нет готовых шагов.")+" "+
             (data.get("model") or data.get("requestedModel") or "Советник")+" · "+("выключен" if data["senior"]=="off" else

@@ -5,6 +5,7 @@ import itertools
 import json
 import logging
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from . import department_briefs as briefs, director_pr as pr, mission, owner_plan, processes, senior, bench, council
@@ -79,6 +80,13 @@ class FractionalDrift(unittest.TestCase):
     return {PATH:module, "tests/test_generated_drift.py":test}
 
 
+def integrated():
+    """Detect the reviewed pilot in this build, never infer integration from PR status."""
+    root = Path(__file__).resolve().parents[1]
+    return all((root/path).is_file() and (root/path).read_bytes()==content.encode()
+               for path,content in generate().items())
+
+
 def read(store, key):
     with store._db_lock:
         row = store.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -91,15 +99,17 @@ def save(store, key, **data):
 
 
 def tasks(plan):
+    done = {t["id"] for t in owner_plan.visible_tasks(plan) if t["status"]=="done"}
     return {t["id"]: t for t in owner_plan.ordered(plan)
-            if t["source"] == "chat" and t["status"] == "doing"}
+            if t["source"] == "chat" and t["status"] == "doing" and
+            ("after" not in t or (isinstance(t["after"],str) and t["after"] in done))}
 
 
 def active(store, owner, revision):
     from .dev_engine import permitted
     plan = owner_plan.current()
     if (not revision or pr.installed_revision() != revision or not permitted(store, owner)
-            or getattr(plan, "cached", True) or not getattr(plan, "revision", None)):
+            or getattr(plan, "cached", True) or getattr(plan, "revision", None) != revision):
         return {}
     return tasks(plan)
 
@@ -228,10 +238,7 @@ def experiment(name, revision):
 def execute(store, owner, revision, name, task):
     from . import dev_engine
     def guard():
-        return (active(store,owner,revision).get(task["id"])==task and
-                (name not in bench.GOALS or getattr(owner_plan.current(),"revision",None)==revision))
-    if name in bench.GOALS and getattr(owner_plan.current(),"revision",None)!=revision:
-        return "changed",0
+        return active(store,owner,revision).get(task["id"])==task
     if not guard():
         return "stale",0
     if name in bench.GOALS:
@@ -247,7 +254,9 @@ def execute(store, owner, revision, name, task):
         if name=="quality":
             event["checks"]=council.update_quality(store,guard)
         elif name=="publish":
-            code=proposal(store,revision,guard)
+            def may_write():
+                return guard() and pr.write_allowed(store,owner)
+            code=proposal(store,revision,may_write) if may_write() else "off"
         elif name=="checks":
             code=check_ci(read(store,DRAFT))
         elif name=="handoff":
@@ -258,6 +267,8 @@ def execute(store, owner, revision, name, task):
                     "Директор подготовил функцию определения дрейфа и 48 дополнительных сценариев на синтетических метках. "
                     f"Проверки GitHub прошли для PR №{draft['number']} ({draft['head'][:12]}). "
                     "Требуется независимая проверка перед включением в рабочую ветку."):
+                    code="delivery"
+                elif not pr.owner_cycle.receipt(store,"drift-"+draft["head"][:24]):
                     code="delivery"
         else:
             event["checks"]=experiment(name,revision)
@@ -273,37 +284,55 @@ def checkpoint(revision,name,task):
 
 
 def finish(store,key,name,code,count):
-    attempts=read(store,key).get("attempts",0)+1
+    # Waits are not failed attempts. Only retry reads, idempotent delivery
+    # and confirmed rejections. Unconfirmed external writes stay blocked.
+    previous=read(store,key)
+    attempts=previous.get("attempts",0)
+    streak=previous.get("streak",0)+1 if previous.get("detail")==code else 1
     delay=0
-    if code=="waiting" and attempts<45:
-        delay=min(60,5*attempts)
-    elif code in ("retry","rate","quota","budget","delivery","off") and attempts<=6:
-        delay=min(3600,(300 if code in ("quota","budget","off") else 10)*2**(attempts-1))
+    if code in ("stale","deferred"):
+        delay=min(300,5*2**min(6,streak-1))
+    elif code=="waiting":
+        delay=min(900,5*streak)
+    elif code in ("rate","quota","budget","delivery","off"):
+        delay=min(3600,(300 if code in ("quota","budget","off") else 15)*2**min(8,streak-1))
+    elif code=="retry":
+        attempts+=1
+        if attempts<=6:
+            delay=10*2**(attempts-1)
     state="retry" if delay else "done" if code=="done" else "blocked"
-    save(store,key,state=state,detail=code,checks=count,attempts=attempts,at=processes.now(),
+    save(store,key,state=state,detail=code,checks=count,attempts=attempts,streak=streak,at=processes.now(),
          due=int(time.time())+delay if delay else 0)
     LOG.info("PlanStep v1 kind=%s state=%s detail=%s checks=%d retry=%d",name,state,code,count,delay)
 
 
-def tick(store,owner,pool,pending):
+def tick(store,owner,pool,pending,settings=None):
     global VIEW
     from .dev_engine import WAKE
+    from . import portfolio
     for name,(future,key) in list(pending.items()):
         if not future.done():
             continue
         try:
             code,count=future.result()
         except PermissionError:
-            code,count="changed",0
+            code,count="deferred",0
         except Exception as exc:
             LOG.warning("PlanStep error kind=%s type=%s",name,type(exc).__name__)
             code,count="retry",0
-        if code!="stale":
-            finish(store,key,name,code,count)
+        finish(store,key,name,code,count)
         del pending[name]
     revision=pr.installed_revision()
     plan=active(store,owner,revision)
     graph={n:deps for n,(task,deps) in GRAPH.items() if task in plan}
+    current=owner_plan.current()
+    selected=portfolio.select(current) if plan else {}
+    installed=bool("cadence" in selected and pr.TASK in plan and integrated())
+    if installed:
+        # Do not replay a proposal from a previous release or compare its
+        # original base against this newer, already integrated revision.
+        for key in ("generate","publish","checks","handoff"):
+            graph.pop(key,None)
     if "quality" in graph and not council.feedback(store):
         del graph["quality"]
     keys={n:checkpoint(revision,n,plan[GRAPH[n][0]]) for n in graph}
@@ -319,7 +348,12 @@ def tick(store,owner,pool,pending):
                 states[n]="new"
             else:
                 wait=min(wait,left)
-    ready_names=ready(graph,states)
+    def guard():
+        return bool(active(store,owner,revision) and owner_plan.current() is current)
+    local = {}
+    if settings is not None and selected and guard():
+        local=portfolio.cycle(store,settings,owner,revision,current,guard)
+    ready_names=ready(graph,states) if guard() else []
     if ready_names and not pending and TASK in plan:
         ready_names=council.arrange(store,ready_names,graph,states)
     for n in ready_names:
@@ -336,11 +370,17 @@ def tick(store,owner,pool,pending):
     steps=[dict(code=n,label=processes.NAMES[n],state=display[n],section=plan[GRAPH[n][0]].get("section",""),**{k:v for k,v in records[n].items()
             if k in ("detail","checks","at","due","model")}) for n in graph]
     draft=read(store,DRAFT)
-    reason=("sync" if not plan and getattr(owner_plan.current(),"cached",True) else "idle" if not plan else "running" if pending else "retry" if "retry" in states.values()
+    if local and guard():
+        steps.extend(portfolio.steps(store,revision,current,local))
+    syncing=(not revision or getattr(current,"cached",True) or getattr(current,"revision",None)!=revision)
+    reason=("sync" if syncing else "idle" if not plan else "running" if pending else "retry" if "retry" in states.values()
             else "blocked" if "blocked" in states.values() else "review" if states.get("handoff")=="done" else "idle")
+    supported={task for task,_ in GRAPH.values()} | {t["id"] for group in selected.values() for t in group}
+    if any(step["state"]=="blocked" for step in steps) and reason=="idle":
+        reason="blocked"
     VIEW=dict(steps=steps,reason=reason,pr=draft.get("number"),head=draft.get("head","")[:12],
-              unsupported=sum(t["id"] not in plan or t["id"] not in {u for u,_ in GRAPH.values()}
-                 for t in owner_plan.ordered(owner_plan.current())))
+              integrated=installed,unsupported=sum(t["id"] not in plan or t["id"] not in supported
+              for t in owner_plan.ordered(current)))
     return wait
 
 
@@ -353,7 +393,7 @@ def monitor(store,settings):
             WAKE.clear()
             wait=30
             try:
-                wait=tick(store,owner,pool,pending)
+                wait=tick(store,owner,pool,pending,settings)
             except Exception as exc:
                 LOG.warning("Development scheduler deferred type=%s",type(exc).__name__)
             WAKE.wait(wait)

@@ -104,6 +104,10 @@ def decode(area,data,expert):
     return "done",checked(area,json.loads(raw))
 
 
+class _Stopped(Exception):
+    pass
+
+
 def decision(store,area,role,packet,guard):
     """One reservation and one durable intent for a unique, compact question."""
     global USED
@@ -120,14 +124,20 @@ def decision(store,area,role,packet,guard):
     ip,op=PRICES[MODEL] if expert else (.30,1.20)
     limit=((len(raw)+1024)*ip+(2200 if expert else 500)*op)/1e6
     budget=limits()
-    if not budget or not token or not guard():
+    if not budget or not token:
         return "off",None
+    if not guard() or store.is_paused():
+        return "deferred",None
     with store._db_lock,store.db:
         row=store.db.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
         if row:
             cached=json.loads(row[0])
             if cached.get("state")=="done":
                 return "done",checked(area,cached["note"])
+            # Older builds discarded responses received during a pause.
+            # Recovery must not charge again or spin on a permanent "stale".
+            if cached.get("state")=="closed" and cached.get("code")=="stale":
+                return "uncertain",None
             if cached.get("state")!="rejected" or cached.get("after",0)>time.time():
                 return cached.get("code","uncertain"),None
         if store.is_paused():
@@ -156,8 +166,16 @@ def decision(store,area,role,packet,guard):
             code="deferred"
         else:
             with closing(http.client.HTTPSConnection(host,timeout=90 if expert else 45)) as conn:
-                sent=True
-                conn.request("POST",path,raw,{"Content-Type":"application/json","Authorization":"Bearer "+token})
+                # Complete the TLS handshake before the final stop check. Serialize
+                # only dispatch against local pause/decision writes, never the reply.
+                if not guard() or store.is_paused():
+                    raise _Stopped
+                conn.connect()
+                with store._db_lock:
+                    if not guard() or store.is_paused():
+                        raise _Stopped
+                    sent=True
+                    conn.request("POST",path,raw,{"Content-Type":"application/json","Authorization":"Bearer "+token})
                 resp=conn.getresponse()
                 data=resp.read(262145)
                 if resp.status!=200:
@@ -177,17 +195,23 @@ def decision(store,area,role,packet,guard):
                     if all(type(n) is int and n>=0 for n in (a,b)) and 0<a<=len(raw)+1024 and b<=(2200 if expert else 500):
                         usage=(a,b,(a*ip+b*op)/1e6)
                     code,note=decode(area,data,expert)
+    except _Stopped:
+        code="deferred"
     except (OSError,http.client.HTTPException,ValueError,TypeError,KeyError,AttributeError) as error:
+        if not sent:
+            code="retry"
         LOG.warning("Council error role=%s type=%s",role,type(error).__name__)
     finally:
         if sent:
             store.complete_usage_reservation(rid,model,*(usage or (0,0,limit)),uncertain=not usage)
         else:
             store.release_usage_reservation(rid)
-    if code=="done" and not guard():
-        code,note="stale",None
+    # Keep a validated reply under the exact request fingerprint even when
+    # paused. It can only be consumed on a fresh, authorized call.
     write(state="done" if code=="done" else "closed" if sent else "rejected",code=code,note=note,
-          after=0 if sent else time.time()+60,usd=(usage[2] if usage else limit if sent else 0))
+          after=0 if sent or code=="deferred" else time.time()+60,usd=(usage[2] if usage else limit if sent else 0))
+    if code=="done" and (not guard() or store.is_paused()):
+        return "deferred",None
     LOG.info("Council v1 area=%s role=%s model=%s result=%s in=%s out=%s",area,role,model,code,
              usage[0] if usage else "-",usage[1] if usage else "-")
     if expert:

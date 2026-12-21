@@ -16,6 +16,14 @@ def measure(frames, speech, motion, fps):
     step = 1000 / fps
     gaps = [b-a for a,b in zip(frames,frames[1:])]
     cadence = median(gaps)
+    # A loss every third frame can leave one more double interval than
+    # single intervals. Require two concentrated populations near 1x and
+    # 2x before moving the estimate away from the median.
+    if len(gaps) >= 8:
+        lower = sorted(gaps)[len(gaps)//4]
+        if (cadence > 1.5*lower and
+                all(abs(g-lower) <= 1 or abs(g-2*lower) <= 2 for g in gaps)):
+            cadence = lower
     missed = [i+1 for i,gap in enumerate(gaps) if gap > cadence*1.5]
     wrong_rate = abs(cadence - step) > step * 0.02
     # Millisecond rounding can make the median period 8 ms at 120 fps.
@@ -25,7 +33,18 @@ def measure(frames, speech, motion, fps):
     regular = [gap for gap in gaps if gap <= cadence * 1.5]
     if (all(gap % 1 == 0 for gap in regular)
             and max(regular) - min(regular) <= 1):
-        wrong_rate = False
+        # Multiple short runs can each hide a mismatch in their endpoint
+        # uncertainty. Recover the number of periods across integral gaps
+        # from the observed rate, independently of the claimed FPS.
+        observed = sum(regular) / len(regular)
+        periods = [max(1, round(gap / observed)) for gap in gaps]
+        sum_periods = sum(periods)
+        expected_total = sum_periods * step
+        fitted = (frames[-1] - frames[0]) / sum_periods
+        consistent = all(abs(gap - count * fitted) <= 1 + count / sum_periods + 1e-7
+                         for gap, count in zip(gaps, periods))
+        wrong_rate = (consistent and abs(frames[-1] - frames[0] - expected_total)
+                      > expected_total * .02 + 1)
         start = 0
         for stop in [*missed, len(frames)]:
             if stop - start > 1:

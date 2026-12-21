@@ -61,6 +61,7 @@ class Pipeline(unittest.TestCase):
                 self.assertTrue(call.args[0]["id"].startswith("dev-"))
 
     def test_fixed_branch_and_pr_no_duplicates(self):
+        self.db.add_director_record(42,1,"decision","Разработка PR")
         with patch.object(pr.owner_plan,"current",return_value=self.plan), \
              patch.object(pr.owner_plan,"_read",return_value=("a"*40,self.plan)), \
              patch.object(pr,"github",side_effect=[
@@ -78,6 +79,7 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(pr.load(self.db)["stage"],"opened")
 
     def test_pause_and_stale_base_fail_closed(self):
+        self.db.add_director_record(42,1,"decision","Разработка PR")
         with patch.object(pr.owner_plan,"current",return_value=self.plan), \
              patch.object(pr.owner_plan,"_read",return_value=("b"*40,self.plan)),patch.object(pr,"github") as call:
             pr.pilot(self.db,42)

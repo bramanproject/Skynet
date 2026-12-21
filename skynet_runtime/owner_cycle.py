@@ -1,4 +1,5 @@
 """Owner-only mail. The allowlist is local code; no text or model response is executable."""
+import hashlib
 import json
 import logging
 import re
@@ -13,13 +14,30 @@ WAKE = threading.Event()
 REPORT = re.compile(r"^(?:/report|(?:дай |подготовь |сделай |пришли |нужен |составь )?отч[её]т)(?:[\s:]+(.*))?$",re.I|re.S)
 
 
+def receipt(store, uid):
+    with store._db_lock:
+        row = store.db.execute("SELECT value FROM settings WHERE key=?", ("map-ack:"+uid,)).fetchone()
+    return row[0] if row else None
+
+
+def _tracked(item):
+    return item.get("type")=="report" and item["id"].startswith(("drift-","bench-","portfolio-"))
+
+
 def put(store, uid, kind, subject, body, source="Skynet"):
     if not owner_web.configured():
         return False
     record = dict(kind="deliverMail",id=uid,type=kind,source=source,subject=subject,body=body)
     with store._db_lock,store.db:
-        store.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",
-                         (PREFIX+uid,json.dumps(record,ensure_ascii=False)))
+        raw=json.dumps(record,ensure_ascii=False)
+        if _tracked(record):
+            ack=receipt(store,uid)
+            if ack:
+                return ack == hashlib.sha256(raw.encode()).hexdigest()
+            pending=store.db.execute("SELECT value FROM settings WHERE key=?", (PREFIX+uid,)).fetchone()
+            if pending:
+                return pending[0]==raw
+        store.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",(PREFIX+uid,raw))
     WAKE.set()
     return True
 
@@ -87,13 +105,19 @@ def flush(store):
         if store.is_paused():
             break
         try:
-            api(json.loads(value))
+            item=json.loads(value)
+            api(item)
         except Exception as exc:
             LOG.warning("Owner mail deferred type=%s",type(exc).__name__)
             deferred.append((key, value))
             continue
         with store._db_lock,store.db:
-            store.db.execute("DELETE FROM settings WHERE key=? AND value=?",(key,value))
+            removed=store.db.execute("DELETE FROM settings WHERE key=? AND value=?",(key,value))
+            if removed.rowcount and _tracked(item):
+                store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
+                                 ("map-ack:"+item["id"],hashlib.sha256(value.encode()).hexdigest()))
+                from .dev_engine import WAKE as next_step
+                next_step.set()
     if deferred and len(rows) > BATCH_SIZE:
         # Move failed items behind waiting mail in one transaction. Reuse the
         # original delivery ID and never overwrite a concurrent replacement.

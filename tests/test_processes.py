@@ -96,6 +96,7 @@ class Live(unittest.TestCase):
                 t.join(3)
 
     def test_one_draft_and_moved_base(self):
+        self.db.add_director_record(42,1,"decision","Разработка PR")
         plan=dict(tasks=[dict(id=pr.TASK,source="chat",priority="direct",status="doing",pilot="cadence-v1")])
         rows=dev.media()
         self.assertEqual(len(rows),18)

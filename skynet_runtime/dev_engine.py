@@ -82,7 +82,7 @@ def permitted(store,owner):
 
 
 def propose(store,owner,rows):
-    if state(store) or not permitted(store,owner):
+    if state(store) or not pr.write_allowed(store,owner):
         return
     sha=pr.installed_revision()
     if not sha:
@@ -90,7 +90,7 @@ def propose(store,owner,rows):
     body=candidate(rows)
     def guard():
         head,plan=owner_plan._read()
-        if (head!=sha or not pr.eligible(plan) or not permitted(store,owner)
+        if (head!=sha or not pr.eligible(plan) or not pr.write_allowed(store,owner)
                 or pr.installed_revision()!=sha):
             raise PermissionError
     guard()
