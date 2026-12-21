@@ -58,6 +58,86 @@ class Development(unittest.TestCase):
         self.assertEqual(len(log.output),1)
         self.assertIn("code=recall count=12 replay=none", log.output[0])
 
+    def _race_feed(self, initially_ready, changes):
+        from dataclasses import replace
+        from skynet_runtime import engineering, source_audit, text_lab
+        settings = replace(self.s, project_feed=False, extra_feeds=("dev",))
+        writer = Store(self.store.path)
+        self.addCleanup(writer.close)
+        stamp = int(self.now.timestamp()) - 120
+        def settle(ready):
+            nonlocal stamp
+            stamp += 30
+            def change(state):
+                state.update(status="ok", attempt=stamp, success=stamp,
+                             dry_runs=0 if ready else 4,
+                             stats=dict(read=int(ready), fresh=int(ready), match=int(ready)),
+                             signals=[["example", stamp+900, ["video"]]] if ready else [])
+                source_audit.record(state, stamp)
+                return True
+            writer.update_market(change, "dev")
+
+        settle(initially_ready)
+        yesterday = self.now - timedelta(days=1)
+        prior = dict(epoch=[yesterday.date().isoformat(), "a"*40], checks={
+            "dev": dict(reason="empty", day=yesterday.date().isoformat(),
+                        failed=[], attempt=int(yesterday.timestamp()), escalated=False)})
+        with self.store.db:
+            workshop._save(self.store, 42, dict(enabled=True, engineering=prior, skill={"profile":7}))
+        advance = engineering.advance
+        def interleave(*args):
+            result = advance(*args)
+            if changes:
+                settle(changes.pop(0))
+            return result
+        clean = dict(text_lab=dict(candidate=dict(false=0, wrong=0, missed=0)))
+        with patch.object(engineering,"advance",side_effect=interleave) as probe, patch.object(
+                text_lab,"review",return_value=clean) as lab:
+            workshop.tick(self.store, settings, 42)
+            lab.assert_called_once()
+        return settings, workshop.state(writer,42), probe.call_count
+
+    def test_recovery_during_workshop_revokes_stale_mentor(self):
+        settings, data, calls = self._race_feed(False, [True])
+        self.assertEqual(dev.mentor_signal(data)["coverage"], 0)
+        self.assertNotIn("dev", data["engineering"]["checks"])
+        self.assertEqual(data["ideas"]["projects"], 1)
+        self.assertEqual(dev.select(data), ("observe",0))
+        self.assertEqual(calls, 2)
+
+    def test_loss_during_workshop_reaches_development_once(self):
+        settings, data, calls = self._race_feed(True, [False])
+        self.assertEqual(dev.select(data), ("coverage",1))
+        self.assertEqual(dev.mentor_signal(data)["coverage"], 0)
+        self.assertEqual(calls, 2)
+        with self.assertLogs("skynet", level="INFO") as log:
+            dev.publish(self.store, settings, self.now)
+            dev.publish(self.store, settings, self.now)
+        self.assertEqual(len(log.output), 1)
+        self.assertTrue(log.output[0].endswith("code=coverage count=1 replay=none"))
+
+    def test_repeated_feed_conflict_defers_signals_but_not_rollback(self):
+        from skynet_runtime import skill_cycle
+        with self.assertLogs("skynet", level="WARNING"), patch.object(
+                skill_cycle, "advance", side_effect=ValueError) as validate:
+            settings, data, calls = self._race_feed(False, [True, False])
+            validate.assert_called_once()
+        self.assertEqual(data["skill"], {})
+        self.assertIsNone(data["ideas"])
+        self.assertTrue(data["engineering"]["pending"])
+        self.assertEqual(calls, 2)
+        with patch.object(dev.LOG, "info") as log:
+            dev.publish(self.store, settings, self.now)
+            log.assert_not_called()
+        self.assertIn("следующем цикле", dev.panel(self.store, settings, 42))
+        workshop.tick(self.store, settings, 42)
+        latest = workshop.state(self.store,42)
+        self.assertEqual(dev.select(latest), ("coverage",1))
+        self.assertEqual(dev.mentor_signal(latest)["coverage"], 0)
+        with self.assertLogs("skynet", level="INFO") as log:
+            dev.publish(self.store, settings, self.now)
+        self.assertTrue(any(row.endswith("code=coverage count=1 replay=none") for row in log.output))
+
     def test_coverage_and_reader_priority(self):
         check = dict(reason="stale",failed=[])
         data = dict(engineering=dict(checks={"dev":check}),text_lab=dict(candidate={}))

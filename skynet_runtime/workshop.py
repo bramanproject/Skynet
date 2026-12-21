@@ -57,18 +57,42 @@ def _render():
     return page
 
 
+class _FeedSnapshot:
+    """Share each read between diagnostics and project counts for one attempt."""
+    def __init__(self, store):
+        self.store = store
+        self.feeds = {}
+
+    def market_state(self, feed):
+        if feed not in self.feeds:
+            self.feeds[feed] = self.store.market_state(feed)
+        return self.feeds[feed]
+
+    def current(self):
+        # Called under BEGIN IMMEDIATE so a second writer cannot race the save.
+        return all(self.store.market_state(k) == v for k, v in self.feeds.items())
+
+
+def _coverage(snapshot, settings, baseline, now):
+    from . import engineering, ideas
+    try:
+        diagnostics = engineering.advance(snapshot, settings, baseline, now)
+    except Exception as exc:
+        LOG.warning("Engineering review failed type=%s", type(exc).__name__)
+        diagnostics = {"unavailable": True}
+    try:
+        report = ideas.evaluate(snapshot, settings, now)
+    except (ValueError, KeyError, TypeError, OSError):
+        report = None
+    return diagnostics, report
+
+
 def tick(store,settings,owner):
     before = state(store,owner)
     if (not before.get("enabled") or store.is_paused()
             or owner not in settings.telegram_allowed_user_ids):
         return
     now = datetime.now(timezone.utc)
-    from . import engineering
-    try:
-        diagnostics = engineering.advance(store,settings,before.get("engineering",{}),now)
-    except Exception as exc:
-        LOG.warning("Engineering review failed type=%s",type(exc).__name__)
-        diagnostics = {"unavailable":True}
     try:
         revision = installed_revision()
         cached = before.get("page","")
@@ -82,7 +106,6 @@ def tick(store,settings,owner):
                       builds=before.get("builds",0)+int(changed),error=False)
     except (OSError,ValueError,RuntimeError):
         result = dict(error=True)
-    result["engineering"] = diagnostics
     from . import skill_cycle
     previous = before.get("skill",{})
     try:
@@ -91,11 +114,6 @@ def tick(store,settings,owner):
         # A failed validation cannot leave the enhanced reader enabled.
         result["skill"] = {}
         LOG.warning("Skill validation failed type=%s",type(exc).__name__)
-    from . import ideas
-    try:
-        result["ideas"] = ideas.evaluate(store,settings,now)
-    except (ValueError,KeyError,TypeError,OSError):
-        result["ideas"] = None
     from . import text_lab
     result.update(text_lab.review(store,settings,before,now))
     from .department_briefs import collect
@@ -120,21 +138,38 @@ def tick(store,settings,owner):
         result.update(links=stats["links"],projects=sum(not n.startswith(("c","r","h")) for n,_ in live))
     except (ValueError,KeyError,TypeError,OSError):
         result.update(links=None,projects=None)
-    with store._db_lock,store.db:
-        store.db.execute("BEGIN IMMEDIATE")
-        if store.is_paused() or state(store,owner)!=before:
-            return
-        if (result.get("error") or before.get("digest")!=result.get("digest")
-                or before.get("revision")!=result.get("revision")):
-            LOG.info("Build cycle valid=%s",not result.get("error"))
-        if result["ideas"] and result["ideas"]!=before.get("ideas"):
-            report = result["ideas"]
-            LOG.info("Idea scan feeds=%d examined=%d candidates=%d",report["covered"],
-                     report["examined"],len(report["candidates"]))
-        changed_skill = result["skill"] != previous
-        changed_briefs = result["briefs"] != before.get("briefs",[])
-        before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
-        _save(store,owner,before)
+    # Retry only coverage, outside the write lock. Never promote a mixed
+    # snapshot or use the discarded attempt as a second daily observation.
+    baseline = before.get("engineering", {})
+    if baseline.get("pending"):
+        baseline = baseline["previous"]
+    for attempt in range(2):
+        snapshot = _FeedSnapshot(store)
+        result["engineering"], result["ideas"] = _coverage(
+            snapshot, settings, baseline, datetime.now(timezone.utc))
+        with store._db_lock,store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            if store.is_paused() or state(store,owner)!=before:
+                return
+            if not snapshot.current():
+                if not attempt:
+                    continue
+                # Preserve the last verified baseline for the next tick without
+                # publishing it as fresh. Independent skill rollbacks must commit.
+                result["engineering"] = dict(unavailable=True, pending=True, previous=baseline)
+                result["ideas"] = None
+            if (result.get("error") or before.get("digest")!=result.get("digest")
+                    or before.get("revision")!=result.get("revision")):
+                LOG.info("Build cycle valid=%s",not result.get("error"))
+            if result["ideas"] and result["ideas"]!=before.get("ideas"):
+                report = result["ideas"]
+                LOG.info("Idea scan feeds=%d examined=%d candidates=%d",report["covered"],
+                         report["examined"],len(report["candidates"]))
+            changed_skill = result["skill"] != previous
+            changed_briefs = result["briefs"] != before.get("briefs",[])
+            before.update(result,checked=now.strftime("%Y-%m-%d %H:%M UTC"))
+            _save(store,owner,before)
+        break
     if changed_briefs:
         LOG.info("DepartmentBrief v1 sha=%s areas=%s", revision,
                  ",".join(b["area"] for b in result["briefs"]) or "none")

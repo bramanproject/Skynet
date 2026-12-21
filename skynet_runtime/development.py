@@ -98,6 +98,8 @@ def _due(store, record, stamp):
 def _record(data, revision):
     if not data.get("enabled") or data.get("revision") != revision:
         return None
+    if data.get("engineering", {}).get("pending"):
+        return None
     code, count = select(data)
     return dict(sha=revision, code=code, count=count, mentor=mentor_signal(data))
 
@@ -166,6 +168,8 @@ def panel(store,settings,owner):
         return "Мастерская на паузе."
     if data.get("revision")!=installed_revision():
         return "Ожидаю первую проверку новой версии."
+    if data.get("engineering", {}).get("pending"):
+        return "Ленты обновились во время сверки. Повторю проверку в следующем цикле."
     code,count = select(data)
     mentor = mentor_signal(data)
     details = ""
