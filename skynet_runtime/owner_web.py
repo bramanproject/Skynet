@@ -152,13 +152,23 @@ def application(store,settings=None):
             if not 0<=n<=256000:
                 return reply(413)
             raw=environ["wsgi.input"].read(n)
-        def dialogue():
-            from .web_dialogue import respond
+        def valid_session(session):
+            with LOCK:
+                return _sessions.get(session, 0) > time.monotonic()
+
+        def dialogue(session=None):
+            from .web_dialogue import respond, signed
             try:
                 payload=json.loads(raw)
             except (ValueError, RecursionError):
                 return reply(400)
             result=respond(store,settings,payload)
+            # Logout or bridge rotation during inference invalidates the reply.
+            if session is not None:
+                if not valid_session(session):
+                    return reply(401)
+            elif not signed(raw, environ.get("HTTP_X_OWNER_SIGNATURE", "")):
+                return reply(403)
             return reply(200,json.dumps(result,ensure_ascii=False).encode(),"application/json")
         if path=="/owner-dialogue" and method=="POST":
             from .web_dialogue import signed
@@ -172,8 +182,7 @@ def application(store,settings=None):
         except CookieError:
             return reply(400)
         sid=cookies[COOKIE].value if COOKIE in cookies else ""
-        with LOCK:
-            ok=_sessions.get(sid,0)>time.monotonic()
+        ok=valid_session(sid)
         if method=="POST" and path in ("/login","/setup","/logout"):
             token=""
             if path=="/logout":
@@ -205,7 +214,7 @@ def application(store,settings=None):
                 if not isinstance(obj,dict) or obj.get("kind")=="deliverMail":
                     return reply(403)
                 if obj.get("kind")=="ask":
-                    return dialogue()
+                    return dialogue(sid)
                 raw=json.dumps(obj,ensure_ascii=False).encode()
         elif method!="GET" or (path!="/" and path not in FILES) or query:
             return reply(404)

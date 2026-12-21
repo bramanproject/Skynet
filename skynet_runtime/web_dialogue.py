@@ -35,17 +35,20 @@ def clean(text,limit):
             and not re.search(r"(?i)bearer\s+|-----BEGIN |(?:токен|секрет|ключ)\s*[:=]",text))
 
 
-def evidence(store,owner):
+def _snapshot(store, owner):
+    # Keep the version local. Only the whitelisted facts go into the prompt.
+    revision = director_core.installed_revision()
     data = owner_plan.current()
+    plan_version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
     tasks = [TOPICS[t["id"]]+" — "+owner_plan.STATE[t["status"]]
              for t in data.get("tasks",[]) if t["id"] in TOPICS]
-    build = director_core.installed_revision()[:12] or "не определена"
+    build = revision[:12] or "не определена"
     state = workshop.state(store,owner)
     facts = ["Railway · "+build, "План · "+(owner_plan._notice(data) or "снимок сервера"),
              *tasks, "Другие поручения без текста · "+str(len(data.get("tasks",[]))-len(tasks))]
-    if state.get("enabled") and state.get("revision")==director_core.installed_revision() and state.get("revision"):
+    if revision and state.get("enabled") and state.get("revision")==revision:
         from .department_briefs import current
-        for brief in current(state,director_core.installed_revision()):
+        for brief in current(state, revision, plan=data):
             facts.append("Готово задание, реализация отдельно · "+brief["goal"]+". "+brief["test"])
         code,count = development.select(state)
         facts.append("Последняя диагностика · "+development.TASKS[code]+" · "+str(count))
@@ -55,7 +58,7 @@ def evidence(store,owner):
         facts.append("Показатели проверок · "+json.dumps(development.mentor_signal(state)))
     else:
         facts.append("Нет актуальной диагностики мастерской для этой сборки.")
-    return facts
+    return revision, plan_version, facts
 
 
 def respond(store,settings,obj):
@@ -77,10 +80,12 @@ def respond(store,settings,obj):
     if not _slot.acquire(blocking=False):
         return {"error":"busy"}
     try:
-        facts = evidence(store,owner)
+        snapshot = _snapshot(store, owner)
+        _, _, facts = snapshot
         if obj.get("probe") is True:
             return {"ready":True,"facts":facts}
-        prompt = director_core.context(store,owner)+"""
+        context = director_core.context(store, owner)
+        prompt = context +"""
 Ты отвечаешь в закрытом веб-чате владельца Skynet. Сейчас только консультация.
 Для этой сессии инструменты недоступны. Учитывай только приведённые ниже факты
 как доказательства текущего состояния. История — контекст вопроса, не подтверждение.
@@ -102,6 +107,14 @@ def respond(store,settings,obj):
         answer = direct_chat._dialogue(store,settings,owner,"web:"+obj["id"],msgs,False,{})
         if director_core.protocol_leak(answer) or not clean(answer,11000):
             return {"error":"unverified"}
+        # A request can outlive its evidence. Never retry a paid call here.
+        if abs(time.time() - obj["at"]) > 120:
+            return {"error":"expired"}
+        if (snapshot != _snapshot(store, owner)
+                or context != director_core.context(store, owner)):
+            return {"error":"unverified"}
+        if store.is_paused() or not store.chat_access(owner):
+            return unavailable
         return {"answer":answer,"facts":facts}
     except RuntimeError as err:
         return {"error":"limit" if "limit or access" in str(err) else "unavailable"}

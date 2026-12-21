@@ -32,9 +32,11 @@ def collect(revision):
         return list(pool.map(prepare,inputs))
 
 
-def current(data,revision):
+def current(data,revision, *, plan=None):
     if not revision or data.get("revision")!=revision or not data.get("enabled"):
         return []
-    active = {t["id"] for t in owner_plan.ordered(owner_plan.current()) if t["source"]=="chat"}
+    if plan is None:
+        plan = owner_plan.current()
+    active = {t["id"] for t in owner_plan.ordered(plan) if t["source"]=="chat"}
     return [b for b in data.get("briefs",[]) if b.get("id") in active
             and b["id"] in SCOPES and b==prepare((b["id"],revision))]
