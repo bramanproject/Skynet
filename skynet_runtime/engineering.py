@@ -99,9 +99,14 @@ def advance(store,settings,previous,now):
     for feed in market.enabled(settings):
         state = store.market_state(feed)
         last = old.get(feed,{})
+        ready = state.get("last_project_ready")
+        recovered = (feed in ideas.PROJECT_FEEDS and not last.get("failed")
+                     and type(ready) is int
+                     and last.get("attempt", stamp) < ready <= state.get("attempt", 0) <= stamp)
         # An in-flight network request is not evidence of recovery.
         if last and state.get("status")=="running" and 0<=stamp-state.get("attempt",0)<300:
-            checks[feed] = last
+            if not recovered:
+                checks[feed] = last
             continue
         reason = diagnose(state,stamp)
         if not reason:
@@ -114,7 +119,7 @@ def advance(store,settings,previous,now):
             # Reuse passing probes, but revoke an obsolete coverage diagnosis
             # immediately, even when daily tests are suspended.
             changed = loss != last.get("loss") or (loss is None and last.get("escalated"))
-            if filtered and not last.get("failed") and changed:
+            if recovered or (filtered and not last.get("failed") and changed):
                 checks[feed] = dict(last, loss=loss, day=epoch[0],
                                     attempt=state["attempt"], escalated=False)
             else:
@@ -127,7 +132,7 @@ def advance(store,settings,previous,now):
             except Exception:
                 failed.append(case)
         # Require two distinct daily observations of the same failure on one build.
-        repeated = (same and last.get("failed")==failed and
+        repeated = (same and not recovered and last.get("failed")==failed and
                     (not filtered or bool(failed) or same_loss) and
                     state["attempt"]>last.get("attempt",stamp))
         code = source(feed,failed or CASES)

@@ -84,6 +84,49 @@ class MarketTests(unittest.TestCase):
         self.assertIsNone(self.store.claim_notification())
         self.assertIsNone(self.store.next_job())
 
+    def test_mentor_forgets_drought_after_intermediate_recovery_and_restart(self):
+        from skynet_runtime import development, engineering, ideas, workshop
+
+        def read(now, *rows):
+            self.load.return_value = response(*rows)
+            self.run_slot(now)
+
+        def review(now, expected):
+            before = workshop.state(self.store, 42).get("engineering", {})
+            checks = engineering.advance(self.store, self.s, before, now)
+            data = dict(engineering=checks, ideas=ideas.evaluate(self.store, self.s, now),
+                        text_lab={"candidate": dict(false=0, wrong=0, missed=0)})
+            self.assertEqual(development.select(data), ("coverage", 1))
+            self.assertEqual(development.mentor_signal(data)["coverage"], expected)
+            with self.store.db:
+                workshop._save(self.store, 42, data)
+
+        for minutes in (0, 30, 60):
+            read(NOW + timedelta(minutes=minutes))
+        review(NOW + timedelta(hours=1), 0)
+        day = NOW + timedelta(days=1)
+        read(day)
+        review(day, 1)
+
+        # A project outside the sales topics restores coverage without a sales match.
+        recovery = day + timedelta(minutes=30)
+        read(recovery, item(title="Design", when=recovery))
+        self.assertEqual(ideas.evaluate(self.store, self.s, recovery)["projects"], 1)
+        self.assertEqual(self.store.market_state()["stats"]["match"], 0)
+        for minutes in (60, 90, 120):
+            read(day + timedelta(minutes=minutes))
+        self.store.close()
+        self.store = Store(self.path)
+        self.addCleanup(self.store.close)
+        self.assertEqual([x[1] for x in self.store.market_state()["project_checks"]], ["empty"]*2)
+        with patch.object(engineering, "probe") as probe:
+            review(day + timedelta(hours=2), 0)
+            review(day + timedelta(hours=2, minutes=1), 0)
+            probe.assert_not_called()
+        tomorrow = day + timedelta(days=1)
+        read(tomorrow)
+        review(tomorrow, 1)
+
     def test_snapshot_age_is_not_a_filter_or_a_second_attempt(self):
         from skynet_runtime import ideas
         # All three items meet the age condition when fetched. One is unsafe.

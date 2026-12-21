@@ -83,6 +83,9 @@ def record(state, stamp):
     if not history or history[-1][0] < stamp:
         reason = classify(state, stamp)
         state["project_checks"] = history[-1:] + [[stamp, reason]]
+        # A workshop tick can miss more than the two retained observations.
+        if reason == "ready":
+            state["last_project_ready"] = stamp
         # Persist only verified aggregates, never raw data. A failed attempt
         # or a clean snapshot breaks the streak even across restarts.
         row = [stamp, []]

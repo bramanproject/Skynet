@@ -89,8 +89,8 @@ class Engineering(unittest.TestCase):
         self.assertNotIn("dev",eng.advance(self.store,self.s,result,NOW)["checks"])
         self.http.assert_not_called()
 
-    def _project_check(self, previous, now, regions, kinds, *, accepted=0, legacy=False, failed=False):
-        from skynet_runtime import development, ideas, source_audit
+    def _settle_project(self, now, regions, kinds, *, accepted=0, legacy=False):
+        from skynet_runtime import source_audit
         items = []
         for location in ["US"]*regions + [None]*kinds + ["Worldwide"]*accepted:
             items.append(dict(url=f"https://devremotely.com/jobs/sample-{len(items)}",
@@ -112,6 +112,10 @@ class Engineering(unittest.TestCase):
             return True
 
         self.store.update_market(settle, "dev")
+
+    def _project_check(self, previous, now, regions, kinds, *, accepted=0, legacy=False, failed=False):
+        from skynet_runtime import development, ideas
+        self._settle_project(now, regions, kinds, accepted=accepted, legacy=legacy)
         result = eng.advance(self.store, self.s, json.loads(json.dumps(previous)), now)
         data = dict(engineering=result, ideas=ideas.evaluate(self.store, self.s, now),
                     text_lab={"candidate": dict(false=0, wrong=0, missed=0)})
@@ -137,6 +141,27 @@ class Engineering(unittest.TestCase):
         self.assertIn("регион", eng.mentor(confirmed))
         self.http.assert_not_called()
 
+    def test_unseen_ready_snapshot_breaks_daily_comparison(self):
+        first, _ = self._project_check({}, NOW, 2, 1)
+        # The collector settles a project between workshop runs.
+        self._settle_project(NOW+timedelta(hours=1), 0, 0, accepted=1)
+        second, count = self._project_check(first, NOW+timedelta(days=1), 2, 1)
+        self.assertEqual(count, 0)
+        third, count = self._project_check(second, NOW+timedelta(days=2), 2, 1)
+        self.assertEqual(count, 1)
+        now = NOW+timedelta(days=2, hours=2)
+
+        def reserve(state):
+            state.update(status="running", attempt=int(now.timestamp()))
+            return True
+
+        self.store.update_market(reserve, "dev")
+        self.assertEqual(eng.advance(self.store, self.s, third, now)["checks"], third["checks"])
+        self._settle_project(now+timedelta(hours=1), 0, 0, accepted=1)
+        now += timedelta(hours=2)
+        self.store.update_market(reserve, "dev")
+        self.assertNotIn("dev", eng.advance(self.store, self.s, third, now)["checks"])
+
     def test_loss_change_preserves_repeated_reader_failures(self):
         from skynet_runtime import development
         probe = eng.probe
@@ -148,6 +173,7 @@ class Engineering(unittest.TestCase):
 
         with patch.object(eng, "probe", side_effect=faulty):
             first, _ = self._project_check({}, NOW, 2, 1, failed=True)
+            self._settle_project(NOW+timedelta(hours=1), 0, 0, accepted=1)
             second, _ = self._project_check(first, NOW+timedelta(days=1), 1, 2, failed=True)
         self.assertTrue(second["checks"]["dev"]["escalated"])
         self.assertEqual(development.mentor_signal({"engineering":second})["reader"], 1)
