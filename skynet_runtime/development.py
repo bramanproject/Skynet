@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
 
 from .director_core import installed_revision
 from .ideas import PROJECT_FEEDS
@@ -97,6 +98,13 @@ def _due(store, record, stamp):
     return primary_due, mentor_due, primary_at, mentor_at
 
 
+def _record(data, revision):
+    if not data.get("enabled") or data.get("revision") != revision:
+        return None
+    code, count = select(data)
+    return dict(sha=revision, code=code, count=count, mentor=mentor_signal(data))
+
+
 def publish(store,settings,now):
     from .workshop import state
     if len(settings.telegram_allowed_user_ids)!=1 or store.is_paused():
@@ -105,35 +113,46 @@ def publish(store,settings,now):
     revision = installed_revision()
     if not re.fullmatch("[0-9a-f]{40}",revision):
         return
-    data = state(store,owner)
-    if not data.get("enabled") or data.get("revision")!=revision:
-        return
-    code,count = select(data)
-    mentor = mentor_signal(data)
-    record = dict(sha=revision,code=code,count=count,mentor=mentor)
     stamp = int(now.timestamp())
     with store._db_lock:
+        record = _record(state(store, owner), revision)
+        if record is None:
+            return
         primary_due, mentor_due, _, _ = _due(store, record, stamp)
         if not primary_due and not mentor_due:
             return
-    digest = "none"
-    if primary_due and code=="precision":
-        from .reproduce import source
-        digest = hashlib.sha256(source().encode()).hexdigest()
-    with store._db_lock,store.db:
-        store.db.execute("BEGIN IMMEDIATE")
-        primary_due, mentor_due, primary_at, mentor_at = _due(store, record, stamp)
-        if not primary_due and not mentor_due:
-            return
-        if primary_due and code=="precision" and digest=="none":
-            # A concurrent publisher changed the primary since the first read.
-            # Leave both clocks untouched for the next tick with a fresh replay.
-            return
-        if store.is_paused() or state(store,owner)!=data:
-            return
-        saved = dict(record=record, at=stamp if primary_due else primary_at,
-                     mentor_at=stamp if mentor_due else mentor_at)
-        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (KEY,json.dumps(saved)))
+
+    # Replay depends only on the installed code. Compute it outside SQLite,
+    # at most once even if the primary switches to precision during the check.
+    digest = None
+    for _ in range(2):
+        if primary_due and record["code"] == "precision" and digest is None:
+            from .reproduce import source
+            digest = hashlib.sha256(source().encode()).hexdigest()
+        with store._db_lock, store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            if store.is_paused():
+                return
+            record = _record(state(store, owner), revision)
+            if record is None:
+                return
+            primary_due, mentor_due, primary_at, mentor_at = _due(store, record, stamp)
+            if not primary_due and not mentor_due:
+                return
+            if primary_due and record["code"] == "precision" and digest is None:
+                continue
+            saved = dict(record=record, at=stamp if primary_due else primary_at,
+                         mentor_at=stamp if mentor_due else mentor_at)
+            result = store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (KEY,json.dumps(saved)))
+            if result.rowcount != 1:
+                raise sqlite3.IntegrityError("Signal state not saved")
+        break
+    else:
+        return
+
+    code, count, mentor = record["code"], record["count"], record["mentor"]
+    if code != "precision":
+        digest = "none"
     if mentor_due:
         LOG.info("MentorSignal v1 sha=%s reader=%d coverage=%d lab=%d precision=%d",
                  revision,mentor["reader"],mentor["coverage"],mentor["lab"],mentor["precision"])

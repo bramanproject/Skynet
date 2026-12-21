@@ -208,6 +208,115 @@ class Development(unittest.TestCase):
         self.assertEqual([x.split("sha=")[1][:40] for x in log.output if "MentorSignal v1" in x],
                          ["a"*40, "b"*40])
 
+    def test_publish_rechecks_changed_snapshot_after_concurrent_replay(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Event
+        workshop.control(self.store, self.s, 42, 1, True)
+        other = Store(self.store.path)
+        self.addCleanup(other.close)
+        started = Barrier(3, timeout=10)
+        resume = Event()
+        original = reproduce.source
+
+        def delayed():
+            started.wait()
+            self.assertTrue(resume.wait(10))
+            return original()
+
+        with patch.object(reproduce, "source", side_effect=delayed), patch.object(dev.LOG, "info") as log:
+            with ThreadPoolExecutor(2) as pool:
+                pending = [pool.submit(dev.publish, db, self.s, self.now) for db in (self.store, other)]
+                try:
+                    started.wait()
+                    data = workshop.state(other, 42)
+                    data["ideas"] = dict(projects=0, project_feeds={"dev":0})
+                    data["engineering"] = dict(checks={"dev":dict(reason="empty", failed=[], escalated=True)})
+                    with other._db_lock, other.db:
+                        workshop._save(other, 42, data)
+                finally:
+                    resume.set()
+                for future in pending:
+                    future.result()
+            messages = [c.args[0] % c.args[1:] for c in log.call_args_list]
+            self.assertEqual(len(messages), 2)
+            self.assertIn("MentorSignal v1", messages[0])
+            self.assertIn("coverage=1", messages[0])
+            self.assertTrue(messages[1].endswith("code=coverage count=1 replay=none"))
+            dev.publish(other, self.s, self.now)
+            self.assertEqual(log.call_count, 2)
+
+    def test_switch_to_precision_builds_replay_once_outside_transaction(self):
+        import hashlib
+        workshop.control(self.store, self.s, 42, 1, True)
+        current = workshop.state(self.store, 42)
+        with self.store.db:
+            workshop._save(self.store, 42, dict(current, engineering={"unavailable":True}))
+        other = Store(self.store.path)
+        self.addCleanup(other.close)
+        original_due = dev._due
+        original_source = reproduce.source
+
+        def switch(store, record, stamp):
+            decision = original_due(store, record, stamp)
+            if record["code"] == "reader":
+                with other.db:
+                    workshop._save(other, 42, current)
+            return decision
+
+        def generate():
+            self.assertFalse(self.store.db.in_transaction)
+            return original_source()
+
+        with patch.object(dev, "_due", side_effect=switch), patch.object(
+                reproduce, "source", side_effect=generate) as source, self.assertLogs("skynet") as log:
+            dev.publish(self.store, self.s, self.now)
+        source.assert_called_once()
+        self.assertEqual(len(log.output), 2)
+        self.assertIn("code=precision", log.output[1])
+        self.assertTrue(log.output[1].endswith("replay="+hashlib.sha256(original_source().encode()).hexdigest()))
+
+    def test_replay_does_not_publish_after_pause_disable_or_revision_change(self):
+        workshop.control(self.store, self.s, 42, 1, True)
+        current = workshop.state(self.store, 42)
+        original = reproduce.source
+        for change in ({"enabled":False}, {"revision":"b"*40}, {}):
+            with self.store.db:
+                workshop._save(self.store, 42, current)
+
+            def interrupt():
+                if change:
+                    with self.store.db:
+                        workshop._save(self.store, 42, dict(current, **change))
+                else:
+                    self.store.set_paused(True)
+                return original()
+
+            with patch.object(reproduce, "source", side_effect=interrupt) as source, patch.object(dev.LOG, "info") as log:
+                dev.publish(self.store, self.s, self.now)
+                source.assert_called_once()
+                log.assert_not_called()
+                self.assertIsNone(self.store.db.execute(
+                    "SELECT value FROM settings WHERE key=?", (dev.KEY,)).fetchone())
+
+    def test_signal_write_must_commit_before_logging(self):
+        import sqlite3
+        workshop.control(self.store, self.s, 42, 1, True)
+        with patch.object(dev.LOG, "info") as log:
+            for mode in ("IGNORE", "ABORT, 'disk error'"):
+                self.store.db.execute(f"""
+                    CREATE TEMP TRIGGER reject_signal BEFORE INSERT ON settings
+                    WHEN NEW.key = '{dev.KEY}' BEGIN SELECT RAISE({mode}); END
+                """)
+                with self.assertRaises(sqlite3.IntegrityError):
+                    dev.publish(self.store, self.s, self.now)
+                self.store.db.execute("DROP TRIGGER reject_signal")
+                log.assert_not_called()
+                self.assertIsNone(self.store.db.execute(
+                    "SELECT value FROM settings WHERE key=?", (dev.KEY,)).fetchone())
+            dev.publish(self.store, self.s, self.now)
+            dev.publish(self.store, self.s, self.now)
+            self.assertEqual(log.call_count, 2)
+
     def test_coverage_explains_last_two_settled_reads_without_live_fetch(self):
         from dataclasses import replace
         from skynet_runtime import ideas, engineering, source_audit
