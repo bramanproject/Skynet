@@ -129,7 +129,7 @@ def pilot(store,owner):
 def monitor(store,settings):
     from . import development
     owner,=settings.telegram_allowed_user_ids
-    previous=None
+    previous=last_signal=None
     while True:
         try:
             if not store.is_paused() and policy(store,owner) and owner_plan.enabled():
@@ -150,8 +150,8 @@ def monitor(store,settings):
                     row=store.db.execute("SELECT value FROM settings WHERE key=?",(development.KEY,)).fetchone()
                 signal=json.loads(row[0]) if row else {}
                 rec=signal.get("record",{})
-                if rec.get("sha")==installed_revision() and signal.get("mentor_at")!=getattr(monitor,"at",None):
-                    monitor.at=signal["mentor_at"]
+                if rec.get("sha")==installed_revision() and signal.get("mentor_at")!=last_signal:
+                    last_signal=signal["mentor_at"]
                     if policy(store,owner):
                         senior.repeated(store,rec.get("mentor"),previous)
                     previous=rec.get("mentor")

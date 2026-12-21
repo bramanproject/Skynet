@@ -108,3 +108,19 @@ class Pipeline(unittest.TestCase):
                 with patch.dict(os.environ,SKYNET_AUDIT_DAILY_USD="0.001"):
                     self.assertEqual(senior.review(self.db,"loop",dict(counters,reader=2)),"budget")
                 self.assertEqual(conn.call_count,2)
+
+    def test_pause_or_revocation_during_approval_read(self):
+        from skynet_runtime.mission import plan_version
+        plan=dict(tasks=[],reviews=[],priorities={})
+        payload=json.dumps(dict(owner_task="обычно",reviewed_plan=plan_version(plan).hex()))
+        with self.db.db:
+            self.db.db.execute("INSERT INTO jobs(kind,payload,status,created_at,priority,owner_telegram_user_id,result) VALUES('deepseek_chat',?,'done',?,10,42,'Разбор поручения #1 · пример')",(payload,self.db.now()))
+        for action in (lambda:self.db.set_paused(True),lambda:self.db.set_chat_access(42,False)):
+            self.db.set_paused(False)
+            def read():
+                action()
+                return "a"*40,dict(plan,tasks=[])
+            with patch.object(pr.owner_plan,"_read",side_effect=read),patch.object(pr.owner_plan,"_request") as send:
+                reply=pr.owner_plan.handle(self.db,self.settings,42,"/approve 1 Проверить синхронизацию")
+                self.assertIn("Запись не запрошена",reply)
+                send.assert_not_called()

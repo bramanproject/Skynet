@@ -252,7 +252,7 @@ def _existing_approval(store, sha, data, task):
     return None
 
 
-def _publish(task, *, store=None, reviewed_plan=None):
+def _publish(task, *, store=None, reviewed_plan=None, owner=None):
     with _LOCK:
         sha, data = _read()
         existing = _existing_approval(store, sha, data, task)
@@ -274,6 +274,8 @@ def _publish(task, *, store=None, reviewed_plan=None):
                   "expectedHeadOid":sha,"message":{"headline":"Record approved owner task"},
                   "fileChanges":{"additions":[{"path":PATH,"contents":base64.b64encode(raw).decode()}]}}
         body = json.dumps({"query":MUTATION,"variables":{"input":change}}).encode()
+        if owner is not None and (store.is_paused() or not store.chat_access(owner) or not enabled()):
+            return "Диалог выключен или действует пауза. Запись не запрошена."
         try:
             result = _request("POST", "/graphql", body)
             if not isinstance(result, dict) or result.get("errors"):
@@ -317,6 +319,6 @@ def handle(store, settings, owner, text):
     try:
         return _publish(dict(id=f"tg-{n}",title=match[2].strip(),source="telegram",section="tg",
                              priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"),
-                        store=store, reviewed_plan=payload.get("reviewed_plan"))
+                        store=store, reviewed_plan=payload.get("reviewed_plan"), owner=owner)
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
         return "Запись не подтверждена. Проверь /agenda и повтори с тем же номером."
