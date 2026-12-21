@@ -356,6 +356,47 @@ class Chat(unittest.TestCase):
             self.assertEqual(task, dict(id=f"tg-{job['id']}", source="telegram", section="tg",
                                         title="Проверка поиска", priority="urgent", status="planned"))
 
+    def test_approval_rechecks_pause_and_chat_after_remote_read(self):
+        from skynet_runtime import owner_plan as plan
+
+        self.send("/ai on")
+        self.send("Задача: Проверить макет", 2)
+        self.send("Обычно", 3)
+        job = self.store.next_job()
+        original = dict(priorities={}, reviews=[], tasks=[])
+        other = Store(self.store.path)
+        self.addCleanup(other.close)
+        cmd = f"/approve {job['id']} Проверка макета"
+
+        def remote_read():
+            if change == "pause":
+                other.set_paused(True)
+            elif change == "off":
+                other.set_chat_access(42, False)
+            return "a" * 40, dict(original, tasks=[])
+
+        with patch.object(plan, "_remote", original):
+            result = self.agent.run_job(job)
+            self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
+            with patch.object(plan, "enabled", return_value=True), patch.object(
+                    plan, "_read", side_effect=remote_read) as read, patch.object(plan, "_request") as post:
+                post.return_value = {"data": {"createCommitOnBranch": {"commit": {"oid": "b" * 40}}}}
+                for change in ("pause", "off"):
+                    with self.subTest(change=change):
+                        reply = plan.handle(self.store, self.s, 42, cmd)
+                        self.assertIn("Запись не запрошена", reply)
+                        post.assert_not_called()
+                        self.assertEqual(plan.current()["tasks"], [])
+                        other.set_paused(False)
+                        other.set_chat_access(42, True)
+                change = "none"
+                self.assertIn("добавлено", plan.handle(self.store, self.s, 42, cmd))
+                self.assertEqual(read.call_count, 3)
+                post.assert_called_once()
+                self.assertEqual(json.loads(post.call_args.args[2])["variables"]["input"]["expectedHeadOid"],
+                                 "a" * 40)
+                self.assertEqual(self.conn.request.call_count, 1)
+
     def test_approve_after_restart_checks_hidden_changes_before_post(self):
         from skynet_runtime import owner_plan as plan, mission
         self.send("/ai on")
