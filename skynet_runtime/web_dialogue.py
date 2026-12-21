@@ -30,10 +30,9 @@ def _snapshot(store, owner):
     # Keep the version local. Only the whitelisted facts go into the prompt.
     revision = director_core.installed_revision()
     data = owner_plan.current()
-    plan_version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+    plan_version, plan = mission.plan_snapshot(data)
     build = revision[:12] or "не определена"
     state = workshop.state(store,owner)
-    plan = mission.plan_facts(data)
     facts = ["Railway · "+build, *plan]
     if revision and state.get("enabled") and state.get("revision")==revision:
         from .department_briefs import current

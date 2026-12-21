@@ -61,11 +61,56 @@ class CompanyMission(unittest.TestCase):
 
     def test_no_stale_approval(self):
         self.job["payload"].update(text="Проверить задачу",owner_task="срочно")
-        with patch.object(mission,"current_plan",side_effect=["old","new","new"]), patch.object(
-                direct_chat,"_dialogue",return_value="analysis"):
-            answer=direct_chat.ask(self.store,self.s,self.job)
-            self.assertNotIn("/approve",answer)
-            self.assertIn("изменился",answer)
+        plan = dict(tasks=[], reviews=[], priorities={})
+
+        def change_priority(*args):
+            plan["priorities"]["media"] = "system"
+            return "analysis"
+
+        with patch.object(owner_plan, "current", return_value=plan), patch.object(
+                direct_chat, "_dialogue", side_effect=change_priority):
+            answer = direct_chat.ask(self.store, self.s, self.job)
+            self.assertNotIn("/approve", answer)
+            self.assertIn("изменился", answer)
+            self.assertIn("Медиастудия", answer)
+
+    def test_private_review_change_cancels_question_in_both_channels(self):
+        self.job["payload"].update(text="Сверить макет", owner_task="обычно")
+        self.obj.update(message="С чего начать?")
+        review = dict(id="example", answer="private-old", blocked=True)
+        plan = dict(tasks=[], reviews=[review], priorities={})
+
+        def revise(*args):
+            review["answer"] = "private-new"
+            return "[OWNER_DECISION] Уточнить прежнее условие?"
+
+        with patch.object(owner_plan, "current", return_value=plan), patch.object(
+                direct_chat, "_dialogue", side_effect=revise) as model, patch(
+                "skynet_runtime.owner_cycle.put") as deliver:
+            self.assertEqual(web_dialogue.respond(self.store, self.s, self.obj), {"error":"unverified"})
+            review["answer"] = "private-old"
+            answer = direct_chat.ask(self.store, self.s, self.job)
+            deliver.assert_not_called()
+            self.assertIn("изменился", answer)
+            self.assertNotIn("private-", answer)
+            self.assertEqual(model.call_count, 2)
+            for call in model.call_args_list:
+                self.assertNotIn("private-", str(call.args[4]))
+
+    def test_reordered_keys_do_not_cancel_current_analysis(self):
+        self.job["payload"].update(text="Сверить макет", owner_task="обычно")
+        plan = dict(priorities={}, reviews=[], tasks=[])
+
+        def refresh(*args):
+            plan["priorities"] = plan.pop("priorities")
+            return "Разбор готов"
+
+        with patch.object(owner_plan, "current", return_value=plan), patch.object(
+                direct_chat, "_dialogue", side_effect=refresh) as talk:
+            answer = direct_chat.ask(self.store, self.s, self.job)
+            talk.assert_called_once()
+            self.assertIn("/approve 9", answer)
+            self.assertIn("Разбор готов", answer)
 
     def test_usage_mirror_retries_same_snapshot_and_separates_reservation(self):
         deliver=Mock(side_effect=TimeoutError)

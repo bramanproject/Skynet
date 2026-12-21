@@ -1,4 +1,6 @@
 """Owner mandate and bounded, non-executable view shared by dialogue providers."""
+import hashlib
+import json
 import re
 from collections import Counter
 
@@ -74,6 +76,12 @@ def plan_facts(data):
     if not owner_plan.visible_tasks(data):
         facts.append("В этом снимке поручений нет.")
     return facts
+
+
+def plan_snapshot(data):
+    """Keep the fingerprint local. Only the redacted facts belong in a prompt."""
+    version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+    return version, plan_facts(data)
 
 
 def current_plan():

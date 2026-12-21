@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from . import mission
+from . import mission, owner_plan
 from .director_core import SECRET, CONTACT, context, protocol_leak, safe_reply
 
 MODEL = "deepseek-flash"
@@ -76,12 +76,13 @@ def ask(store, settings, job):
         raise ValueError("Invalid private question")
     messages = [{"role":"system", "content":context(store,owner)}]
     task = payload.get("owner_task")
-    plan = mission.current_plan()
+    snapshot = mission.plan_snapshot(owner_plan.current())
+    _, plan = snapshot
     if not task and mission.identity_question(question):
         if store.is_paused():
             raise RuntimeError("Private chat disabled")
-        return mission.introduction(plan.splitlines())
-    messages[0]["content"] += "\n" + plan
+        return mission.introduction(plan)
+    messages[0]["content"] += "\n" + "\n".join(plan)
     if task in ("срочно","обычно","позже"):
         messages[0]["content"] += ("\nПоручение владельца. Приоритет — "+task+
             ". Если без критического решения владельца нельзя продолжить, начни с [OWNER_DECISION] и задай один вопрос с вариантами. Иначе предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
@@ -172,12 +173,14 @@ def ask(store, settings, job):
         answer = _dialogue(store,settings,owner,job["id"],messages,native,receipts)
         leak = protocol_leak(answer)
         _observe(store,key,native,leak)
+        latest = mission.plan_snapshot(owner_plan.current())
+        if snapshot != latest:
+            _, current_facts = latest
+            return "План изменился во время ответа. Предыдущий разбор отменён.\n" + "\n".join(current_facts)
         if leak:
             return with_receipt(fallback or safe_reply(answer))
-        if plan != mission.current_plan():
-            return "План изменился во время ответа. Предыдущий разбор отменён.\n" + mission.current_plan()
         if mission.obsolete(answer):
-            return mission.introduction(plan.splitlines())
+            return mission.introduction(plan)
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
                 return with_receipt("Сверка с установленной версией\n"+evidence)

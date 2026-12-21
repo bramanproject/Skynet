@@ -354,6 +354,38 @@ class Chat(unittest.TestCase):
             self.assertEqual(task, dict(id=f"tg-{job['id']}", source="telegram", section="tg",
                                         title="Проверка поиска", priority="urgent", status="planned"))
 
+    def test_changed_criterion_with_identical_summary_cannot_be_approved(self):
+        from skynet_runtime import mission, owner_plan
+        self.send("/ai on")
+        self.send("Задача: Сверить готовность макета", 2)
+        self.send("Срочно", 3)
+        job = self.store.next_job()
+        task = dict(id="site-1", source="site", status="doing", priority="normal",
+                    title="private-title", check="private-first")
+        plan = dict(tasks=[task], reviews=[], priorities={})
+        response = self.conn.getresponse.return_value
+        body = response.read.return_value
+
+        def revise(*args):
+            task["check"] = "private-second"
+            return body
+
+        response.read.side_effect = revise
+        with patch.object(owner_plan, "current", return_value=plan):
+            before = mission.current_plan()
+            answer = self.agent.run_job(job)
+            self.assertEqual(before, mission.current_plan())
+        self.assertEqual(self.conn.request.call_count, 1)
+        self.assertNotIn("private-", self.conn.request.call_args.args[2].decode())
+        self.assertNotIn("private-", answer)
+        self.assertTrue(self.store.finish_job(job["id"], answer, job["lease_generation"], {42}))
+        with patch.object(owner_plan, "enabled", return_value=True), patch.object(owner_plan, "_publish") as publish:
+            self.send(f"/approve {job['id']} Проверка макета", 4)
+            publish.assert_not_called()
+            self.assertIn("Нужен завершённый разбор", self.bot.send.call_args.args[1])
+        self.assertIn("изменился", answer)
+        self.assertNotIn("/approve", answer)
+
     def test_owner_failed_analysis_cannot_be_approved(self):
         from skynet_runtime import owner_plan as plan
         self.enable_audit_feeds()
