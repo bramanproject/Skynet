@@ -20,12 +20,28 @@ def prepare(item):
                 rollback="При регрессии или смене версии отклонить результат и заново сверить задачу")
 
 
+def _ready_ids(plan):
+    """Use the same prerequisites for new and previously prepared briefs."""
+    done = {task["id"] for task in owner_plan.visible_tasks(plan)
+            if task["status"] == "done"}
+    seen = set()
+    for task in owner_plan.ordered(plan):
+        key = task["id"]
+        if task["source"] != "chat" or key not in SCOPES or key in seen:
+            continue
+        if "after" in task:
+            parent = task["after"]
+            if not isinstance(parent, str) or parent not in done:
+                continue
+        seen.add(key)
+        yield key
+
+
 def collect(revision):
     plan = owner_plan.current()
     if getattr(plan,"cached",False):
         return []
-    ids = {t["id"] for t in plan.get("tasks",[]) if t["source"]=="chat" and t["status"] in owner_plan.ACTIVE}
-    inputs = [(key,revision) for key in SCOPES if key in ids]
+    inputs = [(key, revision) for key in _ready_ids(plan)]
     if not inputs:
         return []
     with ThreadPoolExecutor(max_workers=3,thread_name_prefix="brief") as pool:
@@ -47,12 +63,7 @@ def current(data,revision, *, plan=None):
     # The cache only confirms that a canonical brief was prepared. Replay
     # once in live plan order, ignoring stale or malformed siblings.
     result = []
-    seen = set()
-    for task in owner_plan.ordered(plan):
-        key = task["id"]
-        if task["source"] != "chat" or key not in SCOPES or key in seen:
-            continue
-        seen.add(key)
+    for key in _ready_ids(plan):
         expected = prepare((key, revision))
         if expected in saved:
             result.append(expected)

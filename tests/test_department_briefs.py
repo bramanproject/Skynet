@@ -54,3 +54,33 @@ class Briefs(unittest.TestCase):
             self.assertEqual(briefs.current(data, "r", plan=dict(tasks=tasks)), [three])
         data["briefs"] = None
         self.assertEqual(briefs.current(data, "r", plan=dict(tasks=tasks)), [])
+
+    def test_waiting_brief_is_skipped_until_done_and_rechecked_on_replay(self):
+        routes, engineering, media = briefs.SCOPES
+        tasks = [dict(id=key, source="chat", priority="direct", status="doing")
+                 for key in (media, routes, engineering)]
+        tasks[0]["after"] = "dependency"
+        plan = dict(tasks=tasks)
+        ready = [briefs.prepare((k, "rev")) for k in (media, routes, engineering)]
+        data = dict(enabled=True, revision="rev", briefs=ready)
+        with patch.object(briefs.owner_plan, "current", return_value=plan):
+            self.assertEqual(briefs.collect("rev"), ready[1:])
+            parent = dict(tasks[1], id="dependency")
+            tasks.append(parent)
+            for status in ("blocked", "planned", "doing", "done", "blocked"):
+                parent["status"] = status
+                expected = ready if status == "done" else ready[1:]
+                with self.subTest(status=status):
+                    self.assertEqual(briefs.collect("rev"), expected)
+                    self.assertEqual(briefs.current(data, "rev"), expected)
+        self.assertEqual(data["briefs"], ready)
+
+    def test_malformed_dependency_does_not_hide_an_independent_task(self):
+        routes, _, media = briefs.SCOPES
+        valid = dict(id=routes, source="chat", priority="direct", status="planned")
+        plan = dict(tasks=[dict(valid, id=media, after=[]), valid])
+        saved = [briefs.prepare((key, "rev")) for key in (media, routes)]
+        data = dict(enabled=True, revision="rev", briefs=saved)
+        with patch.object(briefs.owner_plan, "current", return_value=plan):
+            self.assertEqual(briefs.collect("rev"), saved[1:])
+            self.assertEqual(briefs.current(data, "rev"), saved[1:])
