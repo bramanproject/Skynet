@@ -24,6 +24,20 @@ def evaluate(wave, graph, costs, slots):
     return now,sum(done.values())
 
 
+def delays(original, candidate, estimates, slots):
+    """Stress correlated forecast errors, not just independent random noise."""
+    moved=set(candidate[:slots])-set(original[:slots])
+    delayed=set(original[:slots])-set(candidate[:slots])
+    for group in (moved,delayed):
+        if group:
+            yield {x:v*(3 if x in group else 1) for x,v in estimates.items()}
+    # Simultaneous high/low costs expose failures near a change of slot.
+    # A separate, reproducible stream never participates in ranking.
+    rng=Random(550137)
+    for _ in range(64):
+        yield {key:value*(1+2*rng.getrandbits(1)) for key,value in estimates.items()}
+
+
 def learn(names,graph,estimates,slots,suggestion):
     """Search swaps under nominal costs. Reserve a separate set of perturbed costs for veto only."""
     original=list(names)
@@ -54,6 +68,12 @@ def learn(names,graph,estimates,slots,suggestion):
         costs={x:max(1,round(v*100*rng.uniform(.5,1.5))) for x,v in estimates.items()}
         old,new=(evaluate(w,graph,costs,slots) for w in (original,best))
         proof["checks"]+=1
+        if new[0]>old[0] or new[1]>=old[1]:
+            return original,proof
+    proof["stress"]=0
+    for costs in delays(original,best,estimates,slots):
+        old,new=(evaluate(w,graph,costs,slots) for w in (original,best))
+        proof["stress"]+=1
         if new[0]>old[0] or new[1]>=old[1]:
             return original,proof
     proof["accepted"]=True

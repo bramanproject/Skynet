@@ -54,24 +54,31 @@ def batches(seed):
     blind=Random(seed+7100)
     tried=adopted=regressed=0
     example=None
+    vetoes=0
+    coverage=[0]*6
     for i in range(24):
+        # Simulate different amounts of available capacity without ever
+        # resizing the real pool or mutating the live queue.
+        slots=1+(i+seed)%6
+        coverage[slots-1]+=1
         graph={k:() for k in range(9)}
         graph.update({9:(i%9,),10:(9,),11:(10,8)})
         estimates={k:rng.choice((1,2,7,30,60)) for k in graph}
         names=list(range(9))
-        hint=bench.order(names,graph,estimates,bench.forecast(graph,estimates,6))
-        choice,proof=dispatch_lab.learn(names,graph,estimates,6,hint)
+        hint=bench.order(names,graph,estimates,bench.forecast(graph,estimates,slots))
+        choice,proof=dispatch_lab.learn(names,graph,estimates,slots,hint)
         tried+=proof["trials"]
         adopted+=proof["accepted"]
+        vetoes+=bool(proof.get("stress") and not proof["accepted"])
         actual={k:max(1,round(v*100*blind.uniform(.5,1.5))) for k,v in estimates.items()}
-        before,after=(dispatch_lab.evaluate(order,graph,actual,6) for order in (names,choice))
+        before,after=(dispatch_lab.evaluate(order,graph,actual,slots) for order in (names,choice))
         if after[0]>before[0] or after[1]>before[1]:
             if example is None:
                 example=i
             regressed+=1
     topic="regression" if regressed else "parallel" if adopted else "capacity"
     return dict(topic=topic,seed=seed,example=example,cases=24,tried=tried,
-                adopted=adopted,regressed=regressed)
+                adopted=adopted,regressed=regressed,capacity=coverage,vetoes=vetoes)
 
 
 def guidance(store,revision,plan,local):
