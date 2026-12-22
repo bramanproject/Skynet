@@ -4,12 +4,29 @@ from random import Random
 
 def evaluate(wave, graph, costs, slots):
     """Simulate the first wave, then use dependency order without inventing work."""
+    done = completion_times(wave, graph, costs, slots)
+    return max(done.values(), default=0), sum(done.values())
+
+
+def completion_times(wave, graph, costs, slots, changes=()):
+    """Replay (time, capacity) events without interrupting jobs already running."""
+    if type(slots) is not int or slots < 1:
+        raise ValueError("invalid capacity")
+    previous = 0
+    for at, capacity in changes:
+        if type(at) is not int or at <= previous or type(capacity) is not int or capacity < 1:
+            raise ValueError("invalid capacity schedule")
+        previous = at
+    event = 0
     if len(set(wave))!=len(wave) or set(wave)!={k for k,v in graph.items() if not v}:
         raise ValueError("invalid wave")
     order=list(wave)+[x for x in graph if graph[x]]
     running,done={},{}
     now=0
     while len(done)<len(graph):
+        if event < len(changes) and changes[event][0] == now:
+            slots = changes[event][1]
+            event += 1
         for x in order:
             if len(running)>=slots:
                 break
@@ -18,10 +35,12 @@ def evaluate(wave, graph, costs, slots):
         if not running:
             raise ValueError("invalid graph")
         now=min(running.values())
+        if event < len(changes):
+            now = min(now, changes[event][0])
         for x in list(running):
             if running[x]==now:
                 done[x]=running.pop(x)
-    return now,sum(done.values())
+    return done
 
 
 def delays(original, candidate, estimates, slots):
