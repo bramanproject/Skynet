@@ -52,6 +52,7 @@ class OpenAICompatibleClient:
             estimated_cost += 1024*self.s.input_usd_per_1m/1_000_000
         reservation = self.store.reserve_usage(
             estimated_cost, self.s.max_calls_per_day, self.s.daily_budget_usd, self.s.monthly_budget_usd,
+            lane="fast",
             **({"trial":self.trial} if self.trial else {})
         )
         if reservation is None:

@@ -1,6 +1,6 @@
 # Инвентаризация модулей Skynet
 
-Модулей 91, направленных зависимостей 387, групп совпадений 1.
+Модулей 92, направленных зависимостей 389, групп совпадений 1.
 
 Статические импорты внутри skynet_runtime. Динамические связи и совпадения поведения требуют отдельной проверки. Сравнение синтаксических деревьев функций от 20 узлов без имени и координат. Совпадение требует проверки назначения.
 
@@ -59,7 +59,7 @@
 | [market_window](skynet_runtime/market_window.py) | — |
 | [media_sync](skynet_runtime/media_sync.py) | — |
 | [mission](skynet_runtime/mission.py) | agenda, audit, owner_plan |
-| [model](skynet_runtime/model.py) | — |
+| [model](skynet_runtime/model.py) | model_guarded |
 | [model_choice](skynet_runtime/model_choice.py) | deepseek_exam, demand, director_core |
 | [model_guarded](skynet_runtime/model_guarded.py) | model_turn |
 | [model_turn](skynet_runtime/model_turn.py) | — |
@@ -89,7 +89,8 @@
 | [source_audit](skynet_runtime/source_audit.py) | engineering, ideas, market, source_history |
 | [source_history](skynet_runtime/source_history.py) | ideas, market, source_audit |
 | [source_registry](skynet_runtime/source_registry.py) | community, safe_fetch, safe_fetch_tool |
-| [store](skynet_runtime/store.py) | backup, dev_engine, director_core, market_window, owner_plan |
+| [spend_guard](skynet_runtime/spend_guard.py) | — |
+| [store](skynet_runtime/store.py) | backup, dev_engine, director_core, market_window, owner_plan, spend_guard |
 | [sync_review](skynet_runtime/sync_review.py) | — |
 | [telegram](skynet_runtime/telegram.py) | agenda, brief, channel, cloud_exam, community, crm_worker, deepseek_exam, demand, desk_loop, development, diary, direct_chat, director, director_core, editorial, engineering, export_check, finance_snapshot, ideas, invoice_worker, learning, market, mission, model_choice, office, owner_control, owner_cycle, owner_plan, owner_tasks, processes, project_memory, quality, release, reply_review, sales, skill_cycle, skill_lab, skill_review, source_audit, source_history, sync_review, text_lab, trial, workshop |
 | [text_examples](skynet_runtime/text_examples.py) | — |

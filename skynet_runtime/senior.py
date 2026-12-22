@@ -166,7 +166,7 @@ def decision(store,area,role,packet,guard):
         with store._db_lock,store.db:
             data=dict(area=area,role=role,model=model,at=processes.now(),**result)
             store.db.execute("UPDATE settings SET value=? WHERE key=?",(json.dumps(data,ensure_ascii=False),key))
-    rid=store.reserve_usage(limit,100,*budget)
+    rid=store.reserve_usage(limit,100,*budget,lane="expert" if expert else "fast")
     if rid is None:
         write(state="rejected",code="budget")
         return "budget",None
