@@ -48,6 +48,44 @@ def markers(seed):
                 alarms=alarms,unknown=unknown,resolved=resolved)
 
 
+def capacity_trial(wave, graph, costs, slots, root, scale=1):
+    """Measure waiting after dependencies are ready, excluding service time."""
+    # Extra workers arrive mid-job in a single-slot run. Other pools temporarily
+    # shrink to one slot. Both orders see the same external clock.
+    changes = ((scale, 3 if slots == 1 else 1), (31 * scale, slots))
+    done = dispatch_lab.completion_times(wave, graph, costs, slots, changes)
+    wait = 0
+    for job in (root, 9, 10, 11):
+        ready = max((done[parent] for parent in graph[job]), default=0)
+        wait += done[job] - costs[job] - ready
+    return max(done.values()), sum(done.values()), wait
+
+
+def _capacity_replay(original, candidate, graph, estimates, actual, slots, root):
+    """Simulated orders only. Freeze the choice before examining actual costs."""
+    def compare(costs, scale):
+        return tuple(capacity_trial(w, graph, costs, slots, root, scale)
+                     for w in (original, candidate))
+
+    def worse(before, after):
+        return any(new > old for old, new in zip(before, after))
+
+    veto = candidate != original and worse(*compare(estimates, 1))
+    if candidate != original and not veto:
+        noise = Random(73703)
+        for _ in range(8):
+            sample = {k: max(1, round(100*v*noise.uniform(.5, 1.5)))
+                      for k, v in estimates.items()}
+            if worse(*compare(sample, 100)):
+                veto = True
+                break
+    baseline, proposed = compare(actual, 100)
+    selected = baseline if veto else proposed
+    return dict(vetoes=int(veto), unguarded=int(worse(baseline, proposed)),
+                regressed=int(worse(baseline, selected)), fifo_wait=baseline[2],
+                proposed_wait=proposed[2], selected_wait=selected[2])
+
+
 def batches(seed):
     """Challenge selected dispatch orders with independently perturbed actual costs."""
     rng=Random(seed+5100)
@@ -56,6 +94,10 @@ def batches(seed):
     example=None
     vetoes=0
     coverage=[0]*6
+    # Compare against the same order under a changing pool, separately
+    # from the fixed-pool study. No real dispatch decision uses this replay.
+    changing = dict(cases=0, vetoes=0, unguarded=0, regressed=0, example=None,
+                    fifo_wait=0, proposed_wait=0, selected_wait=0)
     for i in range(24):
         # Simulate different amounts of available capacity without ever
         # resizing the real pool or mutating the live queue.
@@ -71,14 +113,25 @@ def batches(seed):
         adopted+=proof["accepted"]
         vetoes+=bool(proof.get("stress") and not proof["accepted"])
         actual={k:max(1,round(v*100*blind.uniform(.5,1.5))) for k,v in estimates.items()}
+        replay = _capacity_replay(names, choice, graph, estimates, actual, slots, i % 9)
+        changing["cases"] += 1
+        for key, value in replay.items():
+            changing[key] += value
+        if replay["regressed"] and changing["example"] is None:
+            changing["example"] = i
         before,after=(dispatch_lab.evaluate(order,graph,actual,slots) for order in (names,choice))
         if after[0]>before[0] or after[1]>before[1]:
             if example is None:
                 example=i
             regressed+=1
+    changing["decision"] = "FIFO" if changing["regressed"] else "guarded"
+    changing["retained_wait"] = (changing["fifo_wait"] if changing["regressed"]
+                                 else changing["selected_wait"])
     topic="regression" if regressed else "parallel" if adopted else "capacity"
+    if not regressed and changing["regressed"]:
+        topic, example = "regression", changing["example"]
     return dict(topic=topic,seed=seed,example=example,cases=24,tried=tried,
-                adopted=adopted,regressed=regressed,capacity=coverage,vetoes=vetoes)
+                adopted=adopted,regressed=regressed,capacity=coverage,vetoes=vetoes,changing=changing)
 
 
 def guidance(store,revision,plan,local):
