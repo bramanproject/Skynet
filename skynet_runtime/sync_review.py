@@ -22,7 +22,7 @@ def report(text):
             return float(s.replace(",","."))
         rate=number(fps)
         speech,motion=([number(s) for s in row.split()] for row in (a,b))
-        result=inspect_markers(speech,motion,rate)
+        result=inspect_markers(speech,motion,rate,allow_bad_marker=True)
     except ValueError:
         return HELP
     if result.get("needs_precision"):

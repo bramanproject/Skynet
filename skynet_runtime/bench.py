@@ -73,7 +73,41 @@ def _rounded_fit(xs, offsets, fps):
     return lo,hi
 
 
-def drift(speech,motion,fps,method,*,observation=None):
+def _constant_clips(speech, motion, edges, rounded, one_bad):
+    """Check all clips together, allowing at most one displaced marker in total."""
+    def fits(values):
+        low, high = values[0][0], values[-1][0]
+        if not rounded:
+            return high-low < 1e-8
+        if high-low < 1-1e-8:
+            return True
+        if high-low > 1+1e-8:
+            return False
+        # The endpoints share just one half-millisecond tie. For round
+        # to nearest even, the two extrema must both land on even ticks.
+        return all(y%2==0 for offset,y in values
+                   if abs(offset-low)<1e-8 or abs(offset-high)<1e-8)
+
+    for a,b in zip(edges,edges[1:]):
+        values=[]
+        for i in range(a,b):
+            y=motion[i]
+            if rounded and y!=round(y):
+                if not one_bad:
+                    return False
+                one_bad=False
+            else:
+                values.append((y-speech[i],y))
+        values.sort()
+        if not values or fits(values):
+            continue
+        if not one_bad or not (fits(values[1:]) or fits(values[:-1])):
+            return False
+        one_bad=False
+    return True
+
+
+def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False):
     """Estimate change over the entire span in units of nominal frame intervals."""
     if (method not in METHODS[SYNC] or type(fps) not in (int,float) or not 1<=fps<=240
         or len(speech)!=len(motion) or not 9<=len(speech)<=200
@@ -91,7 +125,7 @@ def drift(speech,motion,fps,method,*,observation=None):
     # Do not infer motion across a long unobserved edit. Require the
     # fitted line to explain changes inside the observed segments too.
     intervals=[b-a for a,b in zip(speech,speech[1:])]
-    gap_limit=4*median(intervals)
+    gap_limit=3*median(intervals)
     cuts=[i for i,dt in enumerate(intervals,1) if dt>gap_limit]
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
@@ -106,7 +140,7 @@ def drift(speech,motion,fps,method,*,observation=None):
             # when all the other samples came from a millisecond clock.
             # Exclude it only if the residual independently identifies it.
             bounds=None if fractions else _rounded_fit(xs,offsets,fps)
-            segments=groups
+            discarded=False
             if not bounds:
                 # A single large marker error must not erase the evidence
                 # on both clips. Discard only an isolated extreme residual.
@@ -121,18 +155,21 @@ def drift(speech,motion,fps,method,*,observation=None):
                 if keep_clip and isolated and worst>max(1.5*fps/1000,.25):
                     filtered=offsets[:k]+offsets[k+1:]
                     bounds=_rounded_fit(xs[:k]+xs[k+1:],filtered,fps)
-                    # Preserve every boundary when dropping one marker.
-                    adjusted=[i-int(k<i) for i in edges]
-                    segments=[filtered[a:b] for a,b in zip(adjusted,adjusted[1:])]
+                    discarded=True
             if bounds:
-                if all(max(g)-min(g)<1e-9 for g in segments):
-                    # An edit and a ramp can be identical at integer precision.
-                    # Never infer a precise drift from two constant runs.
+                # The competing step fit may place the error elsewhere.
+                if _constant_clips(speech,motion,edges,True,
+                                   allow_bad_marker or discarded or len(cuts)>1):
+                    # The data do not determine a unique explanation.
                     if observation is not None:
                         observation.update(ambiguous=True,bounds=bounds)
                     return 0.
                 if bounds[0]>.5 or bounds[1]<-.5:
                     return max(bounds[0],min(slope,bounds[1]))
+        # If both explanations fit the observed clips, the unobserved
+        # intervals cannot be used to infer progressive movement.
+        if _constant_clips(speech,motion,edges,len(fractions)<=1,True):
+            return 0.
         jumps=[]
         for group in groups:
             level=median(group)
