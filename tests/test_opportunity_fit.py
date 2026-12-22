@@ -83,4 +83,6 @@ class Fit(TestCase):
         result = check(rows, as_of=81, **args)
         self.assertEqual(result["observed_rate"], 1.0)
         self.assertLess(result["interval"][0], 0.85)
-        self.assertAlmostEqual(result["interval"][1], 1.0)
+        self.assertEqual(result["interval"][1], 1.0)
+        losses = [dict(row, result="lost") for row in rows]
+        self.assertEqual(check(losses, **args)["interval"][0], 0.0)

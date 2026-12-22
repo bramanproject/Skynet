@@ -33,7 +33,9 @@ def _interval(rate, total):
     scale = 1 + z*z / total
     center = rate + z*z / (2*total)
     margin = z * sqrt((rate*(1-rate) + z*z / (4*total)) / total)
-    return max(0.0, (center-margin)/scale), min(1.0, (center+margin)/scale)
+    lower = 0.0 if rate == 0 else (center-margin)/scale
+    upper = 1.0 if rate == 1 else (center+margin)/scale
+    return lower, upper
 
 
 def assess(*, card, source, required, demonstrated, minutes, available, history, as_of):
