@@ -48,3 +48,26 @@ class FixedForms(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Form changed"):
                 forms.run(call,element,folder,"release")
             self.assertEqual(actions,["#artist/value"])
+
+    def test_change_in_filled_form_stops_before_click(self):
+        values={}
+        with TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            def call(method,path,data=None):
+                if path=="/execute/sync":
+                    if data["script"]==forms.STRUCTURE:
+                        return [list(row) for row in forms.EXPECTED["release"].items()]
+                    return int("scrollY" in data["script"])
+                if path=="/url":
+                    return (folder/"local.html").as_uri()
+                field=path.split("/")[0]
+                if path.endswith("/property/value"):
+                    return values.get(field,"")
+                if path.endswith("/value"):
+                    values[field]=data["text"]
+                    if field=="#note":
+                        values["#artist"]="Changed"
+                    return
+                self.fail("Unexpected action")
+            with self.assertRaisesRegex(ValueError,"Field changed"):
+                forms.run(call,str,folder,"release")

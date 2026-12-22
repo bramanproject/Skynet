@@ -176,6 +176,10 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        if text.split(None,1)[0].casefold()=="/memory" and len(text.split(None,1))==2:
+            from .project_memory import handle as project_notes
+            self.send(user_id, project_notes(self.store,user_id,text.split(None,1)[1],message_id))
+            return
         if text.split(None,1)[0].casefold()=="/sync":
             from .sync_review import report
             self.send(user_id,report(text))

@@ -87,6 +87,7 @@ def memory(store, owner, command, arg, message_id):
     if not rows:
         lines.append("Пока нет записей.")
     lines.append("/goal и текст — цель. /decision и текст — решение. /forget и номер — убрать запись.")
+    lines.append("Память проектов · /memory skynet или /memory glasssound. Справка · /memory ?")
     return "\n".join(lines)
 
 

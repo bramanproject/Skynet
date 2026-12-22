@@ -160,3 +160,63 @@ class DirectorCore(unittest.TestCase):
         self.send("/quality 1 +",forward_origin={})
         self.assertIn("0 из 1", self.send("/quality"))
         self.http.assert_not_called()
+
+class ProjectNotes(unittest.TestCase):
+    setUp = DirectorCore.setUp
+    send = DirectorCore.send
+
+    def test_isolation_and_source_after_restart(self):
+        from skynet_runtime import project_memory as memory, director_core
+        for cmd in ("skynet решение Сначала проверить результат",
+                    "glasssound гипотеза Попробовать другую аранжировку",
+                    "skynet результат Пробный пример готов", "skynet факт Две формы"):
+            self.assertIn("Сохранено локально",self.send("/memory "+cmd))
+        self.store.close()
+        db=Store(self.path)
+        self.addCleanup(db.close)
+        rows=memory.records(db,42,"skynet")
+        self.assertEqual([x["kind"] for x in rows],["факт","результат","решение"])
+        self.assertEqual((rows[-1]["source"],rows[-1]["id"]),("owner-telegram",1))
+        self.assertEqual(memory.records(db,77,"skynet"),[])
+        self.assertIn("аранжировку",memory.panel(db,42,"glasssound"))
+        self.assertNotIn("аранжировку",memory.panel(db,42,"skynet"))
+        self.assertNotIn("аранжировку",director_core.context(db,42))
+        self.assertNotIn("Пробный пример",director_core.priority(db,42))
+        self.http.assert_not_called()
+
+    def test_explicit_decision_in_notebook_has_no_authority(self):
+        from skynet_runtime import director_pr
+        self.send("/memory skynet решение разработка PR")
+        self.assertFalse(director_pr.policy(self.store,42,local=False))
+        self.assertEqual(self.store.director_records(42),[])
+        self.assertNotIn("разработка PR",self.send("/memory"))
+        self.assertIn("разработка PR",self.send("/memory skynet"))
+        self.assertIsNone(self.store.next_job())
+        self.http.assert_not_called()
+
+    def test_only_direct_owner_and_valid_notes(self):
+        from skynet_runtime import project_memory as memory
+        command="/memory skynet факт Тест"
+        self.assertFalse(self.send(command,owner=77))
+        self.send(command,forward_origin={})
+        for bad in ("user@example.org", "https://example.org", "/decision стоп", "a"*201,
+                    "пароль 123", "api_key abc", "123456789012", "token=abc", "x\u202ed"):
+            self.send("/memory skynet факт "+bad)
+        self.send("/memory * решение тест")
+        self.send("/memory skynet цель тест")
+        self.assertFalse(memory.records(self.store,42,"skynet"))
+        self.http.assert_not_called()
+
+    def test_duplicate_limit_and_scoped_delete(self):
+        from skynet_runtime import project_memory as memory
+        for _ in range(10):
+            self.send("/memory skynet факт Пример")
+        self.assertIn("уже записан",memory.handle(self.store,42,"skynet факт Подмена",1))
+        self.assertNotIn("Подмена",self.send("/memory skynet"))
+        self.assertIn("десять",self.send("/memory skynet факт Другой"))
+        self.send("/memory glasssound убрать 1")
+        self.assertEqual(len(memory.records(self.store,42,"skynet")),10)
+        self.send("/memory skynet убрать 1")
+        self.assertEqual(len(memory.records(self.store,42,"skynet")),9)
+        self.assertIn("Сохранено",self.send("/memory skynet решение Другая запись"))
+        self.http.assert_not_called()

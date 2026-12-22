@@ -1,6 +1,6 @@
 # Инвентаризация модулей Skynet
 
-Модулей 82, направленных зависимостей 364, групп совпадений 1.
+Модулей 83, направленных зависимостей 367, групп совпадений 1.
 
 Статические импорты внутри skynet_runtime. Динамические связи и совпадения поведения требуют отдельной проверки. Сравнение синтаксических деревьев функций от 20 узлов без имени и координат. Совпадение требует проверки назначения.
 
@@ -67,6 +67,7 @@
 | [plan_checks](skynet_runtime/plan_checks.py) | backup, director_core, owner_plan, source_audit |
 | [portfolio](skynet_runtime/portfolio.py) | agenda, autonomy, bench, council, desk_loop, frontier, ideas, market, mission, owner_plan, processes, sales, skill_lab |
 | [processes](skynet_runtime/processes.py) | autonomy, council, dev_engine, director_core, director_pr, main, owner_plan, senior |
+| [project_memory](skynet_runtime/project_memory.py) | audit, director_core |
 | [quality](skynet_runtime/quality.py) | model_choice |
 | [release](skynet_runtime/release.py) | backup, development, director_core, workshop |
 | [reply_review](skynet_runtime/reply_review.py) | director_core, director_pr, mission, owner_cycle, owner_plan |
@@ -82,7 +83,7 @@
 | [source_registry](skynet_runtime/source_registry.py) | community, safe_fetch, safe_fetch_tool |
 | [store](skynet_runtime/store.py) | backup, dev_engine, director_core, market_window, owner_plan |
 | [sync_review](skynet_runtime/sync_review.py) | — |
-| [telegram](skynet_runtime/telegram.py) | agenda, brief, channel, cloud_exam, community, crm_worker, deepseek_exam, demand, desk_loop, development, diary, direct_chat, director, director_core, editorial, engineering, finance_snapshot, ideas, invoice_worker, learning, market, mission, model_choice, office, owner_control, owner_cycle, owner_plan, owner_tasks, processes, quality, release, reply_review, sales, skill_cycle, skill_lab, skill_review, source_audit, sync_review, text_lab, trial, workshop |
+| [telegram](skynet_runtime/telegram.py) | agenda, brief, channel, cloud_exam, community, crm_worker, deepseek_exam, demand, desk_loop, development, diary, direct_chat, director, director_core, editorial, engineering, finance_snapshot, ideas, invoice_worker, learning, market, mission, model_choice, office, owner_control, owner_cycle, owner_plan, owner_tasks, processes, project_memory, quality, release, reply_review, sales, skill_cycle, skill_lab, skill_review, source_audit, sync_review, text_lab, trial, workshop |
 | [text_examples](skynet_runtime/text_examples.py) | — |
 | [text_lab](skynet_runtime/text_lab.py) | ideas, improvement, market, text_examples, workshop |
 | [trial](skynet_runtime/trial.py) | ideas, market, model_choice, sales, source_audit, work_probe |
