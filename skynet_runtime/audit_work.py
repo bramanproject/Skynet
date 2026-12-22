@@ -7,11 +7,12 @@ from . import audit, goal_planner, market, mission, opportunity_book, processes,
 LOG = logging.getLogger("skynet")
 KEY = "audit-work:v1:"
 TOPICS = dict(zip(("crm","tables","api","bot"),("CRM","Таблицы","API","Telegram-бот")))
-CHECKS = {"book":"Объединить карточки и сохранить источники",
+CHECKS = {"capabilities":"Найти недостающий способ проверки CRM и подготовить задание",
+          "book":"Объединить карточки и сохранить источники",
           "reconcile":"Сверить уникальность и статусы источников",
           **{"demo-"+k:"Проверить пример услуги · "+v for k,v in TOPICS.items()},
           **{"match-"+k:"Сопоставить заказ и проверенную услугу · "+v for k,v in TOPICS.items()}}
-GRAPH = {"book":(), "reconcile":("book",)}
+GRAPH = {"capabilities":(), "book":(), "reconcile":("book",)}
 for code in TOPICS:
     GRAPH["demo-"+code] = ()
     GRAPH["match-"+code] = ("reconcile","demo-"+code)
@@ -22,7 +23,7 @@ def clock():
 
 
 def objectives(snapshot, priority):
-    goals = [goal_planner.Goal("reconcile",priority,15)]
+    goals = [goal_planner.Goal("reconcile",priority,15),goal_planner.Goal("capabilities",priority,2)]
     for code,topic in TOPICS.items():
         n = sum(r["state"]=="candidate" and r["topic"]==topic for r in snapshot["records"])
         # A fresh opportunity adds urgency. No matches still leaves service validation useful.
@@ -31,6 +32,9 @@ def objectives(snapshot, priority):
 
 
 def perform(action, inputs, parents):
+    if action=="capabilities":
+        from .capability_gap import review
+        return review()
     if action=="book":
         return inputs
     if action=="reconcile":
@@ -84,7 +88,10 @@ def _summary(order,receipts):
         if held.intersection(deps):
             held.add(action)
     health=receipts.get("book",{}).get("output",{}).get("health",{})
-    return dict(fresh=sum(v=="fresh" for v in health.values()),sources=len(health),
+    skills=receipts.get("capabilities",{}).get("output",{})
+    return dict(gaps=[v for v in skills.values() if v["state"]=="gap"],
+                adapters=sum(v["state"]=="available" for v in skills.values()),
+                fresh=sum(v=="fresh" for v in health.values()),sources=len(health),
                 unique=sum(counts.values()) if result else None,
                 candidates=counts.get("candidate"), duplicates=result.get("duplicates"),
                 rejected=counts.get("rejected"),conflicts=counts.get("conflict"),

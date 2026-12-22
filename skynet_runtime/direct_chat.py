@@ -307,8 +307,9 @@ def _dialogue(store,settings,owner,jid,messages,native,receipts):
 
 
 def _request(store,settings,owner,reservation,messages,tools):
-    body = json.dumps({"model":MODEL, "thinking":{"type":"disabled"}, "stream":False,
-                       "max_tokens":1600, "messages":messages, **({"tools":TOOLS} if tools else {})}, ensure_ascii=False).encode()
+    from .model_turn import Turn, Result
+    turn = Turn.capture(messages,1600,TOOLS if tools else None)
+    body = json.dumps(turn.request(MODEL,profile="private"),ensure_ascii=False).encode()
     # Peak USD rates per million. Reserve for each input byte plus framing and maximum output.
     micros = ((len(body)+1024)*3+9)//10 + 1920
     if not store.reserve_direct_chat(owner, reservation, micros):
@@ -326,17 +327,12 @@ def _request(store,settings,owner,reservation,messages,tools):
         if len(raw) > 131072:
             raise ValueError
         reply = json.loads(raw)
-        choice, = reply["choices"]
-        msg = choice["message"]
-        if not isinstance(msg,dict) or msg.get("role")!="assistant" or msg.get("function_call"):
-            raise ValueError
-        usage = reply.get("usage")
-        if isinstance(usage, dict):
-            n_in, n_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
-            if (type(n_in) is int and 0 < n_in <= len(body)+1024
-                    and type(n_out) is int and 0 < n_out <= 1600):
+        result = Result.parse(reply,private=True)
+        if result.usage:
+            n_in,n_out=result.usage
+            if 0 < n_in <= len(body)+1024 and 0 < n_out <= turn.limit:
                 store.settle_chat(reservation, n_in, n_out)
-        return choice
+        return result.choice
     except TimeoutError:
         raise RuntimeError("DeepSeek timeout") from None
     except (KeyError, ValueError, TypeError, RecursionError, OSError, http.client.HTTPException):

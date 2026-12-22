@@ -65,6 +65,11 @@ def plan_facts(data):
     if not data:
         return ["Сводка плана недоступна. Очередь неизвестна.", WORKSTREAMS]
     facts = ["План · " + (owner_plan._notice(data) or "снимок сервера"), WORKSTREAMS]
+    from . import audit
+    if not getattr(data,"cached",False) and any(
+            t.get("id")==audit.ROOT and t.get("source")=="chat" and t.get("status")=="doing"
+            and t.get("audit")==audit.PLAN["version"] for t in owner_plan.visible_tasks(data)):
+        facts.append(audit.audit_resume.summary(audit.PLAN,audit.RECORDS,audit.TRACKS,audit.CHANGED))
     choices = data.get("priorities", {})
     for level in agenda.LEVELS:
         areas = [name for key, name in agenda.SECTIONS.items() if choices.get(key) == level]

@@ -45,6 +45,14 @@ def render(data, plan):
         for action in work["actions"]:
             html.append(f'<tr><td>{escape(action["label"])}</td><td>{LABELS[action["status"]]}</td></tr>')
         html.append('</table>')
+        for gap in work.get("gaps",[]):
+            html.append("<details><summary>Недостающий навык · "+escape(gap["goal"])+"</summary>")
+            for field in ("inputs","output","acceptance","rollback"):
+                html.append("<p>"+escape(gap[field])+"</p>")
+            html.append("</details>")
+    html.append("<h2>Где остановились</h2>")
+    summary=audit.audit_resume.summary(audit.PLAN,audit.RECORDS,audit.TRACKS,audit.CHANGED)
+    html.extend("<p>"+escape(line)+"</p>" for line in summary.splitlines())
     html.append('<h2>Поручения</h2>')
     if getattr(plan,"cached",False):
         html.append('<p>Доступна только сохранённая копия плана.</p>')
@@ -63,7 +71,13 @@ def render(data, plan):
     html.append('<h2>Руководство · 10 этапов</h2>')
     for i, stage in enumerate(audit.PLAN["stages"]):
         html.append(f'<details><summary>{i+1}. {escape(stage["name"])}</summary><ol start="{10*i+1}">')
-        html.extend(f'<li>{escape(text)}</li>' for text in stage["steps"])
+        for n,text in enumerate(stage["steps"],10*i+1):
+            record=audit.RECORDS.get(n,{"state":"stale"})
+            label=audit.audit_resume.LABEL[record["state"]]
+            html.append(f'<li>{escape(text)} · <b>{label}</b>')
+            if record.get("scope") and record['state']!='stale':
+                html.append('<br>'+escape(record["scope"])+'<br>Дальше · '+escape(record["next"]))
+            html.append('</li>')
         html.append(f'</ol><small>{escape(stage["outcome"])}</small></details>')
     html.append('<p>Личный бот · /processes для быстрой проверки · /plan для плана</p></main></body></html>')
     return "".join(html).encode("utf-8")

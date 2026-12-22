@@ -34,18 +34,11 @@ class OpenAICompatibleClient:
         if self.s.max_calls_per_day <= 0 or self.s.daily_budget_usd <= 0 or self.s.monthly_budget_usd <= 0:
             raise BudgetExceeded("Model API is disabled by the daily call or budget limit.")
 
-        request_data = {
-            "model": self.s.openai_model,
-            "messages": [{"role": "system", "content": system}] + messages,
-            "max_tokens": self.s.max_output_tokens,
-            "temperature": 0.2,
-        }
-        if (getattr(self.s,"probe_model",False) and self.s.openai_base_url=="https://api.deepseek.com"
-                and self.s.openai_model=="deepseek-flash" and not tools):
-            request_data["thinking"] = {"type":"disabled"}
-        if tools:
-            request_data["tools"] = tools
-            request_data["tool_choice"] = "auto"
+        from .model_turn import Turn, Result
+        turn = Turn.capture([{"role":"system","content":system}]+messages,self.s.max_output_tokens,tools)
+        probe = (getattr(self.s,"probe_model",False) and self.s.openai_base_url=="https://api.deepseek.com"
+                 and self.s.openai_model=="deepseek-flash" and not tools)
+        request_data = turn.request(self.s.openai_model, profile="guarded",disable_thinking=probe)
 
         # Reserve against the complete serialized request, including tool schemas
         # and prior tool results, before any provider network I/O.
@@ -89,14 +82,13 @@ class OpenAICompatibleClient:
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 raise RuntimeError(f"Model API network error: {exc}") from exc
 
-            choices = data.get("choices") or []
-            if not choices or not isinstance(choices[0].get("message"), dict):
-                raise RuntimeError("Model API returned no valid assistant message.")
-            usage = data.get("usage") or {}
-            input_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
-            output_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
-            known_usage = all(type(v) is int and v >= 0 for v in (input_tokens, output_tokens))
+            try:
+                result = Result.parse(data)
+            except ValueError:
+                raise RuntimeError("Model API returned no valid assistant message.") from None
+            known_usage = result.usage is not None
             if known_usage:
+                input_tokens,output_tokens=result.usage
                 actual_cost = (
                     input_tokens * self.s.input_usd_per_1m
                     + output_tokens * self.s.output_usd_per_1m
@@ -110,7 +102,7 @@ class OpenAICompatibleClient:
                 reservation, self.s.openai_model, input_tokens, output_tokens, actual_cost, uncertain=not known_usage
             )
             completed = True
-            return choices[0]["message"]
+            return result.choice["message"]
         finally:
             if not completed:
                 if dispatched:
