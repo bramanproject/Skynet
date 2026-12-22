@@ -42,7 +42,7 @@ def _counts(report):
         counts.update(flags)
     if counts["email_repeated"] == 1:
         raise ValueError("Incomplete duplicate group")
-    return counts
+    return counts, len(lines) - 1
 
 
 def shortlist(history):
@@ -51,20 +51,25 @@ def shortlist(history):
         raise ValueError("Invalid history")
     seen = {}
     latest = {}
+    largest = {}
     for entry in history:
         if type(entry) is not list or len(entry) != 3:
             raise ValueError("Invalid entry")
         order, revision, report = entry
         if not all(type(v) is int and 0 < v < 10**18 for v in (order, revision)):
             raise ValueError("Expected positive local numbers")
-        counts = _counts(report)
+        counts, size = _counts(report)
+        largest[order] = max(size, largest.get(order, 0))
         if seen.setdefault((order, revision), report) != report:
             raise ValueError("Conflicting reports for one revision")
         if order not in latest or revision > latest[order][0]:
-            latest[order] = revision, counts
+            latest[order] = revision, counts, size
 
     orders, rows = Counter(), Counter()
-    for _, counts in latest.values():
+    shorter = 0
+    for order, (_, counts, size) in latest.items():
+        if size < largest[order]:
+            shorter += 1
         orders.update(counts.keys())
         rows.update(counts)
     ideas = [
@@ -72,7 +77,11 @@ def shortlist(history):
         for code in sorted(orders, key=lambda k: (-orders[k], k))
         if orders[code] >= 2
     ]
-    return dict(orders=len(latest), ideas=ideas)
+    result = dict(orders=len(latest), ideas=ideas)
+    # A shorter report may be intentional. Equal lengths do not prove identity.
+    if shorter:
+        result["shorter_orders"] = shorter
+    return result
 
 
 if __name__ == "__main__":

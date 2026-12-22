@@ -62,3 +62,25 @@ class RecurringProblems(unittest.TestCase):
             with self.assertRaises(ValueError):
                 shortlist(data)
         self.assertEqual(shortlist([]), {"orders": 0, "ideas": []})
+
+    def test_loss_of_rows_is_distinguishable_from_a_correction(self):
+        old = sample(83101, 1, b";3\nx@example.test;5")
+        other = sample(83102, 1, b";4")
+        removed = sample(83101, 2, b"x@example.test;5")
+        corrected = sample(83101, 2, b"y@example.test;3\nx@example.test;5")
+        lost = shortlist([removed, other, old, removed])
+        self.assertNotEqual(lost, shortlist([old, other, corrected]))
+        self.assertEqual(lost, {"orders": 2, "ideas": [], "shorter_orders": 1})
+        self.assertNotIn("83101", json.dumps(lost))
+        self.assertEqual(shortlist([old, other, removed]), lost)
+
+    def test_partial_recovery_and_restoration(self):
+        old = sample(1, 1, b";1\n;2\n;3")
+        short = sample(1, 2, b";1")
+        partial = sample(1, 3, b";1\n;2")
+        other = sample(2, 1, b";4")
+        restored = sample(1, 4, b";1\n;2\n;3")
+        result = shortlist([short, other, partial, old])
+        self.assertEqual(result["shorter_orders"], 1)
+        self.assertEqual(result["ideas"][0]["rows"], 3)
+        self.assertNotIn("shorter_orders", shortlist([restored, short, other, old]))
