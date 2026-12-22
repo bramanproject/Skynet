@@ -50,7 +50,8 @@ class Owner(unittest.TestCase):
         self.send(text,user=77)
         self.bot.send.assert_not_called()
         self.send(text)
-        self.assertIn("40.00 мс",self.bot.send.call_args.args[1])
+        # The true 40 ms shift is inside both displayed uncertainty ranges.
+        self.assertIn("0,94–1,06 кадра (37,61–42,40 мс)",self.bot.send.call_args.args[1])
         self.assertIsNone(self.store.next_job())
         self.conn.request.assert_not_called()
 

@@ -1,4 +1,5 @@
 """Private, local analysis of paired millisecond markers. No file or model access."""
+from math import ceil, floor, isfinite
 import re
 from pilots.drift_detector import inspect_markers
 
@@ -31,8 +32,16 @@ def report(text):
     if not result["progressive"]:
         return ("Плавный сдвиг больше половины кадра не подтверждён. "
                 "Постоянное смещение и скачки при склейке возможны.")
-    shift=result["drift_frames"]
-    return (f"Проверено пар меток · {len(speech)}. За этот отрезок движение "
-            + ("отстаёт сильнее" if shift>0 else "опережает сильнее")
-            + f" на {abs(shift):.2f} кадра ({abs(shift)*1000/rate:.2f} мс). "
-            "Оценка по меткам. Видео не изменялось.")
+    limits=result.get("drift_range")
+    if not limits or not all(isfinite(x) for x in limits) or limits[0]*limits[1]<=0:
+        return "Нужны более точные метки обеих дорожек для оценки величины сдвига."
+    low,high=sorted(abs(x) for x in limits)
+    def interval(scale):
+        # Round outwards, never trim the feasible interval to a point.
+        a=floor(low*scale*100)/100
+        b=ceil(high*scale*100)/100
+        return f"{a:.2f}–{b:.2f}".replace(".",",")
+    direction="позже" if limits[0]>0 else "раньше"
+    return (f"Проверено пар меток · {len(speech)}. К концу отрезка движение происходит {direction} относительно речи. Сдвиг больше половины кадра. "
+            f"Диапазон по меткам · {interval(1)} кадра ({interval(1000/rate)} мс). "
+            "Оценка допускает одну ошибочную метку. Видео не изменялось.")

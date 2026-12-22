@@ -114,3 +114,32 @@ class TwoClocks(unittest.TestCase):
         x[-1]+=40
         result=report("/sync 25\n"+" ".join(map(str,x))+"\n"+" ".join(map(str,y)))
         self.assertIn("точные",result)
+
+    def test_signed_bounds_contain_the_true_change_if_either_endpoint_is_corrupted(self):
+        for rate,sign,idx,error,delta,track in product(
+                (24,30,59.94,120,240),(-1,1),(0,-1),(-50,40),(.2,1.3,1.8),(0,1)):
+            x=[1200+100*i for i in range(9)]
+            y=[round(t+(.17+sign*delta*i/8)*1000/rate,4) for i,t in enumerate(x)]
+            (x,y)[track][idx]+=error
+            r=inspect_markers(x,y,rate,allow_bad_marker=True,rounded_speech=True)
+            if r["progressive"] is None:
+                self.assertTrue(r["needs_precision"])
+            else:
+                lo,hi=r["drift_range"]
+                self.assertLessEqual(lo,sign*delta)
+                self.assertGreaterEqual(hi,sign*delta)
+
+    def test_report_contains_outward_bounds_in_frames_and_milliseconds(self):
+        import re
+        for sign,rate in product((-1,1),(24,30,120)):
+            x=[1200+100*i for i in range(9)]
+            y=[round(t+(.17+sign*1.3*i/8)*1000/rate,4) for i,t in enumerate(x)]
+            x[-1]+=166
+            message=report(f"/sync {rate}\n"+" ".join(map(str,x))+"\n"+" ".join(map(str,y)))
+            ranges=re.findall(r"([0-9]+,[0-9]{2})–([0-9]+,[0-9]{2})",message)
+            self.assertEqual(len(ranges),2)
+            for pair,value in zip(ranges,(1.30,1.30*1000/rate)):
+                a,b=(float(t.replace(",",".")) for t in pair)
+                self.assertLessEqual(a,value)
+                self.assertGreaterEqual(b,value)
+                self.assertLess(a,b)

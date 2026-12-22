@@ -238,6 +238,10 @@ def _measured_change(speech,motion,fps,xs,offsets,slope,edges,one_bad,observatio
             else:
                 value=high/(span+high*1000/fps)
                 hi=max(hi,value*duration+abs(value)*error)
+        # A slope can be certain in sign and classification even when its
+        # magnitude varies with the choice of which endpoint is trusted.
+        if observation is not None:
+            observation["drift_range"]=(min(lo,hi)-1e-8,max(lo,hi)+1e-8)
         if -.5+1e-8<lo<=hi<.5-1e-8:
             return max(lo,min(slope,hi))
     boxes=[(y-e,y+e) for y,(_,e) in zip(offsets,errors)]
