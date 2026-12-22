@@ -101,7 +101,10 @@ def _constant_clips(speech, motion, edges, rounded, one_bad):
         values.sort()
         if not values or fits(values):
             continue
-        if not one_bad or not (fits(values[1:]) or fits(values[:-1])):
+        # Equal offsets can have different parity at a half-tick.
+        # Removing only the first or last item misses an odd timestamp
+        # inside a block of equal extrema. At most 200 samples overall.
+        if not one_bad or not any(fits(values[:i]+values[i+1:]) for i in range(len(values))):
             return False
         one_bad=False
     return True

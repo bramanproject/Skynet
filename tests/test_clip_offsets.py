@@ -42,3 +42,23 @@ class ClipOffsets(unittest.TestCase):
                 motion[16]+=1000/rate
                 measured=inspect_markers(times,motion,rate,allow_bad_marker=True)
                 self.assertIs(measured["progressive"],True)
+
+    def test_bad_odd_tick_can_be_interior_to_a_block_of_tied_extrema(self):
+        for rate in (50,60,120,240):
+            for spacing in (83,99,101):
+                for size in (5,6,9):
+                    speech=[1000+4800*c+spacing*j for c in range(2) for j in range(size)]
+                    for sign in (-1,1):
+                        for index in range(len(speech)):
+                            y=[round(t+.5+sign*10*(i//size)) for i,t in enumerate(speech)]
+                            y[index]+=1 if y[index]==speech[index]+sign*10*(index//size) else -1
+                            self.assertTrue(_constant_clips(speech,y,[0,size,len(y)],True,True))
+                            result=inspect_markers(speech,y,rate,allow_bad_marker=True)
+                            self.assertIsNot(result["progressive"],True)
+
+    def test_half_tick_still_requires_two_errors_for_two_odd_ties(self):
+        speech=[1000+83*i for i in range(8)]
+        y=[round(t+.5) for t in speech]
+        y[1]-=1
+        y[3]-=1
+        self.assertFalse(_constant_clips(speech,y,[0,8],True,True))
