@@ -91,13 +91,15 @@ def drift(speech,motion,fps,method,*,observation=None):
     # Do not infer motion across a long unobserved edit. Require the
     # fitted line to explain changes inside the observed segments too.
     intervals=[b-a for a,b in zip(speech,speech[1:])]
-    split=max(range(1,n),key=lambda i:intervals[i-1])
+    gap_limit=4*median(intervals)
+    cuts=[i for i,dt in enumerate(intervals,1) if dt>gap_limit]
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
-    if intervals[split-1] > 4*median(intervals) and abs(slope)>.5:
-        # A true ramp also has a measurable within-clip slope. Reject a
-        # discontinuity if a pair of constants fits better than that ramp.
-        groups=(offsets[:split],offsets[split:])
+    if cuts and abs(slope)>.5:
+        # Each observed clip can have its own constant offset. Combining
+        # clips across a second edit can make a staircase look linear.
+        edges=[0,*cuts,n]
+        groups=[offsets[a:b] for a,b in zip(edges,edges[1:])]
         if all(v==round(v) for v in motion):
             bounds=_rounded_fit(xs,offsets,fps)
             segments=groups
@@ -111,8 +113,9 @@ def drift(speech,motion,fps,method,*,observation=None):
                 if worst>max(1.5*fps/1000,.25,2*errors[-2][0]):
                     filtered=offsets[:k]+offsets[k+1:]
                     bounds=_rounded_fit(xs[:k]+xs[k+1:],filtered,fps)
-                    cut=split-int(k<split)
-                    segments=filtered[:cut],filtered[cut:]
+                    # Preserve every boundary when dropping one marker.
+                    adjusted=[i-int(k<i) for i in edges]
+                    segments=[filtered[a:b] for a,b in zip(adjusted,adjusted[1:])]
             if bounds:
                 if all(max(g)-min(g)<1e-9 for g in segments):
                     # An edit and a ramp can be identical at integer precision.
@@ -122,7 +125,10 @@ def drift(speech,motion,fps,method,*,observation=None):
                     return 0.
                 if bounds[0]>.5 or bounds[1]<-.5:
                     return max(bounds[0],min(slope,bounds[1]))
-        jumps=[abs(v-median(g)) for g in groups for v in g]
+        jumps=[]
+        for group in groups:
+            level=median(group)
+            jumps.extend(abs(v-level) for v in group)
         line=[y-slope*x for x,y in zip(xs,offsets)]
         center=median(line)
         if sum(sorted(jumps)[:-1])+1e-8 < sum(sorted(abs(v-center) for v in line)[:-1]):
