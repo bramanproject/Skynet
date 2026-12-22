@@ -143,3 +143,14 @@ class TwoClocks(unittest.TestCase):
                 self.assertLessEqual(a,value)
                 self.assertGreaterEqual(b,value)
                 self.assertLess(a,b)
+
+    def test_change_in_offset_does_not_imply_final_position(self):
+        for rate,delta,start in product((24,25,30,50,59.94,120,240),(-2,-1,1,2),(-200,0,200)):
+            x=[1200+100*i for i in range(25)]
+            y=[round(t+start+delta*i/24*1000/rate,4) for i,t in enumerate(x)]
+            message=report(f"/sync {rate}\n"+" ".join(map(str,x))+"\n"+" ".join(map(str,y)))
+            self.assertIn("время движения минус время речи",message)
+            self.assertIn("увеличилась" if delta>0 else "уменьшилась",message)
+            self.assertIn("нельзя определить",message)
+            for verdict in ("происходит позже","происходит раньше","отстаёт","опережает"):
+                self.assertNotIn(verdict,message)
