@@ -58,8 +58,29 @@ def simulate(graph,costs,slots,method,*,estimates=None):
     return now,sum(done.values())
 
 
+def _clock_ticks(speech,motion):
+    """Infer a common decimal tick, allowing one independently displaced mark.
+
+    Keep original milliseconds for interval and frame calculations. Integer
+    ticks are only used to check rounding ties and competing clip offsets.
+    """
+    for digits in range(9):
+        off=[i for i,y in enumerate(motion) if round(y,digits)!=y]
+        if len(off)<=1:
+            scale=10**digits
+            if scale==1:
+                return scale,speech,motion,off
+            base=speech[0]
+            # Subtract an even integer so parity at a half-tick is preserved.
+            origin=2*round(base*scale/2)
+            x=[round(t*scale)-origin if round(t,digits)==t else t*scale-origin for t in speech]
+            y=[round(t*scale)-origin if i not in off else t*scale-origin for i,t in enumerate(motion)]
+            return scale,x,y,off
+    return 1,speech,motion,off
+
+
 def _rounded_fit(xs, offsets, fps, *, exclude=None, extremes=None):
-    """Intersection of slopes consistent with rounding the motion to 1 ms."""
+    """Intersection of slopes consistent with a single tick of motion rounding."""
     lo,hi=-float("inf"),float("inf")
     interval=fps/1000
     for i,x in enumerate(xs):
@@ -142,6 +163,15 @@ def _constant_clips(speech, motion, edges, rounded, one_bad):
     return True
 
 
+def _single_edit(speech,motion,rounded):
+    """A hard cut can change the offset without leaving a gap in speech."""
+    # Require at least three observations on each side. The entire series
+    # shares one error allowance, not a fresh allowance for each clip.
+    n=len(motion)
+    return any(_constant_clips(speech,motion,[0,i,n],rounded,True)
+               for i in range(3,n-2))
+
+
 def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False):
     """Estimate change over the entire span in units of nominal frame intervals."""
     if (method not in METHODS[SYNC] or type(fps) not in (int,float) or not 1<=fps<=240
@@ -165,8 +195,8 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False):
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
     edges=[0,*cuts,n]
-    fractions=[i for i,v in enumerate(motion) if v!=round(v)]
-    bounds=_clock_range(xs,offsets,fps,fractions,allow_bad_marker)
+    scale,speech_ticks,motion_ticks,fractions=_clock_ticks(speech,motion)
+    bounds=_clock_range(xs,offsets,fps/scale,fractions,allow_bad_marker)
     discarded=bool(fractions)
     if bounds is None and not fractions and not allow_bad_marker and cuts:
         # Even with a clean clock, one extreme, isolated misread may hide
@@ -176,28 +206,34 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False):
         errors=sorted((abs(z-center),i) for i,z in enumerate(shifts))
         worst,k=errors[-1]
         keep_clip=any(a<=k<b and b-a>=2 for a,b in zip(edges,edges[1:]))
-        if keep_clip and worst>max(2*errors[-2][0],1.5*fps/1000,.25):
-            bounds=_rounded_fit(xs,offsets,fps,exclude=k)
+        if keep_clip and worst>max(2*errors[-2][0],1.5*fps/(1000*scale),.25):
+            bounds=_rounded_fit(xs,offsets,fps/scale,exclude=k)
             discarded=True
     if bounds:
         lo,hi=bounds
         # The median alone can cross the threshold in either direction.
         # Check the whole interval, even without edits or an apparent alarm.
         uncertain=any(lo-1e-8<=limit<=hi+1e-8 for limit in (-.5,.5))
-        if uncertain or (cuts and (lo>.5 or hi<-.5) and
-                         _constant_clips(speech,motion,edges,True,
-                                         allow_bad_marker or discarded or len(cuts)>1)):
+        if not uncertain and (lo>.5 or hi<-.5):
+            if cuts:
+                uncertain=_constant_clips(speech_ticks,motion_ticks,edges,True,
+                                          allow_bad_marker or discarded or len(cuts)>1)
+            elif allow_bad_marker:
+                uncertain=_single_edit(speech_ticks,motion_ticks,True)
+        if uncertain:
             if observation is not None:
                 observation.update(ambiguous=True,bounds=bounds)
             return 0.
         return max(lo,min(slope,hi))
     if abs(abs(slope)-.5)<1e-8:
         slope=.5 if slope>0 else -.5
+    if not cuts and abs(slope)>.5 and _single_edit(speech_ticks,motion_ticks,len(fractions)<=1):
+        return 0.
     if cuts and abs(slope)>.5:
         groups=[offsets[a:b] for a,b in zip(edges,edges[1:])]
         # If both explanations fit the observed clips, the unobserved
         # intervals cannot be used to infer progressive movement.
-        if _constant_clips(speech,motion,edges,len(fractions)<=1,True):
+        if _constant_clips(speech_ticks,motion_ticks,edges,len(fractions)<=1,True):
             return 0.
         jumps=[]
         for group in groups:
