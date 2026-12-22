@@ -43,6 +43,7 @@ def visit(call, element, listing, card):
     require(set(call("GET", "/window/handles")) == {origin, child})
     require(call("DELETE", "/window") == [origin])
     call("POST", "/window", {"handle": origin})
+    require(call("GET", "/window/handles") == [origin])
     require(call("GET", "/window") == origin and call("GET", "/url") == listing)
     require(call("GET", query + "/property/value") == "demo")
     return True

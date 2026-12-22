@@ -72,3 +72,53 @@ def summarize(histories, stamp, *, days=7):
             dict(start=first + i*DAY, **(value or dict(state="unobserved")))
             for i, value in enumerate(daily)])
     return report
+
+
+def remember(state, stamp):
+    """Keep only the last settled aggregate per UTC day in the collector transaction."""
+    first = (stamp // DAY - 6) * DAY
+    reading = _reading(state, stamp, stamp)
+    rows = {r["at"]//DAY:r for r in state.get("project_days", [])
+            if isinstance(r,dict) and type(r.get("at")) is int and first <= r["at"] <= stamp}
+    day = stamp // DAY
+    rows[day] = _latest(rows.get(day), reading)
+    state["project_days"] = [rows[k] for k in sorted(rows)]
+
+
+def _describe(row):
+    from .source_audit import LABELS, LOSS_LABELS
+    if not row:
+        return "нет наблюдения"
+    label = LABELS.get(row.get("state"), "нет наблюдения")
+    if "active" not in row:
+        return label
+    counts = row.get("losses") or {}
+    reasons = [f"{title} {counts[k]}" for k,title in LOSS_LABELS.items() if k in counts]
+    if row["excluded"] and not reasons:
+        reasons.append("причины неизвестны")
+    return " · ".join([label, f'активны {row["active"]}, истекли {row["expired"]}, '
+                       f'отсеяны {row["excluded"]}', *reasons])
+
+
+def panel(store, settings):
+    from datetime import datetime, timezone
+    from .market import FEEDS, enabled
+    stamp = int(datetime.now(timezone.utc).timestamp())
+    lines = ["Ленты проектов · 7 дней UTC. Последняя завершённая проверка каждого дня. "
+             "Карточки могут повторяться в разных снимках."]
+    with store._db_lock:
+        states = {k:store.market_state(k) for k in enabled(settings) if k in PROJECT_FEEDS}
+    for feed,state in states.items():
+        fresh = summarize({feed:[state]}, stamp)[feed]
+        lines.append("\n"+FEEDS[feed][0]+" · сейчас · "+_describe(fresh["current"]))
+        saved = {r["at"]//DAY:r for r in state.get("project_days",[])
+                 if isinstance(r,dict) and type(r.get("at")) is int and r["at"] <= stamp}
+        for day in fresh["days"]:
+            date = datetime.fromtimestamp(day["start"],timezone.utc).strftime("%d.%m")
+            row = saved.get(day["start"]//DAY)
+            if "at" in day:
+                row = _latest(row, {k:v for k,v in day.items() if k != "start"})
+            lines.append(date+" · "+_describe(row))
+    if not states:
+        lines.append("Нет подключённых лент разовых проектов.")
+    return "\n".join(lines)

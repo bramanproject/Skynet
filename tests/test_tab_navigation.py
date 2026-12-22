@@ -8,12 +8,14 @@ from pilots.tab_navigation import visit
 
 class Tabs(unittest.TestCase):
     def test_return_without_retyping_or_resubmitting(self):
-        for fault in ("", "extra", "redirect", "changed", "wrong_card", "timeout"):
+        for fault in ("", "extra", "redirect", "changed", "wrong_card", "timeout", "late_extra"):
             with self.subTest(fault=fault):
                 state = dict(handle="list", clicks=0, closed=0, writes=0)
 
                 def call(method, path, data=None):
                     if path == "/window/handles":
+                        if state["closed"] and fault == "late_extra":
+                            return ["list","new"]
                         if not state["clicks"] or state["closed"] or fault == "timeout":
                             return ["list"]
                         return ["other", "card", "list"] if fault == "extra" else ["card", "list"]
@@ -49,7 +51,7 @@ class Tabs(unittest.TestCase):
                     else:
                         self.assertTrue(visit(call, str, "file:///list.html", "file:///card.html"))
                 self.assertEqual((state["writes"], state["clicks"]), (1, 1))
-                self.assertEqual(state["closed"], int(fault in ("", "changed")))
+                self.assertEqual(state["closed"], int(fault in ("", "changed", "late_extra")))
 
     def test_external_or_unrelated_target_stops_before_input(self):
         for target in ("https://example.invalid", "file:///other/card.html"):

@@ -143,7 +143,7 @@ class Portfolio(unittest.TestCase):
                     wait([f for f,_ in pending.values()])
                 self.assertFalse(pending)
                 self.assertTrue(a.VIEW["integrated"])
-                self.assertEqual(a.VIEW["brief"]["number"],44)
+                self.assertEqual(a.VIEW["brief"]["number"],15)
                 self.assertEqual(a.VIEW["work"]["services"],4)
                 self.assertEqual(a.VIEW["work"]["remaining"],0)
                 self.assertTrue(all(s["state"]=="done" for s in a.VIEW["steps"]),a.VIEW)

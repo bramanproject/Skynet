@@ -1,6 +1,6 @@
 # Инвентаризация модулей Skynet
 
-Модулей 87, направленных зависимостей 375, групп совпадений 1.
+Модулей 90, направленных зависимостей 383, групп совпадений 1.
 
 Статические импорты внутри skynet_runtime. Динамические связи и совпадения поведения требуют отдельной проверки. Сравнение синтаксических деревьев функций от 20 узлов без имени и координат. Совпадение требует проверки назначения.
 
@@ -13,7 +13,7 @@
 | [agent](skynet_runtime/agent.py) | brief, cloud_exam, deepseek_exam, desk_loop, direct_chat, evidence_digest, market, mission, safe_fetch_tool, source_registry, trial, work_probe |
 | [audit](skynet_runtime/audit.py) | audit_resume, owner_plan |
 | [audit_resume](skynet_runtime/audit_resume.py) | — |
-| [audit_work](skynet_runtime/audit_work.py) | audit, autonomy, capability_gap, goal_planner, market, mission, opportunity_book, owner_plan, processes, sales |
+| [audit_work](skynet_runtime/audit_work.py) | audit, autonomy, capability_gap, export_check, goal_planner, market, mission, opportunity_book, owner_plan, processes, sales |
 | [autonomy](skynet_runtime/autonomy.py) | audit, audit_work, bench, continuation, council, department_briefs, dev_engine, director_pr, frontier, mission, owner_plan, portfolio, processes, senior |
 | [backup](skynet_runtime/backup.py) | — |
 | [bench](skynet_runtime/bench.py) | — |
@@ -28,6 +28,7 @@
 | [continuation](skynet_runtime/continuation.py) | agenda, media_sync, owner_plan |
 | [council](skynet_runtime/council.py) | autonomy, bench, director_pr, dispatch_lab, mission, owner_cycle, owner_plan, portfolio, processes, senior |
 | [crm_worker](skynet_runtime/crm_worker.py) | skill_cycle |
+| [decision_lookup](skynet_runtime/decision_lookup.py) | — |
 | [deepseek_exam](skynet_runtime/deepseek_exam.py) | direct_chat |
 | [demand](skynet_runtime/demand.py) | director_core, model_choice, source_registry |
 | [department_briefs](skynet_runtime/department_briefs.py) | owner_plan |
@@ -44,6 +45,7 @@
 | [editorial](skynet_runtime/editorial.py) | community |
 | [engineering](skynet_runtime/engineering.py) | director_core, ideas, market, release, source_audit, workshop, wwr |
 | [evidence_digest](skynet_runtime/evidence_digest.py) | model_guarded, safe_fetch_tool, source_registry |
+| [export_check](skynet_runtime/export_check.py) | — |
 | [finance_snapshot](skynet_runtime/finance_snapshot.py) | deepseek_exam, direct_chat |
 | [free_probe](skynet_runtime/free_probe.py) | config, store |
 | [frontier](skynet_runtime/frontier.py) | autonomy, bench, dispatch_lab, portfolio |
@@ -71,7 +73,7 @@
 | [plan_checks](skynet_runtime/plan_checks.py) | backup, director_core, owner_plan, source_audit |
 | [portfolio](skynet_runtime/portfolio.py) | agenda, autonomy, bench, council, desk_loop, frontier, ideas, market, mission, owner_plan, processes, sales, skill_lab |
 | [processes](skynet_runtime/processes.py) | autonomy, council, dev_engine, director_core, director_pr, main, owner_plan, senior |
-| [project_memory](skynet_runtime/project_memory.py) | audit, director_core |
+| [project_memory](skynet_runtime/project_memory.py) | audit, decision_lookup, director_core |
 | [quality](skynet_runtime/quality.py) | model_choice |
 | [release](skynet_runtime/release.py) | backup, development, director_core, workshop |
 | [reply_review](skynet_runtime/reply_review.py) | director_core, director_pr, mission, owner_cycle, owner_plan |
@@ -83,11 +85,12 @@
 | [skill_cycle](skynet_runtime/skill_cycle.py) | — |
 | [skill_lab](skynet_runtime/skill_lab.py) | market |
 | [skill_review](skynet_runtime/skill_review.py) | agenda, learning |
-| [source_audit](skynet_runtime/source_audit.py) | engineering, ideas, market |
+| [source_audit](skynet_runtime/source_audit.py) | engineering, ideas, market, source_history |
+| [source_history](skynet_runtime/source_history.py) | ideas, market, source_audit |
 | [source_registry](skynet_runtime/source_registry.py) | community, safe_fetch, safe_fetch_tool |
 | [store](skynet_runtime/store.py) | backup, dev_engine, director_core, market_window, owner_plan |
 | [sync_review](skynet_runtime/sync_review.py) | — |
-| [telegram](skynet_runtime/telegram.py) | agenda, brief, channel, cloud_exam, community, crm_worker, deepseek_exam, demand, desk_loop, development, diary, direct_chat, director, director_core, editorial, engineering, finance_snapshot, ideas, invoice_worker, learning, market, mission, model_choice, office, owner_control, owner_cycle, owner_plan, owner_tasks, processes, project_memory, quality, release, reply_review, sales, skill_cycle, skill_lab, skill_review, source_audit, sync_review, text_lab, trial, workshop |
+| [telegram](skynet_runtime/telegram.py) | agenda, brief, channel, cloud_exam, community, crm_worker, deepseek_exam, demand, desk_loop, development, diary, direct_chat, director, director_core, editorial, engineering, export_check, finance_snapshot, ideas, invoice_worker, learning, market, mission, model_choice, office, owner_control, owner_cycle, owner_plan, owner_tasks, processes, project_memory, quality, release, reply_review, sales, skill_cycle, skill_lab, skill_review, source_audit, source_history, sync_review, text_lab, trial, workshop |
 | [text_examples](skynet_runtime/text_examples.py) | — |
 | [text_lab](skynet_runtime/text_lab.py) | ideas, improvement, market, text_examples, workshop |
 | [trial](skynet_runtime/trial.py) | ideas, market, model_choice, sales, source_audit, work_probe |

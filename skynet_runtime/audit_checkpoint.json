@@ -1,9 +1,9 @@
 {
-  "version": "2026-12-22.3",
+  "version": "2026-12-22.4",
   "source": "159e82ff9a60ccf65e56b8b29608a3c19000cba10cb7f18ce4f9ba55513da894",
   "anchor": "a4ff99ca82c66475f508bbbe78a93ce9971c7fb0",
-  "previous": "838e4c6777a40176c044dfa94165e44fbbffd6ce",
-  "observed_server": "d50b6b4deb164d6dbb16a89b8d612834c7416dcd",
+  "previous": "56a4cd2be296bff87c6e9e91c02b102cfd833966",
+  "observed_server": "56a4cd2be296bff87c6e9e91c02b102cfd833966",
   "records": [
     {
       "steps": [
@@ -30,7 +30,9 @@
       "next": "Убедиться, что новое поручение проходит путь от карты до результата на сервере.",
       "files": [
         "skynet_runtime/audit.py",
-        "tests/test_audit_office.py"
+        "tests/test_audit_office.py",
+        "tests/test_resume_audit.py",
+        "skynet_runtime/autonomy.py"
       ]
     },
     {
@@ -60,10 +62,38 @@
       ],
       "state": "bench",
       "scope": "Изолированные записи проектов с типом и источником",
-      "next": "Связать результаты работы с проектами и находить их по смыслу внутри разрешённого проекта.",
+      "next": "Проверить связь с результатами рабочих задач без переноса чужих записей.",
       "files": [
         "skynet_runtime/project_memory.py",
         "tests/test_director_core.py"
+      ]
+    },
+    {
+      "steps": [
+        13
+      ],
+      "state": "bench",
+      "scope": "Поиск решения по русским синонимам в одном проекте с возвратом номера, даты и источника",
+      "next": "Расширять словарь только на проверенных переформулировках. Не выдавать спорные совпадения.",
+      "files": [
+        "skynet_runtime/decision_lookup.py",
+        "skynet_runtime/project_memory.py",
+        "skynet_runtime/telegram.py",
+        "tests/test_audit_integration.py",
+        "tests/test_decision_lookup.py"
+      ]
+    },
+    {
+      "steps": [
+        14
+      ],
+      "state": "bench",
+      "scope": "Краткая сводка до десяти записей с сохранением всех решений и ссылок на предыдущие результаты",
+      "next": "Обнаружить противоречия и устаревшие решения без автоматического выбора.",
+      "files": [
+        "skynet_runtime/project_memory.py",
+        "skynet_runtime/telegram.py",
+        "tests/test_audit_integration.py"
       ]
     },
     {
@@ -88,11 +118,24 @@
       ],
       "state": "bench",
       "scope": "Две изолированные формы в Chrome, чтение элементов, ввод и сверка",
-      "next": "Освоить смену страниц и возврат к форме. Реальные внешние сайты пока не проверены.",
+      "next": "Перейти от простых полей к зависимым на изолированном стенде.",
       "files": [
         "pilots/form_workspace.py",
         "pilots/browser_desk.py",
         "tests/test_form_workspace.py"
+      ]
+    },
+    {
+      "steps": [
+        25
+      ],
+      "state": "bench",
+      "scope": "Переход из списка в карточку в новой вкладке Chrome с возвратом без повторного ввода",
+      "next": "Проверить сложную форму и потерю состояния. Внешние сайты не подключены.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/tab_navigation.py",
+        "tests/test_tab_navigation.py"
       ]
     },
     {
@@ -140,12 +183,19 @@
       "steps": [
         44
       ],
-      "state": "partial",
-      "scope": "На стенде построена функция выбора колонок по двум размеченным примерам без выполнения произвольного кода",
-      "next": "Научиться комбинировать независимые операции, проверить задачу вне выбора колонок, повторить отказ и успех.",
+      "state": "bench",
+      "scope": "Подбор полей, группировка и сверка итогов двух CSV на размеченных примерах. Доступны две фиксированные схемы",
+      "next": "Проверить перенос на новую операцию вне таблиц. Произвольный код не генерируется.",
       "files": [
         "pilots/column_learning.py",
-        "tests/test_learn_projection.py"
+        "pilots/reconcile_exports.py",
+        "skynet_runtime/audit_work.py",
+        "skynet_runtime/export_check.py",
+        "skynet_runtime/telegram.py",
+        "tests/test_audit_integration.py",
+        "tests/test_audit_work.py",
+        "tests/test_learn_projection.py",
+        "tests/test_reconcile_exports.py"
       ]
     },
     {
@@ -171,6 +221,23 @@
         "skynet_runtime/acceptance_cases.py",
         "tests/test_capability_gap.py",
         "tests/test_learn_projection.py"
+      ]
+    },
+    {
+      "steps": [
+        47
+      ],
+      "state": "bench",
+      "scope": "Исправление расчёта по количеству при расхождении итогов с проверкой исходных примеров и отдельной пары",
+      "next": "Проверить другой класс ошибок. Область ремонта ограничена одной операцией умножения.",
+      "files": [
+        "pilots/reconcile_exports.py",
+        "skynet_runtime/audit_work.py",
+        "skynet_runtime/export_check.py",
+        "skynet_runtime/telegram.py",
+        "tests/test_audit_integration.py",
+        "tests/test_audit_work.py",
+        "tests/test_reconcile_exports.py"
       ]
     },
     {
@@ -202,12 +269,16 @@
       "steps": [
         62
       ],
-      "state": "partial",
-      "scope": "Отдельные проверки свежести и состояния источников",
-      "next": "Различать отсутствие доступных заказов и недоступность площадок в сводке за несколько дней.",
+      "state": "bench",
+      "scope": "Недельная история по включённым лентам разовых проектов с разделением пропусков, сбоев, потерь и пустых ответов",
+      "next": "После выпуска проверить накопление реальных дней. Наличие карточки не подтверждает заказ.",
       "files": [
         "skynet_runtime/source_audit.py",
-        "tests/test_source_audit.py"
+        "skynet_runtime/source_history.py",
+        "skynet_runtime/telegram.py",
+        "tests/test_audit_integration.py",
+        "tests/test_source_audit.py",
+        "tests/test_source_history.py"
       ]
     },
     {
@@ -226,23 +297,23 @@
   "tracks": [
     [
       "Управление и память",
-      13,
-      "Найти решение по переформулированному запросу, исключить другие проекты и вернуть источник."
+      15,
+      "Выявить два несовместимых решения в одном проекте, показать обе ссылки и не выбрать победителя без уточнения."
     ],
     [
       "Универсальный сотрудник",
-      25,
-      "Перейти из списка в карточку, обработать новую вкладку и вернуться без повторного ввода."
+      26,
+      "На локальной форме проверить зависимые поля и возврат из карточки без повторной отправки."
     ],
     [
       "Разработка",
-      44,
-      "Собрать новую функцию из нескольких разрешённых операций. Подтвердить пользу на независимом примере вне выбора колонок."
+      48,
+      "Проверить независимое обнаружение дефекта статическим анализом и вторым проверяющим на имитаторе. Реальный вызов модели учитывать отдельно."
     ],
     [
       "Коммерция",
-      62,
-      "Показать причины потерь по каждому источнику и проверить свежесть на двух снимках."
+      64,
+      "На обезличенных примерах разделить выполнимость и шансы получения заказа. При нехватке истории не указывать вероятность."
     ],
     [
       "Медиа",
@@ -251,41 +322,53 @@
     ]
   ],
   "proofs": {
-    "CAPABILITIES.md": "5ebd149f0cc3bad103d92641e1b6d0ffbe9ac761ca2b280e20e6934e905fca83",
-    "INVENTORY.md": "28fea3d33f7f86cf731ecbc781a8d7554d287c6d2483517c9370f7b0a8598d0b",
+    "CAPABILITIES.md": "b34e5ebd5e863a799b77490ae6c8ad1a5b0de405b77a472792bb3c06e96ede1f",
+    "INVENTORY.md": "23230cb2c608acd3e1f89b7d1d8907a1480bc1fc0c2887f79308a603a8c03347",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
     "pilots/column_learning.py": "b6c46e6cb413db5722b368db805eaf21371a8f97fba4cd334c2b20a9d698c992",
     "pilots/form_workspace.py": "d5b070d677e13815c22a443eb611fa051800f4d5af2619d39a6d6e2e96b69db6",
+    "pilots/reconcile_exports.py": "85a993ebb02516b7ca11058de220458600bb8358b6c02c803a7e5e97f56589eb",
+    "pilots/tab_navigation.py": "d2c08fe12d8c743ffdb31d4ad8a482afbba9d7206df06a4a4b139fe78bb19ae3",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
-    "skynet_runtime/audit.py": "75ec9c554afb134422c54bed9248dc1ec2ceae3a6163cdbbabf34c13521b2b02",
-    "skynet_runtime/audit_work.py": "6dfa00d41ec46b6acd54373980cb063e1e7f11aa28131248d4614d4fbbd69c07",
-    "skynet_runtime/autonomy.py": "4171cc5a2e3c7a2ddbd5cfc59d5b06d55ad7fe3d16c8f60a90b9d9dcb988303a",
+    "skynet_runtime/audit.py": "c1863a2f20871c414bf4d09e2fa3f8e37b3f6df516c741ade6dca5a6fefe4cce",
+    "skynet_runtime/audit_work.py": "59f688c0f0a809a548846cfcbc1b54b757f497699c291350dda3356669481500",
+    "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
     "skynet_runtime/crm_worker.py": "2c70605a71e9ce9a4395fd3fb4861d925a6cbfd9979f90bbf75fd933508600f9",
+    "skynet_runtime/decision_lookup.py": "244fcf65a428fcf77a99ebeda8ca7fdfa5059cf94c3bc88b94d41eda1ae7ce2b",
     "skynet_runtime/direct_chat.py": "f8b1d9feb9e386c2a980847abe1944d310f7416e20e8a2f8cbe5247c32958890",
+    "skynet_runtime/export_check.py": "b681f48842d26fd355ec33dfcbac05259e23e5bb8e4911d66ff17d093f00a878",
     "skynet_runtime/goal_planner.py": "8f61e7b205e71ddf63e22f04d3eba0fe29f2261c3b25beb10a830d3a1fa14582",
     "skynet_runtime/media_sync.py": "fcce84586867f7b2659417c919f072a4a4e1db7d5ddccd5fa6e7096aa3090474",
     "skynet_runtime/model_guarded.py": "b3a84cac45f13a93af699cefc243499900b0ed771f612a56c9b1581a72432003",
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "62aabc1af7b689f19e4db8a71104b46a74f0d6bf734defc1d708f6d8598484bc",
-    "skynet_runtime/project_memory.py": "038741888371c88619272eb722219caba5a80ddbbd239c426cc7cb8c3e64afa5",
+    "skynet_runtime/project_memory.py": "a857f325a94cfcfff9d7708a5cb2cb90b6a052cc01c8c6c445e9b21a59929caa",
     "skynet_runtime/sales.py": "ffb95d3ea560965247c190d2929f150ab5fd799bb36da63273da94e0a6f646f1",
     "skynet_runtime/skill_cycle.py": "921a2d5b17ae99430c422e4c3220eceaceed4b84b8a13eff8b92a4abea38c116",
-    "skynet_runtime/source_audit.py": "ec26ac117661afb42a452e143827516ad26c8a6fa4a92808ba14b1872ffe2ec7",
+    "skynet_runtime/source_audit.py": "bf10abe58ae7a77c70efe3ee93467237fdc3ad64fae9a7b30c03977c630675f2",
+    "skynet_runtime/source_history.py": "25b52d02eda85bd6237d24e8759cb1617c71307d8ea987eda36c01e67c17e3d7",
+    "skynet_runtime/telegram.py": "21c8f11732822ee6190c188175495643c405ad09a3cb4f9c52d032e6b33668c1",
+    "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
-    "tests/test_audit_work.py": "ad83c317e2ae7abfecb98fb0dfbfd52d5a16a5e9f916523cf60aeff5c25f4881",
+    "tests/test_audit_work.py": "478a5bc1d24da6ea65c3a64d0171b0181919519275b75e4af47325e3f7e87999",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
     "tests/test_change_workspace.py": "89db4f0571efe07452c732532016daa05d7d51fc12bac2bfa9f5a13550059bd7",
     "tests/test_csv_selection.py": "a109a439b12d578150ebef10a15a21469a557230de053a2a1cc01ab0bc2e6117",
+    "tests/test_decision_lookup.py": "1cdb2fe07eb2aba16696944672217ad9819eed439ddb64f04594e06809030287",
     "tests/test_director_core.py": "9cd18bb5c441f8ef56d0910a50b8e7a9b25b0c78d57427958bf96715d32c5cc5",
     "tests/test_form_workspace.py": "ef0dd8f07d754c8e0ae8870d98b31cd908531fff8f4645878cc820d8be061cb3",
     "tests/test_learn_projection.py": "44a2a526e084832bc6d840575bac2b0852107a89ec9f00eaef17585aa9e0389d",
     "tests/test_media_milliseconds.py": "07ef0f4890a44cc73afd1cbe9159c57b983b3ddc1247fa689c1a5a434b120a34",
     "tests/test_model_turn.py": "daed4d05fc783a21ab79b0209e36800e162f4f404d8f5bfb697fb7b0620720dd",
-    "tests/test_portfolio.py": "5cdef9e13f82bbd906cb94793ba4a3292c776f41986e64333fbc1a7a76f45996",
+    "tests/test_portfolio.py": "c3b1f35e41b0294135e5c43102c15bd257534d0c2048bea1496ee885857b9c58",
+    "tests/test_reconcile_exports.py": "3204f09e2ab1b430f5c50a5147f1e4ef55ad51016e68bbf2a28d41627d7b9fd6",
+    "tests/test_resume_audit.py": "2d7ff59519854a8f54ef47abdef6cb54a8045b274857c7e2fb38b29688635bdb",
     "tests/test_skill_lab.py": "5d51679c1db9948f04da0c5abfb68071a06c4bd52bfa086eb15f020c77d491e6",
-    "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a"
+    "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
+    "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
   }
 }
