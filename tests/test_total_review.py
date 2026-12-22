@@ -1,4 +1,5 @@
 """Audit 48. Mutations of the grouping step from the two-export pilot."""
+from decimal import Inexact, localcontext
 import unittest
 
 from pilots.total_review import review, trials
@@ -13,6 +14,23 @@ def observed():
 
 
 class TotalReview(unittest.TestCase):
+    def test_ambient_rounding_cannot_change_a_verdict(self):
+        with localcontext() as context:
+            context.prec = 2
+            context.traps[Inexact] = False
+            context.clear_flags()
+            self.assertEqual(review(LINE, observed()), ("matches_shape", ()))
+            self.assertEqual(review(LINE, (240, 720, 820, 14)), ("matches_shape", (1, 2, 3)))
+            self.assertFalse(any(context.flags.values()))
+            self.assertEqual(context.prec, 2)
+
+    def test_caller_can_trap_inexact_operations(self):
+        with localcontext() as context:
+            context.prec = 1
+            context.traps[Inexact] = True
+            self.assertEqual(review(LINE, observed()), ("matches_shape", ()))
+            self.assertTrue(context.traps[Inexact])
+
     def test_reference_and_formatting(self):
         for line in (LINE, LINE.replace(" + ", "+") + "  # unchanged"):
             self.assertEqual(review(line, observed()), ("matches_shape", ()))
