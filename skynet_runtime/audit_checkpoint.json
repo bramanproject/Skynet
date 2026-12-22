@@ -1,8 +1,8 @@
 {
-  "version": "2026-12-22.4",
+  "version": "2026-12-22.5",
   "source": "159e82ff9a60ccf65e56b8b29608a3c19000cba10cb7f18ce4f9ba55513da894",
   "anchor": "a4ff99ca82c66475f508bbbe78a93ce9971c7fb0",
-  "previous": "56a4cd2be296bff87c6e9e91c02b102cfd833966",
+  "previous": "f10249114544edc58c1f213c843406755e1e46fc",
   "observed_server": "56a4cd2be296bff87c6e9e91c02b102cfd833966",
   "records": [
     {
@@ -89,11 +89,24 @@
       ],
       "state": "bench",
       "scope": "Краткая сводка до десяти записей с сохранением всех решений и ссылок на предыдущие результаты",
-      "next": "Обнаружить противоречия и устаревшие решения без автоматического выбора.",
+      "next": "Проверить сводку при явной замене одного решения другим.",
       "files": [
         "skynet_runtime/project_memory.py",
         "skynet_runtime/telegram.py",
         "tests/test_audit_integration.py"
+      ]
+    },
+    {
+      "steps": [
+        15
+      ],
+      "state": "bench",
+      "scope": "Противоположные действия с одним объектом, обе ссылки на записи Telegram и явные сроки по UTC",
+      "next": "Проверить переформулировки и отмену прежнего решения. Словарь закрытый, автоматического выбора нет.",
+      "files": [
+        "skynet_runtime/decision_lookup.py",
+        "skynet_runtime/project_memory.py",
+        "tests/test_memory_conflicts.py"
       ]
     },
     {
@@ -298,7 +311,7 @@
     [
       "Управление и память",
       15,
-      "Выявить два несовместимых решения в одном проекте, показать обе ссылки и не выбрать победителя без уточнения."
+      "Повторно проверить противоречия, номера источников и истечение срока в памяти одного проекта."
     ],
     [
       "Универсальный сотрудник",
@@ -322,7 +335,7 @@
     ]
   ],
   "proofs": {
-    "CAPABILITIES.md": "b34e5ebd5e863a799b77490ae6c8ad1a5b0de405b77a472792bb3c06e96ede1f",
+    "CAPABILITIES.md": "645b7fc3a8958339dbfbb242dd8ea4373d73536989d182a2fb1a5543c80d33fb",
     "INVENTORY.md": "23230cb2c608acd3e1f89b7d1d8907a1480bc1fc0c2887f79308a603a8c03347",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
@@ -337,7 +350,7 @@
     "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
     "skynet_runtime/crm_worker.py": "2c70605a71e9ce9a4395fd3fb4861d925a6cbfd9979f90bbf75fd933508600f9",
-    "skynet_runtime/decision_lookup.py": "244fcf65a428fcf77a99ebeda8ca7fdfa5059cf94c3bc88b94d41eda1ae7ce2b",
+    "skynet_runtime/decision_lookup.py": "17e6b6168999d4810be78ab32668d462a6ea70f391d59823086861c9e0b9466c",
     "skynet_runtime/direct_chat.py": "f8b1d9feb9e386c2a980847abe1944d310f7416e20e8a2f8cbe5247c32958890",
     "skynet_runtime/export_check.py": "b681f48842d26fd355ec33dfcbac05259e23e5bb8e4911d66ff17d093f00a878",
     "skynet_runtime/goal_planner.py": "8f61e7b205e71ddf63e22f04d3eba0fe29f2261c3b25beb10a830d3a1fa14582",
@@ -345,7 +358,7 @@
     "skynet_runtime/model_guarded.py": "b3a84cac45f13a93af699cefc243499900b0ed771f612a56c9b1581a72432003",
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "62aabc1af7b689f19e4db8a71104b46a74f0d6bf734defc1d708f6d8598484bc",
-    "skynet_runtime/project_memory.py": "a857f325a94cfcfff9d7708a5cb2cb90b6a052cc01c8c6c445e9b21a59929caa",
+    "skynet_runtime/project_memory.py": "1c5584a99c45dc730634125dda0ccae0e9ab54504d62fd6056d7ec24e83b4e83",
     "skynet_runtime/sales.py": "ffb95d3ea560965247c190d2929f150ab5fd799bb36da63273da94e0a6f646f1",
     "skynet_runtime/skill_cycle.py": "921a2d5b17ae99430c422e4c3220eceaceed4b84b8a13eff8b92a4abea38c116",
     "skynet_runtime/source_audit.py": "bf10abe58ae7a77c70efe3ee93467237fdc3ad64fae9a7b30c03977c630675f2",
@@ -353,7 +366,7 @@
     "skynet_runtime/telegram.py": "21c8f11732822ee6190c188175495643c405ad09a3cb4f9c52d032e6b33668c1",
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
-    "tests/test_audit_work.py": "478a5bc1d24da6ea65c3a64d0171b0181919519275b75e4af47325e3f7e87999",
+    "tests/test_audit_work.py": "bbfaabbddc94a853d099d5e9e314c4fcf8aba4499143e794e80f217ba34cc537",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
     "tests/test_change_workspace.py": "89db4f0571efe07452c732532016daa05d7d51fc12bac2bfa9f5a13550059bd7",
     "tests/test_csv_selection.py": "a109a439b12d578150ebef10a15a21469a557230de053a2a1cc01ab0bc2e6117",
@@ -362,10 +375,11 @@
     "tests/test_form_workspace.py": "ef0dd8f07d754c8e0ae8870d98b31cd908531fff8f4645878cc820d8be061cb3",
     "tests/test_learn_projection.py": "44a2a526e084832bc6d840575bac2b0852107a89ec9f00eaef17585aa9e0389d",
     "tests/test_media_milliseconds.py": "07ef0f4890a44cc73afd1cbe9159c57b983b3ddc1247fa689c1a5a434b120a34",
+    "tests/test_memory_conflicts.py": "348787ff38c51920e5154c1ec61783c046757d12fad4475522b5635ca8f6408f",
     "tests/test_model_turn.py": "daed4d05fc783a21ab79b0209e36800e162f4f404d8f5bfb697fb7b0620720dd",
-    "tests/test_portfolio.py": "c3b1f35e41b0294135e5c43102c15bd257534d0c2048bea1496ee885857b9c58",
+    "tests/test_portfolio.py": "82b6f3bfe2e60f9c3638321fdbd931b18ef20dad9436744e79afb884e624f31c",
     "tests/test_reconcile_exports.py": "3204f09e2ab1b430f5c50a5147f1e4ef55ad51016e68bbf2a28d41627d7b9fd6",
-    "tests/test_resume_audit.py": "2d7ff59519854a8f54ef47abdef6cb54a8045b274857c7e2fb38b29688635bdb",
+    "tests/test_resume_audit.py": "74961c5aa12aed92dcb250970218634f5201ff2567c5565f45c141a096dc2476",
     "tests/test_skill_lab.py": "5d51679c1db9948f04da0c5abfb68071a06c4bd52bfa086eb15f020c77d491e6",
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",

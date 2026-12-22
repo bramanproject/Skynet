@@ -43,13 +43,16 @@ class Continuity(TestCase):
 
     def test_prerequisites_before_generation(self):
         evidence=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
-        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],15)
+        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],26)
         with patch.dict(audit.RECORDS,{44:{"state":"stale"}}):
             later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
             self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],44)
             self.assertNotIn(47,later)
             self.assertIn(25,later)
-        self.assertEqual(audit.next_brief(self.plan,{},{},evidence,blocked=[15])["number"],26)
+        with patch.dict(audit.RECORDS,{15:{"state":"stale"}}):
+            later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
+            self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],15)
+            self.assertEqual(audit.next_brief(self.plan,{},{},later,blocked=[15])["number"],26)
         for n in (41,42,43,45,46):
             partial=dict(evidence)
             del partial[n]

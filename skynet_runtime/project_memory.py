@@ -8,7 +8,7 @@ PROJECTS = {"skynet":"Skynet", "glasssound":"GlassSound", "продажи":"Пр
 KINDS = ("факт","гипотеза","решение","результат")
 HELP = ("/memory и проект — открыть. Проекты · " + ", ".join(PROJECTS) +
         ".\nЗапись · /memory skynet решение Текст\nТипы · " + ", ".join(KINDS) +
-        ".\nСводка · /memory skynet итог\nПоиск · /memory skynet найти проверка бэкапа\nУдаление · /memory skynet убрать 123")
+        ".\nСверка решений · /memory skynet итог. Например, включить отчёт или отключить отчёт. Срок до ГГГГ-ММ-ДД включительно (UTC).\nПоиск · /memory skynet найти проверка бэкапа\nУдаление · /memory skynet убрать 123")
 BLOCK = re.compile(r"https?://|t[.]me/|www[.]|парол|токен|секрет|bearer|api[ _-]?key|"
                    r"password|token|private[ _-]?key|[A-Za-z0-9_=-]{24,}|@|[<>]",re.I)
 LIMIT = 10
@@ -47,6 +47,8 @@ def digest(store, owner, project):
     lines = [PROJECTS[project]+" · сводка Telegram. Решения не меняют права."]
     if not rows:
         return lines[0]+" Записей пока нет."
+    from .decision_lookup import warnings
+    lines.extend(warnings(rows, store.today()))
     for kind in ("решение","результат","факт","гипотеза"):
         group = sorted((r for r in rows if r["kind"] == kind), key=lambda r:r["id"], reverse=True)
         for row in group if kind=="решение" else group[:1]:
@@ -71,10 +73,15 @@ def handle(store,owner,arg,number):
     kind=parts[1].casefold()
     text=" ".join(parts[2].split())
     if kind=="найти":
-        from .decision_lookup import locate
-        hit = locate({key(owner,project):records(store,owner,project)},owner,project,text)
+        from .decision_lookup import locate, warnings
+        rows = records(store,owner,project)
+        hit = locate({key(owner,project):rows},owner,project,text)
         if not hit:
-            return "Однозначного решения нет. Уточни проект и хотя бы два значимых слова."
+            return ("Однозначного решения нет. Уточни проект и хотя бы два значимых слова. "
+                    "Проверка всех решений · /memory "+project+" итог")
+        alerts = warnings(rows, store.today(), hit["id"])
+        if alerts:
+            return PROJECTS[project]+" · "+alerts[0]+" /memory "+project+" итог"
         return (f"{PROJECTS[project]} · решение №{hit['id']} · Telegram · {hit['created'][:10]} UTC. "
                 f"Запись доступна в /memory {project}. Права не менялись.")
     if kind=="убрать":

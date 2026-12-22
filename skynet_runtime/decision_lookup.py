@@ -69,3 +69,45 @@ def locate(snapshots, owner, project, query):
     if sum(isinstance(r, dict) and r.get("id") == match.get("id") for r in rows) != 1:
         return None
     return _reference(match)
+
+
+# Only matching subjects with an explicit, reviewed polarity form a conflict.
+_ACTIONS = {"включить": ("switch", True), "отключить": ("switch", False),
+            "выключить": ("switch", False), "разрешить": ("allow", True),
+            "запретить": ("allow", False)}
+for _verb in ("публиковать", "отправлять", "использовать", "удалять", "запускать", "проверять"):
+    _ACTIONS[_verb] = (_verb, True)
+    _ACTIONS["не " + _verb] = (_verb, False)
+
+
+def warnings(rows, today, only=None):
+    """Report source IDs only. Explicit ISO end dates are inclusive, in UTC."""
+    groups = {}
+    alerts = []
+    for row in rows:
+        if row.get("kind") != "решение" or not _reference(row):
+            continue
+        number = row["id"]
+        text = " ".join(row["text"].casefold().replace("ё", "е").split()).rstrip(".")
+        end = re.search(r" до ([0-9]{4}-[0-9]{2}-[0-9]{2})$", text)
+        if end:
+            try:
+                expired = datetime.strptime(end[1], "%Y-%m-%d").date().isoformat() < today
+            except ValueError:
+                alerts.append(("Проверь дату", [number]))
+                continue
+            if expired:
+                alerts.append(("Истёк срок", [number]))
+                continue
+            text = text[:end.start()]
+        for verb, (action, positive) in _ACTIONS.items():
+            if text.startswith(verb+" "):
+                subject = text[len(verb)+1:]
+                groups.setdefault((action, subject), {True: [], False: []})[positive].append(number)
+                break
+    for sides in groups.values():
+        if sides[True] and sides[False]:
+            alerts.append(("Противоречие", sides[True]+sides[False]))
+    return [label+" · Telegram · "+", ".join("№"+str(i) for i in ids)+
+            ". Уточни решение. Права без изменений."
+            for label, ids in alerts if only is None or only in ids]
