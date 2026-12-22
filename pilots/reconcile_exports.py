@@ -29,10 +29,9 @@ def _table(text):
     return frozenset(headers), rows
 
 
-def _group(rows, fields):
+def _items(rows, fields):
     key, amount, *quantity = fields
-    groups = {}
-    for number, row in enumerate(rows, 1):
+    for row in rows:
         token, value = row[key], row[amount].strip()
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", token):
             raise ValueError("Invalid identifier")
@@ -45,9 +44,15 @@ def _group(rows, fields):
             if not re.fullmatch(r"[1-9][0-9]{0,5}", count):
                 raise ValueError("Invalid quantity")
             factor = int(count)
+        yield token, 100 * int(units) + int(fraction.ljust(2, "0")), factor
+
+
+def _group(rows, fields):
+    groups = {}
+    for number, (token, cents, factor) in enumerate(_items(rows, fields), 1):
         indices, total = groups.get(token, ([], 0))
         indices.append(number)
-        groups[token] = (indices, total + factor * (100 * int(units) + int(fraction.ljust(2, "0"))))
+        groups[token] = (indices, total + factor * cents)
     return groups
 
 
@@ -118,6 +123,12 @@ def learn(examples):
     return _build(*_infer(examples))
 
 
+def _evidence(case, fields):
+    """Compare the actual operands, preserving identifiers and repeated rows."""
+    return tuple(sorted(_items(_table(text)[1], projection))
+                 for text, projection in zip(case[:2], fields))
+
+
 def repair(examples, failure, holdout):
     """Diagnose an isolated total mismatch. Try one additional quantity field.
 
@@ -140,12 +151,16 @@ def repair(examples, failure, holdout):
             candidate = _build(schemas, *pair)
             try:
                 if all(candidate(a,b) == label for a,b,label in (failure, *examples)):
-                    repairs.append(candidate)
+                    repairs.append((candidate, pair))
             except ValueError:
                 continue
     if len(repairs) != 1:
         raise ValueError("Missing or ambiguous repair")
-    candidate, = repairs
-    if candidate(*holdout[:2]) != holdout[2]:
+    (candidate, fields), = repairs
+    observed = candidate(*holdout[:2])
+    sample = _evidence(holdout, fields)
+    if any(_evidence(case, fields) == sample for case in (*examples, failure)):
+        raise ValueError("Need a separate holdout")
+    if observed != holdout[2]:
         raise ValueError("Regression on independent sample")
     return candidate
