@@ -62,3 +62,34 @@ class TwoClocks(unittest.TestCase):
                 self.assertTrue(r["needs_precision"])
             else:
                 self.assertIs(r["progressive"],bool(amp))
+
+    def test_precision_may_change_within_either_track(self):
+        for rate,sign,gap,amplitude in product(
+                (24,30,59.94,90,120,240),(-1,1),(0,4000),(.49,.4999,.5,.5001,.51,1.8)):
+            exact=[1000.27+i*104.337+gap*(i>=8) for i in range(17)]
+            x=[round(v,i%3) for i,v in enumerate(exact)]
+            y=[round(t+(.17+sign*amplitude*(t-exact[0])/(exact[-1]-exact[0]))*1000/rate,(i+1)%3)
+               for i,t in enumerate(exact)]
+            for bad in (None,0,9,16):
+                marks=y.copy()
+                if bad is not None:
+                    marks[bad]+=1.25
+                result=inspect_markers(x,marks,rate,allow_bad_marker=True,rounded_speech=True)
+                decision=result["progressive"]
+                if decision is None:
+                    self.assertTrue(result["needs_precision"])
+                else:
+                    self.assertIs(decision,amplitude>.5)
+
+    def test_an_edit_alone_does_not_require_more_measurements(self):
+        x=[round(1200+i*99.73,i%3) for i in range(18)]
+        y=[round(t+30*(i>=9),i%2) for i,t in enumerate(x)]
+        r=inspect_markers(x,y,60,allow_bad_marker=True,rounded_speech=True)
+        self.assertIs(r["progressive"],False)
+
+    def test_unsupported_noisy_series_cannot_fall_back_to_a_point_estimate(self):
+        x=[1000+100*i for i in range(19)]
+        y=[t+i*2+(-1)**i*2.7 for i,t in enumerate(x)]
+        r=inspect_markers(x,y,30,allow_bad_marker=True,rounded_speech=True)
+        self.assertIsNone(r["progressive"])
+        self.assertTrue(r["needs_precision"])

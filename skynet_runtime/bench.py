@@ -79,17 +79,18 @@ def _clock_ticks(speech,motion):
     return 1,speech,motion,off
 
 
-def _speech_precision(times):
+def _tick(value):
     for digits in range(9):
-        if all(round(x,digits)==x for x in times):
+        if round(value,digits)==value:
             return 10**(-digits)
     return 0.
 
 
-def _rounded_fit(xs, offsets, fps, *, dx_error=0., exclude=None, extremes=None):
+def _rounded_fit(xs, offsets, fps, *, errors=None, exclude=None, extremes=None):
     """Bound a linear change with rounding on both time axes."""
     lo,hi=-float("inf"),float("inf")
     interval=fps/1000
+    dx_error=0.
     left=right=()
     for i,x in enumerate(xs):
         if i==exclude:
@@ -97,6 +98,9 @@ def _rounded_fit(xs, offsets, fps, *, dx_error=0., exclude=None, extremes=None):
         for j in range(i):
             if j==exclude:
                 continue
+            if errors is not None:
+                dx_error=errors[i][0]+errors[j][0]
+                interval=errors[i][1]+errors[j][1]
             dy=offsets[i]-offsets[j]
             dx=x-xs[j]
             # The true speech separation can be one speech tick longer
@@ -118,33 +122,31 @@ def _rounded_fit(xs, offsets, fps, *, dx_error=0., exclude=None, extremes=None):
     return lo,hi
 
 
-def _clock_range(xs, offsets, fps, fractions, one_bad,dx_error=0.):
+def _clock_range(xs, offsets, fps, fractions, one_bad,errors=None):
     """Allow one bad reading without trying all n subsets of n-1 markers."""
     if fractions:
         if len(fractions)==1:
-            return _rounded_fit(xs,offsets,fps,dx_error=dx_error,exclude=fractions[0])
+            return _rounded_fit(xs,offsets,fps,errors=errors,exclude=fractions[0])
         return None
     candidates=set()
-    bounds=_rounded_fit(xs,offsets,fps,dx_error=dx_error,extremes=candidates)
+    bounds=_rounded_fit(xs,offsets,fps,errors=errors,extremes=candidates)
     if not one_bad:
         return bounds
     # Deleting a point can only widen a bound if that point sets it.
     # An empty interval likewise needs one of the conflicting endpoints.
     for i in candidates:
-        other=_rounded_fit(xs,offsets,fps,dx_error=dx_error,exclude=i)
+        other=_rounded_fit(xs,offsets,fps,errors=errors,exclude=i)
         if other:
             bounds=(min(bounds[0],other[0]),max(bounds[1],other[1])) if bounds else other
     return bounds
 
 
-def _constant_clips(speech, motion, edges, rounded, one_bad, speech_ticks=0.):
+def _constant_clips(speech, motion, edges, rounded, one_bad):
     """Check all clips together, allowing at most one displaced marker in total."""
     def fits(values):
         low, high = values[0][0], values[-1][0]
         if not rounded:
             return high-low < 1e-8
-        if speech_ticks:
-            return high-low<=1+speech_ticks+1e-8
         if high-low < 1-1e-8:
             return True
         if high-low > 1+1e-8:
@@ -176,13 +178,65 @@ def _constant_clips(speech, motion, edges, rounded, one_bad, speech_ticks=0.):
     return True
 
 
-def _single_edit(speech,motion,rounded,speech_ticks=0.):
+def _single_edit(speech,motion,rounded):
     """A hard cut can change the offset without leaving a gap in speech."""
     # Require at least three observations on each side. The entire series
     # shares one error allowance, not a fresh allowance for each clip.
     n=len(motion)
-    return any(_constant_clips(speech,motion,[0,i,n],rounded,True,speech_ticks)
+    return any(_constant_clips(speech,motion,[0,i,n],rounded,True)
                for i in range(3,n-2))
+
+
+def _fits_segments(boxes,edges,one_bad):
+    """Can each clip have a fixed offset, with one exclusion in total?"""
+    for a,b in zip(edges,edges[1:]):
+        left=max(range(a,b),key=lambda j:boxes[j][0])
+        right=min(range(a,b),key=lambda j:boxes[j][1])
+        if boxes[left][0]<=boxes[right][1]:
+            continue
+        if not one_bad:
+            return False
+        # Removing any other point leaves the same conflicting pair.
+        if not any(max(boxes[j][0] for j in range(a,b) if j!=bad)<=
+                   min(boxes[j][1] for j in range(a,b) if j!=bad)
+                   for bad in (left,right)):
+            return False
+        one_bad=False
+    return True
+
+
+def _measured_change(speech,motion,fps,xs,offsets,slope,edges,one_bad,observation):
+    """Do not infer a shared tick from the most precise mark in a track."""
+    span=speech[-1]-speech[0]
+    errors=[]
+    for a,b in zip(speech,motion):
+        # Half of each individual tick, plus tolerance for float conversion.
+        sx=_tick(a)/2+1e-8
+        sy=_tick(b)/2+1e-8
+        errors.append((sx/span,(sx+sy)*fps/1000))
+    limits=_clock_range(xs,offsets,fps,[],one_bad,errors)
+    if limits:
+        lo,hi=limits
+        width=errors[0][0]+errors[-1][0]
+        lo-=abs(lo)*width
+        hi+=abs(hi)*width
+        if -.5+1e-8<lo<=hi<.5-1e-8:
+            return max(lo,min(slope,hi))
+    boxes=[(y-e,y+e) for y,(_,e) in zip(offsets,errors)]
+    n=len(xs)
+    if len(edges)>2:
+        edit=_fits_segments(boxes,edges,one_bad)
+    else:
+        edit=any(_fits_segments(boxes,(0,i,n),one_bad) for i in range(3,n-2))
+    if not limits and edit:
+        return 0.
+    if limits and not edit and (lo>.5+1e-8 or hi<-.5-1e-8):
+        return max(lo,min(slope,hi))
+    # No supported trend, or multiple explanations. Never turn a failed
+    # fit into a definite answer by falling back to an unbounded estimate.
+    if observation is not None:
+        observation.update(ambiguous=True,bounds=limits)
+    return 0.
 
 
 def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False,rounded_speech=None):
@@ -208,18 +262,16 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False,rou
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
     edges=[0,*cuts,n]
-    scale,speech_ticks,motion_ticks,fractions=_clock_ticks(speech,motion)
-    # In a measurement both tracks can have been rounded independently.
-    # A generated reference lattice has exact positions. The owner
-    # interface explicitly opts in even if a rounded track looks regular.
+    # Synthetic reference lattices have exact positions. The owner
+    # interface always opts in even if a rounded track looks regular.
     if rounded_speech is None:
         steps=[d for d in intervals if d<=gap_limit]
-        rounded_speech=max(steps)-min(steps)>1e-8
-    tick=_speech_precision(speech) if rounded_speech and len(fractions)<=1 else 0.
-    extra=tick*scale
-    dx_error=tick/(speech[-1]-speech[0])
-    width=fps*(tick+1/scale)
-    bounds=_clock_range(xs,offsets,width,fractions,allow_bad_marker,dx_error)
+        rounded_speech=allow_bad_marker and max(steps)-min(steps)>1e-8
+    if rounded_speech:
+        return _measured_change(speech,motion,fps,xs,offsets,slope,edges,allow_bad_marker,observation)
+    scale,speech_ticks,motion_ticks,fractions=_clock_ticks(speech,motion)
+    width=fps/scale
+    bounds=_clock_range(xs,offsets,width,fractions,allow_bad_marker)
     discarded=bool(fractions)
     if bounds is None and not fractions and not allow_bad_marker and cuts:
         # Even with a clean clock, one extreme, isolated misread may hide
@@ -230,24 +282,19 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False,rou
         worst,k=errors[-1]
         keep_clip=any(a<=k<b and b-a>=2 for a,b in zip(edges,edges[1:]))
         if keep_clip and worst>max(2*errors[-2][0],1.5*fps/(1000*scale),.25):
-            bounds=_rounded_fit(xs,offsets,width,exclude=k,dx_error=dx_error)
+            bounds=_rounded_fit(xs,offsets,width,exclude=k)
             discarded=True
     if bounds:
         lo,hi=bounds
-        # Convert the slope on the measured span back to a possible
-        # change over the true span, including either endpoint error.
-        lo-=abs(lo)*dx_error
-        hi+=abs(hi)*dx_error
-        bounds=lo,hi
         # The median alone can cross the threshold in either direction.
         # Check the whole interval, even without edits or an apparent alarm.
         uncertain=any(lo-1e-8<=limit<=hi+1e-8 for limit in (-.5,.5))
         if not uncertain and (lo>.5 or hi<-.5):
             if cuts:
                 uncertain=_constant_clips(speech_ticks,motion_ticks,edges,True,
-                                          allow_bad_marker or discarded or len(cuts)>1,extra)
+                                          allow_bad_marker or discarded or len(cuts)>1)
             elif allow_bad_marker:
-                uncertain=_single_edit(speech_ticks,motion_ticks,True,extra)
+                uncertain=_single_edit(speech_ticks,motion_ticks,True)
         if uncertain:
             if observation is not None:
                 observation.update(ambiguous=True,bounds=bounds)
@@ -255,13 +302,13 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False,rou
         return max(lo,min(slope,hi))
     if abs(abs(slope)-.5)<1e-8:
         slope=.5 if slope>0 else -.5
-    if not cuts and abs(slope)>.5 and _single_edit(speech_ticks,motion_ticks,len(fractions)<=1,extra):
+    if not cuts and abs(slope)>.5 and _single_edit(speech_ticks,motion_ticks,len(fractions)<=1):
         return 0.
     if cuts and abs(slope)>.5:
         groups=[offsets[a:b] for a,b in zip(edges,edges[1:])]
         # If both explanations fit the observed clips, the unobserved
         # intervals cannot be used to infer progressive movement.
-        if _constant_clips(speech_ticks,motion_ticks,edges,len(fractions)<=1,True,extra):
+        if _constant_clips(speech_ticks,motion_ticks,edges,len(fractions)<=1,True):
             return 0.
         jumps=[]
         for group in groups:
