@@ -63,6 +63,10 @@ def candidates(store,settings,owner,now,available=None):
     stamp = market._stamp(now)
     states = {k:store.market_state(k) for k in market.enabled(settings)}
     merged = {"cards":{},"votes":{str(owner):{}}}
+    from .opportunity_book import identity, project
+    blocked={row["key"] for row in project(states,owner,now)["records"]
+             if row["state"] in ("rejected","conflict")}
+    sources={}
     hidden = set()
     for key,state in states.items():
         votes = state.get("votes",{}).get(str(owner),{})
@@ -70,6 +74,7 @@ def candidates(store,settings,owner,now,available=None):
         hidden.update(cards[k]["url"] for k,(_,label) in votes.items() if label<0 and k in cards)
         if not market.eligible(state,now) or not 0<=stamp-state.get("success",0)<(7200 if key in ("him","wwr") else 3600):
             continue
+        sources.update({k:key for k in state.get("latest",[])})
         merged["votes"][str(owner)].update(votes)
         merged["cards"].update({k:cards[k] for k in state.get("latest",[]) if k in cards})
     ranked = market.shortlist(merged,owner,now)
@@ -77,10 +82,15 @@ def candidates(store,settings,owner,now,available=None):
     seen = set(hidden)
     selected = []
     for number,row in sorted(ranked,key=lambda pair:pair[0].startswith(("c","h","r"))):
+        key=identity(sources[number],row["url"])
+        if key in blocked or (key and key in seen):
+            continue
         if row["url"] in seen or not row["topics"] or row["topics"][0] not in PITCH:
             continue
         if available is not None and row["topics"][0] not in available:
             continue
+        if key:
+            seen.add(key)
         seen.add(row["url"])
         selected.append((number,row))
         if len(selected)==3:
@@ -155,6 +165,12 @@ def panel(store,settings,owner,arg="",now=None):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
     now = now or datetime.now(timezone.utc)
+    args=arg.casefold().split()
+    if args and args[0]=="crm":
+        from .opportunity_book import panel as crm_panel
+        if len(args)>2 or len(args)==2 and not (args[1].isdecimal() and len(args[1])<=3):
+            return "Выбери страницу командой /sales crm 1."
+        return crm_panel(store,settings,owner,now,int(args[1]) if len(args)>1 else 1)
     state = store.sales_snapshot(owner)
     cash = store.financial_summary("RUB")
     lines = [GOAL, f"Подтверждённые поступления в учёте · {Decimal(cash['confirmed_inflows_minor'])/100:.2f} ₽."]

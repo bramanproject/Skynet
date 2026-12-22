@@ -125,14 +125,22 @@ def _session(product,workspace=None,*,batch_data=None):
                 raise RuntimeError("Driver unavailable")
             options = {"args":["--headless=new","--disable-background-networking",
                                "--host-resolver-rules=MAP * ~NOTFOUND","--disable-sync"]}
-            if workspace is not None:
+            if product=="audit-form":
+                options["args"].append("--user-data-dir="+str(Path(home)/"profile"))
+                options["prefs"]={"credentials_enable_service":False,
+                                  "profile.password_manager_enabled":False,
+                                  "autofill.profile_enabled":False}
+            elif workspace is not None:
                 options["args"].append("--user-data-dir="+str(workspace/"profile"))
-            if product:
+            if product and product!="audit-form":
                 options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False,
                                     "profile.default_content_setting_values.automatic_downloads":1}
             caps = {"browserName":"chrome","goog:chromeOptions":options}
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
+            if product=="audit-form":
+                from .form_workspace import run
+                return run(call,element,Path(scratch),batch_data)
             if product=="crm-batch":
                 from .crm_queue import browser_report
                 return browser_report(call,element,Path(scratch),batch_data)

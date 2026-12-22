@@ -39,6 +39,12 @@ def render(data, plan):
     if brief and data["development"] and not data["paused"] and not getattr(plan,"cached",False):
         html.append(f'<aside><small>ПРЕДЛОЖЕНИЕ ДИРЕКТОРА · №{int(brief["number"])}</small>'
                     f'<h2>{escape(brief["goal"])}</h2><p>{escape(brief["check"])}</p></aside>')
+    work = cycle.get("work")
+    if work and data["development"] and not data["paused"] and not getattr(plan,"cached",False):
+        html.append('<h2>Работа по аудиту</h2><p>'+escape(processes.work_summary(work))+'</p><table>')
+        for action in work["actions"]:
+            html.append(f'<tr><td>{escape(action["label"])}</td><td>{LABELS[action["status"]]}</td></tr>')
+        html.append('</table>')
     html.append('<h2>Поручения</h2>')
     if getattr(plan,"cached",False):
         html.append('<p>Доступна только сохранённая копия плана.</p>')

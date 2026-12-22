@@ -7,12 +7,20 @@ PLAN = json.loads(Path(__file__).with_name("audit_plan.json").read_text(encoding
 STEPS = {i: task for i, task in enumerate(
     (task for stage in PLAN["stages"] for task in stage["steps"]), 1)}
 ROOT = "autonomy-20261221"
+# These are local acceptance receipts. They do not assert completion of an owner goal.
+LOCAL_CHECKS = {
+    5:"goal_planner.expand", 6:"goal_planner.choose", 7:"test_blocked_service_does_not_stop_crm_or_loop",
+    8:"test_combined_result_resumes_and_preserves_privacy", 9:"audit_work.cycle",
+    10:"test_restart_with_previous_draft_and_live_agenda_no_duplicate_pr_or_model_call",
+    61:"test_same_listing_separate_status_last_vote_and_expiry",
+}
 # Evidence is scoped to the named acceptance check. It conveys no runtime permission.
 EVIDENCE = {1: "inventory.py", 2: "CAPABILITIES.md", 3: "audit.queue_view", 4: "audit.queue_view"}
 # Dependencies reference numbered deliverables, not position in the first sprint.
-NEEDS = {2:(1,), 3:(2,), 4:(3,), 5:(4,), 9:(5,6,7,8), 61:(3,), 22:(21,),
+NEEDS = {2:(1,), 3:(2,), 4:(3,), 5:(4,), 9:(5,6,7,8), 10:(9,), 61:(3,), 22:(21,),
          23:(22,), 16:(11,), 41:(2,), 42:(41,), 44:(42,43,45,46)}
 ACCEPT = {
+    10: "Проверить перезапуск, ошибку и остановку при продолжении работ.",
     5: "Разложить два разных поручения на действия с зависимостями и проверяемым результатом. Остановить цикл.",
     6: "Сравнить пользу, срок и стоимость при равном приоритете владельца.",
     7: "При блокировке выбрать независимое разрешённое действие и сохранить причину.",

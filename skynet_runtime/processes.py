@@ -14,6 +14,7 @@ from . import director_core
 
 LOG = logging.getLogger("skynet")
 NAMES = {
+    "audit_local":"Выполнение плана аудита",
     "controls":"Испытания склейки двух фрагментов",
     "submit_controls":"Черновик тестов монтажных склеек",
     "verify_controls":"Проверка тестов и контейнера GitHub",
@@ -141,6 +142,21 @@ def snapshot(store,settings=None):
                 model=senior.LABELS.get(model,""),requestedModel=senior.LABELS.get(senior.configured(),""))
 
 
+def work_summary(work):
+    if not work:
+        return ""
+    progress="По аудиту выполнено действий %d из %d. " % (work["done"],work["total"])
+    if work["blocked"]:
+        progress += "Заблокировано %d, ждут зависимостей %d. " % (len(work["blocked"]),work["held"])
+    if work["unique"] is None:
+        return progress+"Сверка CRM не завершена. "
+    if not work["fresh"]:
+        return progress+"Свежих источников нет. Число доступных заказов неизвестно. "
+    return progress+("Свежих источников %d из %d. В CRM уникальных карточек %d, повторов %d. "
+                     "Подходят по проверенной услуге %d. Это не подтверждённые заказы. " %
+                     (work["fresh"],work["sources"],work["unique"],work["duplicates"],work["ready"]))
+
+
 def summary(data):
     cycle=data.get("cycle",{})
     progress=sum(s["state"]=="done" for s in cycle.get("steps",[]))
@@ -157,6 +173,7 @@ def summary(data):
             (data["workers"],data["capacity"],len(data["active"]),data["queued"])+
             ("Аудит · следующий шаг №%s. %s. " % (cycle["brief"]["number"],cycle["brief"]["goal"])
              if cycle.get("brief") and data["development"] and not data["paused"] else "")+
+            (work_summary(cycle.get("work")) if data["development"] and not data["paused"] else "")+
             ("Серверная разработка разрешена. " if data["development"] else "Разработка приостановлена или недоступна. ")+
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
@@ -173,6 +190,7 @@ def summary(data):
 
 
 def report(store,settings,stop):
+    last_audit = None
     while not stop.is_set():
         try:
             d=snapshot(store,settings)
@@ -180,14 +198,17 @@ def report(store,settings,stop):
             follow=cycle.get("next")
             if follow and d["development"]:
                 brief=cycle.get("brief")
-                if brief:
-                    LOG.info("AuditNext v1 sha=%s version=%s step=%03d area=%s",
-                             d["sha"],brief["version"],brief["number"],brief["area"])
+                signal=(d["sha"],brief["version"],brief["number"],brief["area"]) if brief else None
+                if signal and signal != last_audit:
+                    LOG.info("AuditNext v1 sha=%s version=%s step=%03d area=%s",*signal)
+                last_audit=signal
                 steps=cycle["steps"]
                 LOG.info("PlanNext v1 sha=%s action=%s area=%s done=%d total=%d unsupported=%d waiting=%d pr=%s studies=%s",
                          d["sha"],follow["action"],follow["area"],sum(s["state"]=="done" for s in steps),
                          len(steps),follow["unsupported"],follow["waiting"],cycle.get("pr") or 0,
                          [(x["topic"],x["seed"],x["example"]) for x in cycle.get("studies",[])])
+            else:
+                last_audit=None
             LOG.info("ProcessMonitor v1 sha=%s paused=%s development=%s workers=%d/%d active=%s queued=%d leased=%d pilot=%s pr=%s senior=%s reviews=%d",
                      d["sha"],d["paused"],d["development"],d["workers"],d["capacity"],
                      ",".join(x["code"] for x in d["active"]) or "idle", d["queued"],d["leased"],d["pilot"],d["pr"],d["senior"],d["reviews"])
