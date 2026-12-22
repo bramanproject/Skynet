@@ -1,6 +1,6 @@
 # Инвентаризация модулей Skynet
 
-Модулей 90, направленных зависимостей 383, групп совпадений 1.
+Модулей 91, направленных зависимостей 387, групп совпадений 1.
 
 Статические импорты внутри skynet_runtime. Динамические связи и совпадения поведения требуют отдельной проверки. Сравнение синтаксических деревьев функций от 20 узлов без имени и координат. Совпадение требует проверки назначения.
 
@@ -65,6 +65,7 @@
 | [model_turn](skynet_runtime/model_turn.py) | — |
 | [office](skynet_runtime/office.py) | audit, mission, owner_plan, processes |
 | [opportunity_book](skynet_runtime/opportunity_book.py) | market, sales, wwr |
+| [order_quote](skynet_runtime/order_quote.py) | market, opportunity_book, sales |
 | [owner_control](skynet_runtime/owner_control.py) | — |
 | [owner_cycle](skynet_runtime/owner_cycle.py) | dev_engine, dev_queue, direct_chat, director_core, director_pr, finance_snapshot, owner_plan, owner_web, plan_checks, release |
 | [owner_plan](skynet_runtime/owner_plan.py) | agenda, dev_engine, director_core, mission, release |
@@ -80,7 +81,7 @@
 | [reproduce](skynet_runtime/reproduce.py) | improvement, text_lab |
 | [safe_fetch](skynet_runtime/safe_fetch.py) | — |
 | [safe_fetch_tool](skynet_runtime/safe_fetch_tool.py) | safe_fetch |
-| [sales](skynet_runtime/sales.py) | desk_loop, invoice_worker, market, opportunity_book, skill_lab, work_probe |
+| [sales](skynet_runtime/sales.py) | desk_loop, invoice_worker, market, opportunity_book, order_quote, skill_lab, work_probe |
 | [senior](skynet_runtime/senior.py) | bench, director_core, processes |
 | [skill_cycle](skynet_runtime/skill_cycle.py) | — |
 | [skill_lab](skynet_runtime/skill_lab.py) | market |

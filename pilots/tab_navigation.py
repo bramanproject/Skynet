@@ -23,6 +23,20 @@ def visit(call, element, listing, card):
     require(call("GET", link + "/property/href") == card)
     call("POST", link + "/click", {})
 
+    verify_card(call, element, origin, listing, card, "017")
+    require(call("GET", query + "/property/value") == "demo")
+    return True
+
+
+def verify_card(call, element, origin, listing, card, expected):
+    """Check a single child of the local rehearsal, close only that child, then return."""
+    if not listing.startswith("file:///") or card.split("?")[0] != listing.rsplit("/",1)[0]+"/card.html":
+        raise ValueError("Local card required")
+
+    def require(condition):
+        if not condition:
+            raise RuntimeError("Unexpected rehearsal state")
+
     for _ in range(40):
         handles = call("GET", "/window/handles")
         if handles != [origin]:
@@ -38,12 +52,10 @@ def visit(call, element, listing, card):
             break
         sleep(.05)
     require(url == card)
-    require(call("GET", element("#number") + "/text") == "017")
+    require(call("GET", element("#number") + "/text") == expected)
     require(call("GET", "/url") == card and call("GET", "/window") == child)
     require(set(call("GET", "/window/handles")) == {origin, child})
     require(call("DELETE", "/window") == [origin])
     call("POST", "/window", {"handle": origin})
     require(call("GET", "/window/handles") == [origin])
     require(call("GET", "/window") == origin and call("GET", "/url") == listing)
-    require(call("GET", query + "/property/value") == "demo")
-    return True
