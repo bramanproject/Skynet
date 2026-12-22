@@ -91,14 +91,19 @@ class TelegramBot:
                 payload["reply_markup"]=reply_review.keyboard(self.store,chat_id,review_job,text)
             self._api("sendMessage",payload)
 
-    def _product(self, owner, *, desk=False):
+    def _product(self, owner, *, desk=False, office=False):
         from .workshop import product
         if owner not in self.s.telegram_allowed_user_ids:
             return
         try:
             from .workshop import desktop
-            payload = desktop(self.store,self.s,owner) if desk else product(self.store,owner)
-            filename = "Skynet-Desk.html" if desk else "Linevia.html"
+            if office:
+                from .office import snapshot
+                payload = snapshot(self.store,self.s)
+                filename = "Skynet-Office.html"
+            else:
+                payload = desktop(self.store,self.s,owner) if desk else product(self.store,owner)
+                filename = "Skynet-Desk.html" if desk else "Linevia.html"
             if payload is None:
                 self.send(owner,"Нет актуальной сборки. Напиши «Строй Скайнет».")
                 return
@@ -174,6 +179,9 @@ class TelegramBot:
         if text.split(None,1)[0].casefold()=="/sync":
             from .sync_review import report
             self.send(user_id,report(text))
+            return
+        if text.casefold() == "/office":
+            self._product(user_id,office=True)
             return
         if text.casefold() in ("/processes","/pr"):
             # Read-only status path, independent of chat model availability.
@@ -461,7 +469,7 @@ class TelegramBot:
                 "/brief — сводка за 24 часа · /brief off — отключить вечерние отчёты · /brief on — включить\n"
                 "/status — состояние сервера и ИИ\n"
                 "/pause — остановить запуск новых задач\n/resume — возобновить\n"
-                "/web — вход на карту · /report тема — запрос отчёта\n"
+                "/office — свежая панель файлом · /web — вход на карту · /report тема — запрос отчёта\n"
                 "/agenda — план владельца · /task текст — разобрать поручение\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
                 "/sources — сбор данных · /demand — проверка карточек\n"

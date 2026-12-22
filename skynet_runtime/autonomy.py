@@ -434,9 +434,15 @@ def tick(store,owner,pool,pending,settings=None):
                  not store.is_paused() and pr.policy(store,owner) else {})
     from . import frontier
     findings=frontier.guidance(store,revision,current,local) if local and next_step and guard() else []
-    if findings and next_step.get("action")=="extend":
-        next_step["area"]=findings[0]["area"]
-    VIEW=dict(steps=steps,reason=reason,studies=findings,pr=draft.get("number"),head=draft.get("head","")[:12],
+    from . import audit
+    brief = {}
+    if next_step.get("action") == "extend" and guard():
+        brief = audit.next_brief(current, spec, display)
+        if brief:
+            next_step["area"] = brief["area"]
+        elif findings:
+            next_step["area"] = findings[0]["area"]
+    VIEW=dict(steps=steps,reason=reason,studies=findings,brief=brief,pr=draft.get("number"),head=draft.get("head","")[:12],
               integrated=installed,follow=follow,next=next_step,unsupported=next_step.get("unsupported",0))
     return wait
 

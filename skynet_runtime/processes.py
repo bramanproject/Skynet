@@ -155,6 +155,8 @@ def summary(data):
     return ("Очередь "+("на паузе" if data["paused"] else "включена")+
             ". Исполнители %d/%d. Выполняется операций %d, в очереди %d. " %
             (data["workers"],data["capacity"],len(data["active"]),data["queued"])+
+            ("Аудит · следующий шаг №%s. %s. " % (cycle["brief"]["number"],cycle["brief"]["goal"])
+             if cycle.get("brief") and data["development"] and not data["paused"] else "")+
             ("Серверная разработка разрешена. " if data["development"] else "Разработка приостановлена или недоступна. ")+
             ("Директор открыл PR №%d. Это не подтверждение выпуска. " % data["pr"] if data["pr"] else "")+
             ("Новый тест липсинка · PR №%d. " % data["draftPR"] if data["draftPR"] else "")+
@@ -177,6 +179,10 @@ def report(store,settings,stop):
             cycle=d.get("cycle",{})
             follow=cycle.get("next")
             if follow and d["development"]:
+                brief=cycle.get("brief")
+                if brief:
+                    LOG.info("AuditNext v1 sha=%s version=%s step=%03d area=%s",
+                             d["sha"],brief["version"],brief["number"],brief["area"])
                 steps=cycle["steps"]
                 LOG.info("PlanNext v1 sha=%s action=%s area=%s done=%d total=%d unsupported=%d waiting=%d pr=%s studies=%s",
                          d["sha"],follow["action"],follow["area"],sum(s["state"]=="done" for s in steps),

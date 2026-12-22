@@ -163,3 +163,10 @@ The owner authorized the tested private Telegram panel upgrade on Railway. Keep 
 ## 2026-12-18 · Railway operational delegation
 
 Owner delegated routine Railway operations for Skynet without repeated permission, including tested updates, restarts, monitoring and recovery. This supersedes earlier per-release approval for routine operations. Keep existing budget and configuration limits. Obtain explicit approval for payments, purchases, paid features and new spending commitments. No change to platform roles, automatic deployment policy, client outreach, publication or destructive data handling. Focus on testing income hypotheses with bounded experiments.
+
+
+## 22 декабря 2026 · Аудит и приоритет исполнения
+
+Владелец одобрил пересматриваемую программу из 100 пунктов. Развивать способность решать новые поручения, сохранять доход и технологии как независимые направления. Установлены ориентиры усилий 30/25/20/20/5. Реестр, дерево и выбор следующего действия реализованы в первом объёме. Для следующего шага №5 проверить декомпозицию двух разных поручений с зависимостями, условиями остановки и приёмкой. При блокировке брать независимый пункт №61 или №21. Не расширять искусственные опыты по синхронизации и планировщику без нового наблюдаемого сбоя. Ранее описанные эксперименты остаются историей.
+
+База разработки 90d897e, действующий на старте сервер 9ef310e. Владелец отдельно одобрил разовый выпуск после проверок, включая исправление зависимостей, логику директора и /office. Автовыпуск не расширен. Локально 723 теста, пять пропущены без ChromeDriver. Статус CI проверять по SHA, выпуск по Railway, AuditNext и Owner portal verified. При сбое возврат к 9ef310e. Новых расходов и прав нет.
