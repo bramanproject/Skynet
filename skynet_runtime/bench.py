@@ -100,17 +100,25 @@ def drift(speech,motion,fps,method,*,observation=None):
         # clips across a second edit can make a staircase look linear.
         edges=[0,*cuts,n]
         groups=[offsets[a:b] for a,b in zip(edges,edges[1:])]
-        if all(v==round(v) for v in motion):
-            bounds=_rounded_fit(xs,offsets,fps)
+        fractions=[i for i,v in enumerate(motion) if v!=round(v)]
+        if len(fractions)<=1:
+            # One displaced marker may have a fractional timestamp even
+            # when all the other samples came from a millisecond clock.
+            # Exclude it only if the residual independently identifies it.
+            bounds=None if fractions else _rounded_fit(xs,offsets,fps)
             segments=groups
-            if not bounds and min(map(len,groups))>=3:
+            if not bounds:
                 # A single large marker error must not erase the evidence
                 # on both clips. Discard only an isolated extreme residual.
                 shifts=[y-slope*x for x,y in zip(xs,offsets)]
                 center=median(shifts)
                 errors=sorted((abs(z-center),i) for i,z in enumerate(shifts))
                 worst,k=errors[-1]
-                if worst>max(1.5*fps/1000,.25,2*errors[-2][0]):
+                # Do not discard the only observation of a clip. A fractional
+                # candidate must also be the largest independent residual.
+                keep_clip=any(a<=k<b and b-a>=2 for a,b in zip(edges,edges[1:]))
+                isolated=fractions==[k] if fractions else worst>2*errors[-2][0]
+                if keep_clip and isolated and worst>max(1.5*fps/1000,.25):
                     filtered=offsets[:k]+offsets[k+1:]
                     bounds=_rounded_fit(xs[:k]+xs[k+1:],filtered,fps)
                     # Preserve every boundary when dropping one marker.
