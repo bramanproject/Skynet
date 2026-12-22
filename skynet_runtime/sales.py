@@ -166,6 +166,9 @@ def panel(store,settings,owner,arg="",now=None):
         raise PermissionError("Owner required")
     now = now or datetime.now(timezone.utc)
     args=arg.casefold().split()
+    if args and args[0]=="calc":
+        from .order_quote import panel as quote
+        return quote(store,settings,owner,now,args[1:])
     if args and args[0]=="crm":
         from .opportunity_book import panel as crm_panel
         if len(args)>2 or len(args)==2 and not (args[1].isdecimal() and len(args[1])<=3):

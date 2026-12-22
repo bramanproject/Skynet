@@ -446,7 +446,9 @@ def tick(store,owner,pool,pending,settings=None):
             work, next_step, findings = {}, {}, []
     if next_step.get("action") == "extend" and guard():
         completed = audit.local_evidence(work)
-        brief = audit.next_brief(current, spec, display, completed)
+        # A deferred snapshot or a partial pass cannot justify re-opening step 5.
+        if work and not work["remaining"]:
+            brief = audit.next_brief(current, spec, display, completed)
         if brief:
             next_step["area"] = brief["area"]
         elif findings:

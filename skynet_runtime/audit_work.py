@@ -7,12 +7,13 @@ from . import audit, goal_planner, market, mission, opportunity_book, processes,
 LOG = logging.getLogger("skynet")
 KEY = "audit-work:v1:"
 TOPICS = dict(zip(("crm","tables","api","bot"),("CRM","Таблицы","API","Telegram-бот")))
-CHECKS = {"capabilities":"Найти недостающий способ проверки CRM и подготовить задание",
+CHECKS = {"exports":"Сверить две таблицы и исправить расчёт по количеству",
+          "capabilities":"Найти недостающий способ проверки CRM и подготовить задание",
           "book":"Объединить карточки и сохранить источники",
           "reconcile":"Сверить уникальность и статусы источников",
           **{"demo-"+k:"Проверить пример услуги · "+v for k,v in TOPICS.items()},
           **{"match-"+k:"Сопоставить заказ и проверенную услугу · "+v for k,v in TOPICS.items()}}
-GRAPH = {"capabilities":(), "book":(), "reconcile":("book",)}
+GRAPH = {"exports":(), "capabilities":(), "book":(), "reconcile":("book",)}
 for code in TOPICS:
     GRAPH["demo-"+code] = ()
     GRAPH["match-"+code] = ("reconcile","demo-"+code)
@@ -24,6 +25,7 @@ def clock():
 
 def objectives(snapshot, priority):
     goals = [goal_planner.Goal("reconcile",priority,15),goal_planner.Goal("capabilities",priority,2)]
+    goals.append(goal_planner.Goal("exports",priority,3))
     for code,topic in TOPICS.items():
         n = sum(r["state"]=="candidate" and r["topic"]==topic for r in snapshot["records"])
         # A fresh opportunity adds urgency. No matches still leaves service validation useful.
@@ -32,6 +34,9 @@ def objectives(snapshot, priority):
 
 
 def perform(action, inputs, parents):
+    if action=="exports":
+        from .export_check import verify
+        return verify()
     if action=="capabilities":
         from .capability_gap import review
         return review()

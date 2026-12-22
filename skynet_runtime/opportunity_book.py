@@ -101,6 +101,8 @@ def panel(store,settings,owner,now,page=1):
             suffix="/work "+ref if ref and state=="fresh" else labels[state]
             links.append(market.FEEDS[source][0]+" · "+suffix)
         lines.append(row["topic"]+" — "+", ".join(links))
+    if window:
+        lines.append("/sales calc — проверить время и затраты по номеру из /work")
     if page*8<len(active):
         lines.append(f"Дальше — /sales crm {page+1}")
     return "\n".join(lines)

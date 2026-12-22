@@ -37,12 +37,30 @@ class Continuity(TestCase):
         self.assertFalse(audit_resume.load(dict(audit.PLAN,version="future"))[0])
         self.assertFalse(audit_resume.load(dict(audit.PLAN,source=dict(audit.PLAN["source"],approved=False)))[0])
 
+    def test_missing_checkpoint_does_not_restart_the_sprint(self):
+        with patch.object(audit, "RECORDS", {}):
+            self.assertFalse(audit.next_brief(self.plan,{},{},audit.EVIDENCE))
+
     def test_prerequisites_before_generation(self):
         evidence=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
-        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],44)
-        with patch.dict(audit.RECORDS,{44:{"state":"bench","scope":"fresh"}}):
+        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],48)
+        with patch.dict(audit.RECORDS,{44:{"state":"stale"}}):
             later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
-            self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],13)
+            self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],44)
+            self.assertNotIn(47,later)
+            self.assertIn(25,later)
+        with patch.dict(audit.RECORDS,{15:{"state":"stale"}}):
+            later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
+            self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],15)
+            self.assertEqual(audit.next_brief(self.plan,{},{},later,blocked=[15])["number"],48)
+        for step in (26,64,65):
+            with patch.dict(audit.RECORDS,{step:{"state":"stale"}}):
+                later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
+                self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],step)
+                if step==64:
+                    self.assertNotIn(65,later)
+                if step==26:
+                    self.assertIn(65,later)
         for n in (41,42,43,45,46):
             partial=dict(evidence)
             del partial[n]

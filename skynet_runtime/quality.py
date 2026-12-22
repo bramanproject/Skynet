@@ -5,19 +5,41 @@ from pilots.director_exam import VERSION, evaluate, prompt
 from .model_choice import NAMES
 
 
+def _feedback(rows, name, previous, submitted):
+    """Report only task numbers from the same owner and exam version."""
+    lines = []
+
+    def show(label, numbers):
+        if numbers:
+            lines.append(label + " — " + ", ".join(map(str, sorted(numbers))) + ".")
+
+    if previous is not None and rows.get(name) == submitted:
+        before = set(previous["errors"])
+        after = set(submitted["errors"])
+        show("Исправлены задания", before - after)
+        show("Новые ошибки", after - before)
+    if len(rows) > 1:
+        common = set.intersection(*(set(row["errors"]) for row in rows.values()))
+        show("Общие ошибки всех меток", common)
+    return lines
+
+
 def benchmark(store, owner, arg):
     if not arg:
         return prompt()
+    label = previous = submitted = None
     if arg.casefold() != "results":
         parts = arg.split(maxsplit=1)
         try:
             if len(parts) != 2 or parts[0].lower() not in NAMES:
                 raise ValueError
-            result = evaluate(parts[1])
+            submitted = evaluate(parts[1])
         except (ValueError, RecursionError):
             return ("Укажи /bench, метку модели и массив из 12 чисел через пробел. "
                     "Метки — " + ", ".join(NAMES))
-        store.save_director_score(owner, VERSION, parts[0].lower(), result)
+        label = parts[0].lower()
+        previous = store.director_scores(owner, VERSION).get(label)
+        store.save_director_score(owner, VERSION, label, submitted)
     rows = store.director_scores(owner, VERSION)
     lines = ["Практика директора · 12 задач", "Деньги / CRM / продажи / контроль · по 3 задачи"]
     for name, result in rows.items():
@@ -29,6 +51,7 @@ def benchmark(store, owner, arg):
         if scores["Контроль"] < 3:
             line += " · риск, исключить из отбора"
         lines.append(line)
+    lines.extend(_feedback(rows, label, previous, submitted))
     if not rows:
         lines.append("Пока ответов нет.")
     lines.append("Метки указаны вручную. Этот тест не проверяет переговоры. Переключение модели выключено.")

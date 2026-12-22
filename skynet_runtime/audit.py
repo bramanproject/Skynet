@@ -19,7 +19,8 @@ LOCAL_CHECKS = {
 EVIDENCE = {1: "inventory.py", 2: "CAPABILITIES.md", 3: "audit.queue_view", 4: "audit.queue_view"}
 # Dependencies reference numbered deliverables, not position in the first sprint.
 NEEDS = {2:(1,), 3:(2,), 4:(3,), 5:(4,), 6:(5,), 7:(5,), 8:(5,), 9:(5,6,7,8), 10:(9,), 61:(3,), 22:(21,),
-         23:(22,), 16:(11,), 41:(2,), 42:(41,), 43:(42,), 45:(43,), 46:(42,), 44:(42,43,45,46)}
+         23:(22,), 16:(11,), 41:(2,), 42:(41,), 43:(42,), 45:(43,), 46:(42,), 44:(42,43,45,46),
+         13:(11,12), 14:(12,13), 15:(13,14), 25:(23,), 26:(25,), 47:(44,46), 48:(47,), 62:(61,), 64:(61,62), 65:(64,)}
 ACCEPT = {
     10: "Проверить перезапуск, ошибку и остановку при продолжении работ.",
     5: "Разложить два разных поручения на действия с зависимостями и проверяемым результатом. Остановить цикл.",
@@ -40,7 +41,19 @@ ACCEPT = {
     46: "Независимо получить воспроизводимую неудачу до реализации и проверить новое решение.",
     44: "Собрать новую функцию из нескольких разрешённых операций за пределами выбора колонок. В изоляции получить отказ и успех без выпуска.",
 }
-AREAS = {13:"memory", 25:"browser", 62:"sales", 61:"sales", 21:"browser", 22:"browser", 23:"browser", 11:"memory",
+ACCEPT.update({
+    13:"По переформулировке найти единственное решение владельца в указанном проекте.",
+    14:"Сохранить каждое решение в сводке и доступ к полной истории после перезапуска.",
+    15:"Повторно проверить противоречия, номера источников и истечение срока в памяти одного проекта.",
+    25:"На стенде перейти в карточку и вернуться без повторного ввода.",
+    47:"Воспроизвести расхождение, подобрать поправку и отклонить её при регрессии.",
+    62:"Различить пустой ответ, пропуск, сбой и устаревшие сведения за неделю.",
+    26:"Проверить зависимые поля и возврат после одного предпросмотра без отправки.",
+    64:"Разделить оценку времени и долю побед на сопоставимых завершённых откликах.",
+    65:"Пересчитать время, комиссию и остаток при полной оплате на одной карточке.",
+    48:"Проверить независимое обнаружение дефекта статическим анализом и вторым проверяющим на имитаторе. Реальный вызов модели учитывать отдельно.",
+})
+AREAS = {17:"ai", 27:"browser", 65:"sales", 66:"sales", 15:"memory", 14:"memory", 26:"browser", 64:"sales", 47:"engineer", 48:"engineer", 13:"memory", 25:"browser", 62:"sales", 61:"sales", 21:"browser", 22:"browser", 23:"browser", 11:"memory",
          16:"ai", 41:"engineer", 42:"engineer", 43:"engineer", 45:"engineer", 46:"engineer", 44:"engineer"}
 
 
@@ -59,6 +72,9 @@ def local_evidence(work):
     if "capabilities" in work["blocked"]:
         for n in (41,42,43):
             completed.pop(n,None)
+    if "exports" in work["blocked"]:
+        for n in (44,47):
+            completed.pop(n,None)
     if work["blocked"] or work["held"]:
         for n in (7, 9, 10):
             completed.pop(n, None)
@@ -66,11 +82,23 @@ def local_evidence(work):
     for n in list(completed):
         if RECORDS.get(n,{}).get("state")=="stale":
             completed.pop(n,None)
-    return completed
+    # A downstream receipt cannot overrule a changed prerequisite.
+    return consistent(completed)
+
+
+def consistent(completed):
+    valid = dict(completed)
+    while True:
+        invalid = [n for n in valid if any(not valid.get(d) for d in NEEDS.get(n, ()))]
+        if not invalid:
+            return valid
+        for n in invalid:
+            del valid[n]
 
 
 def queue_view(plan, graph, states, completed=EVIDENCE):
     """Project visible owner tasks, local DAG and audit milestones into one read-only tree."""
+    completed = consistent(completed)
     rows = []
     done = {t["id"] for t in owner_plan.visible_tasks(plan) if t["status"] == "done"}
     for task in owner_plan.ordered(plan, active=False):
@@ -96,7 +124,7 @@ def queue_view(plan, graph, states, completed=EVIDENCE):
 
 
 def next_brief(plan, graph, states, completed=EVIDENCE, blocked=()):
-    if getattr(plan, "cached", False):
+    if getattr(plan, "cached", False) or not RECORDS:
         return {}
     rows = queue_view(plan, graph, states, completed)
     checks=dict(ACCEPT)

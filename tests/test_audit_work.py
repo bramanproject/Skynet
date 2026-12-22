@@ -115,7 +115,7 @@ class Production(unittest.TestCase):
             self.assertEqual(result["duplicates"],1)
             self.assertEqual(result["ready"],1)
             self.assertEqual(result["services"],4)
-            self.assertEqual(audit.next_brief(self.plan,{},{},audit.local_evidence(result))["number"],44)
+            self.assertEqual(audit.next_brief(self.plan,{},{},audit.local_evidence(result))["number"],48)
             count=execute.call_count
             self.assertEqual(self.run_work(),result)
             self.assertEqual(execute.call_count,count)
@@ -165,6 +165,18 @@ class Production(unittest.TestCase):
             self.run_work()
             self.assertEqual(count,bad.call_count)
             self.assertNotIn("private",str(result))
+
+    def test_export_failure_isolated_and_not_retried_on_same_revision(self):
+        with patch("skynet_runtime.export_check.verify",side_effect=ValueError("private")) as bad:
+            result = self.run_work()
+            self.assertEqual(result["blocked"],["exports"])
+            self.assertEqual(result["services"],4)
+            self.assertNotIn("private",str(result))
+            evidence = audit.local_evidence(result)
+            self.assertFalse({44,47}.intersection(evidence))
+            self.assertIn(13,evidence)
+            self.assertEqual(self.run_work(),result)
+            bad.assert_called_once()
 
     def test_pause_during_step_and_stale_plan(self):
         def stop(*args):
@@ -227,7 +239,8 @@ class Production(unittest.TestCase):
         self.assertIn("проверенной услуге 1",page)
         self.assertIn("Недостающий навык", page)
         self.assertIn("Где остановились",page)
-        self.assertIn("Собрать новую функцию",page)
+        self.assertIn("Сверить две таблицы",page)
+        self.assertIn("Проверить независимое обнаружение",page)
         self.assertNotIn("Адрес клиента",page)
         self.assertNotIn("devremotely",page)
         self.assertNotIn("d11",page)

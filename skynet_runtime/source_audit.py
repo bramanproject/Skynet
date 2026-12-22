@@ -81,6 +81,8 @@ def record(state, stamp):
     """Called only by the collector while settling the matching attempt."""
     history = state.get("project_checks", [])
     if not history or history[-1][0] < stamp:
+        from .source_history import remember
+        remember(state, stamp)
         reason = classify(state, stamp)
         state["project_checks"] = history[-1:] + [[stamp, reason]]
         # A workshop tick can miss more than the two retained observations.

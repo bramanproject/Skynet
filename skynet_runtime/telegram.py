@@ -180,6 +180,15 @@ class TelegramBot:
             from .project_memory import handle as project_notes
             self.send(user_id, project_notes(self.store,user_id,text.split(None,1)[1],message_id))
             return
+        if text.split(None,1)[0].casefold().split("@")[0]=="/compare":
+            from .export_check import report
+            parts = text.split(None,1)
+            self.send(user_id, report(parts[1] if len(parts)==2 else ""))
+            return
+        if text.casefold() == "/sources week":
+            from .source_history import panel
+            self.send(user_id, panel(self.store, self.s))
+            return
         if text.split(None,1)[0].casefold()=="/sync":
             from .sync_review import report
             self.send(user_id,report(text))
@@ -450,7 +459,8 @@ class TelegramBot:
                 "Можно написать «что в очереди?», «покажи заказы» или «финансы».\n\n"
                 "/lab — эксперименты · /learn — навыки · /access — что мешает доступу\n"
                 "/ops — все направления · /overview — как дела у компании?\n"
-                "/sales — предложения · /sales crm — общая база · /work — заказы · /screening — причины отсева\n"
+                "/sales — предложения · /sales crm — общая база · /sales calc — время и затраты\n"
+                "/work — заказы · /screening — причины отсева\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
                 "/sync — проверить метки речи и движения\n"
                 "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
@@ -464,7 +474,7 @@ class TelegramBot:
                 "Задача: текст — поручение с выбором срочности · /development — задача разработки · /intellect — обучение модели · /ideas — сигналы спроса · /audit — проверка лент · /mentor — тупики\n"
                 "/code — установленный код · /desk — цикл проверки проектов · /trial — фоновый ИИ · /plan — текущий приоритет · /plan saved — последний ежедневный план\n"
                 "/invoice help — сверка обезличенной таблицы\n"
-                "/csv demo — пример проверки таблицы CRM · /csv — свой текст\n"
+                "/csv — проверка CRM · /compare — сверка двух таблиц\n"
                 "Перешли текст заказа или напиши /check текст · /models — сравнение\n"
                 "/exam — сравнить ответы моделей без API\n"
                 "/gpt — проверка готовности GPT-OSS на 20 заявках\n"
@@ -476,7 +486,7 @@ class TelegramBot:
                 "/office — свежая панель файлом · /web — вход на карту · /report тема — запрос отчёта\n"
                 "/agenda — план владельца · /task текст — разобрать поручение\n"
                 "/tasks — задачи · /result 123 — результат · /cancel 123 — отмена\n"
-                "/sources — сбор данных · /demand — проверка карточек\n"
+                "/sources — сбор · /sources week — неделя · /demand — карточки\n"
                 "/draft 123 — черновик по номеру из /demand\n"
                 "/lead и ссылка FL.ru — сохранить заказ · /inbox — пересылки\n"
                 "/company — направления · /investments — предложения · /finance RUB — учёт\n"
