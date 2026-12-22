@@ -178,7 +178,8 @@ def feedback(store):
     """Measure live dialogue delivery locally. Never read a prompt, response or customer identifier."""
     with store._db_lock:
         rows=store.db.execute("""SELECT j.id,j.status,
-            EXISTS(SELECT 1 FROM notification_outbox n WHERE n.job_id=j.id AND n.status='sent'),
+            COALESCE((SELECT min(n.status='sent') AND min(n.part)=0 AND max(n.part)+1=count(*)
+                      FROM notification_outbox n WHERE n.job_id=j.id AND n.recipient=j.owner_telegram_user_id),0),
             (SELECT value FROM settings WHERE key='chat-rating:'||j.id)
             FROM jobs j WHERE j.kind='deepseek_chat' AND j.status IN ('done','failed','dead_letter')
             ORDER BY j.id DESC LIMIT 100""").fetchall()

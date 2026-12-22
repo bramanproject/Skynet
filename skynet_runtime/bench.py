@@ -38,14 +38,15 @@ def forecast(graph,costs,slots):
     return best(QUEUE,metrics)
 
 
-def simulate(graph,costs,slots,method):
+def simulate(graph,costs,slots,method,*,estimates=None):
+    ranking = costs if estimates is None else estimates
     now=0
     started=set()
     done={}
     running={}
     while len(done)<len(graph):
         free=[k for k,deps in graph.items() if k not in started and all(d in done for d in deps)]
-        for k in order(free,graph,costs,method)[:slots-len(running)]:
+        for k in order(free,graph,ranking,method)[:slots-len(running)]:
             started.add(k)
             running[k]=now+costs[k]
         if not running:
@@ -72,8 +73,21 @@ def drift(speech,motion,fps,method):
     if method=="thirds":
         k=n//3
         return (median(offsets[-k:])-median(offsets[:k]))/(median(xs[-k:])-median(xs[:k]))
+    # Do not infer motion across a long unobserved edit. Require the
+    # fitted line to explain changes inside the observed segments too.
+    intervals=[b-a for a,b in zip(speech,speech[1:])]
+    split=max(range(1,n),key=lambda i:intervals[i-1])
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
+    if intervals[split-1] > 4*median(intervals) and abs(slope)>.5:
+        # A true ramp also has a measurable within-clip slope. Reject a
+        # discontinuity if a pair of constants fits better than that ramp.
+        groups=(offsets[:split],offsets[split:])
+        jumps=[abs(v-median(g)) for g in groups for v in g]
+        line=[y-slope*x for x,y in zip(xs,offsets)]
+        center=median(line)
+        if sum(sorted(jumps)[:-1])+1e-8 < sum(sorted(abs(v-center) for v in line)[:-1]):
+            return 0.
     intercept=median(y-slope*x for x,y in zip(xs,offsets))
     residual=median(abs(y-intercept-slope*x) for x,y in zip(xs,offsets))
     return slope if residual<=.095 else 0.
@@ -124,7 +138,7 @@ def score(area,method,split):
         costs={j:rng.choice((1,2,4,30,60)) for j in graph}
         predicted={j:max(1,round(v*error.uniform(.85,1.15))) for j,v in costs.items()}
         policy=forecast(graph,predicted,2+i%5) if method=="forecast" else method
-        elapsed,total=simulate(graph,costs,2+i%5,policy)
+        elapsed,total=simulate(graph,costs,2+i%5,policy,estimates=predicted)
         wall+=elapsed
         completion+=total
     return wall,completion

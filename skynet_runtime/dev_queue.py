@@ -6,6 +6,13 @@ from . import director_core, owner_cycle
 COMMAND = re.compile(r"^(?:/dev\s+|разработка\s*:\s*)(.+)$", re.I|re.S)
 
 
+PRIVATE = re.compile(r"^(?:/(?:dev|goal|decision|web|forget|memory)(?:\s|$)|разработка\s*:|запомни\b)",re.I)
+
+
+def private(text):
+    return isinstance(text,str) and bool(PRIVATE.match(text.strip()))
+
+
 def submit(store, text, channel, request):
     match = COMMAND.fullmatch(text.strip())
     if not match:

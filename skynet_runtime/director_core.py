@@ -74,6 +74,10 @@ def memory(store, owner, command, arg, message_id):
             return f"После {command} напиши до 280 символов без ссылок, ключей и личных данных."
         if not store.add_director_record(owner, message_id, command[1:], text):
             return "Память заполнена. Посмотри /memory и удали ненужную запись через /forget."
+        if command=="/decision" and text.casefold() in ("разработка pr","разработка стоп"):
+            from . import dev_engine, reply_review
+            dev_engine.WAKE.set()
+            return f"Решение №{message_id}. "+reply_review.status(store,owner)+" Повторять команду не нужно."
         return (f"Сохранено локально, №{message_id}. Видно в /memory и текущем /plan. "
                 "Модели запись не передана. Команды не выполнялись.")
     rows = store.director_records(owner)

@@ -126,6 +126,14 @@ def decision(store,area,role,packet,guard):
     budget=limits()
     if not budget or not token:
         return "off",None
+    def credit():
+        global USED
+        with store._db_lock,store.db:
+            added=store.db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)",("senior:"+key,"queued"))
+            if added.rowcount:
+                store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",("council:last-model",model))
+        USED=model
+        processes.audit_status("queued")
     if not guard() or store.is_paused():
         return "deferred",None
     with store._db_lock,store.db:
@@ -133,7 +141,12 @@ def decision(store,area,role,packet,guard):
         if row:
             cached=json.loads(row[0])
             if cached.get("state")=="done":
-                return "done",checked(area,cached["note"])
+                note=checked(area,cached["note"])
+                if not guard() or store.is_paused():
+                    return "deferred",None
+                if expert:
+                    credit()
+                return "done",note
             # Older builds discarded responses received during a pause.
             # Recovery must not charge again or spin on a permanent "stale".
             if cached.get("state")=="closed" and cached.get("code")=="stale":
@@ -216,11 +229,9 @@ def decision(store,area,role,packet,guard):
              usage[0] if usage else "-",usage[1] if usage else "-")
     if expert:
         if code=="done":
-            USED=MODEL
-            with store._db_lock,store.db:
-                store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",("senior:"+key,"queued"))
-                store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",("council:last-model",MODEL))
-        processes.audit_status("queued" if code=="done" else code)
+            credit()
+        else:
+            processes.audit_status(code)
     return code,note
 
 

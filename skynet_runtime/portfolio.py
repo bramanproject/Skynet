@@ -58,7 +58,7 @@ def challenge(seed):
             estimate = {j:max(1,round(v*rng.uniform(.75,1.25))) for j,v in actual.items()}
             rule = bench.forecast(graph,estimate,slots)
             for metrics,policy in ((before,"FIFO"),(after,rule)):
-                total, completion = bench.simulate(graph,actual,slots,policy)
+                total, completion = bench.simulate(graph,actual,slots,policy,estimates=estimate)
                 metrics[0] += total
                 metrics[1] += completion
             tests += 1
@@ -88,10 +88,14 @@ def observe(kind,store,settings,owner,now):
     if kind == "prospects":
         if not market.enabled(settings):
             return None
-        data = ideas.evaluate(store,settings,now)
+        # Health is monitored separately. Only the exact set of eligible
+        # drafts can change this test's outcome (or the day for the fixture).
+        if any(state.get("status")=="running" and 0<=int(now.timestamp())-state.get("attempt",0)<300
+               for f in market.enabled(settings) if f in ideas.PROJECT_FEEDS
+               for state in [store.market_state(f)]):
+            return None
         current = desk_loop.projects(store,settings,owner,now)
-        return [day, data["projects"], data["contracts"], data["project_health"],
-                mission.plan_version(current).hex()]
+        return [day, mission.plan_version(current).hex()]
     if kind == "delivery":
         return [day, sales.VERSION]
     if kind == "cadence":
@@ -99,12 +103,14 @@ def observe(kind,store,settings,owner,now):
     raise ValueError
 
 
-def work(kind,store,settings,owner,now):
+def work(kind,store,settings,owner,now,expected=None):
     seed = now.date().toordinal()
     if kind == "dispatch":
         return challenge(seed)
     if kind == "prospects":
         current = desk_loop.projects(store,settings,owner,now)
+        if expected is not None and mission.plan_version(current).hex()!=expected:
+            return None
         if current:
             valid = 0
             for number,row,offer in current.values():
@@ -170,9 +176,14 @@ def cycle(store, settings, owner, revision, plan, guard):
                 status[kind] = identity
                 continue
             with processes.track(kind) as event:
-                result = work(kind,store,settings,owner,now)
+                args=(inputs[1],) if kind=="prospects" else ()
+                result = work(kind,store,settings,owner,now,*args)
+                if result is None:
+                    event["status"]="deferred"
+                    continue
                 event["checks"] = result["checks"]
-                with store._db_lock:
+                with store._db_lock, store.db:
+                    store.db.execute("BEGIN IMMEDIATE")
                     if not guard() or inputs != observe(kind,store,settings,owner,clock()):
                         event["status"]="deferred"
                         continue

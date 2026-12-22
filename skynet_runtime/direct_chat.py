@@ -88,7 +88,7 @@ def ask(store, settings, job):
     messages[0]["content"] += "\n" + "\n".join(plan)
     if task in ("срочно","обычно","позже"):
         messages[0]["content"] += ("\nПоручение владельца. Приоритет — "+task+
-            ". Если без критического решения владельца нельзя продолжить, начни с [OWNER_DECISION] и задай один вопрос с вариантами. Иначе предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
+            ". Если без критического решения владельца нельзя продолжить, начни с [OWNER_DECISION] и задай один вопрос в формате Вопрос? | Вариант А | Вариант Б. Каждый вариант до 50 символов. Без запросов пароля или согласования платежа. Иначе предложи цель, последовательность действий и проверяемый результат. Укажи зависимость или риск. Не выдавай предложение за выполненное действие. Согласование отдельное.")
     from .director_core import code_question
     query = code_question(" ".join(question.casefold().replace("ё","е").strip(" «»?!.,").split()))
     technical = query is not None or re.search(r"\.py\b|github|гитхаб|railway|своем коде|твой код|работает код|сво[йюего]+ код|исходник|модул[ьяеи]",question,re.I)
@@ -180,10 +180,12 @@ def ask(store, settings, job):
         if snapshot != latest:
             _, current_facts = latest
             return "План изменился во время ответа. Предыдущий разбор отменён.\n" + "\n".join(current_facts)
+        from .reply_review import check
+        checked=check(store,owner,answer)
         if leak:
-            return with_receipt(fallback or safe_reply(answer))
-        if mission.obsolete(answer):
-            return mission.introduction(plan)
+            return with_receipt(fallback or checked)
+        if checked!=answer:
+            return checked
         if technical:
             if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
                 return with_receipt("Сверка с установленной версией\n"+evidence)
@@ -195,10 +197,13 @@ def ask(store, settings, job):
                 query = answer.lstrip()[len("[OWNER_DECISION]"):].strip()[:2500]
                 if not query or SECRET.search(query) or CONTACT.search(query):
                     query = "Какой вариант решения выбрать? Уточни задачу без секретов и контактов."
+                from .reply_review import format_question
+                query=format_question(query)
                 sent = put(store, "deepseek-"+str(job["id"]), "question",
                            "Разбор поручения № "+str(job["id"]), query, "DeepSeek")
-                return ("Разбор приостановлен. "+("Вопрос в очереди доставки на карту." if sent else
-                        "Карта недоступна. Отправь уточнённую задачу.")+"\n"+query)
+                return ("Разбор приостановлен. "+("Подробности в очереди карты." if sent else
+                        "Карта недоступна.")+"\n"+query[:1400]+
+                        "\nВыбери кнопкой. Выбор сохраняется локально и ничего не разрешает.")
             header = (f"Разбор поручения #{job['id']} · {task}\n"
                       f"Чтобы добавить в приватный план GitHub, отправь /approve {job['id']} краткое название. "
                       "В план попадут название, приоритет и служебные поля.\n\n")

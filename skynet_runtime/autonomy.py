@@ -265,8 +265,10 @@ def execute(store, owner, revision, name, task):
             event.update(status="done" if code=="done" else "blocked",checks=count)
             return code,count
     if name in ("classifier","media"):
-        dev_engine.run(store,owner,name,revision)
-        return ("done" if guard() else "stale"),36 if name=="media" else 2
+        checks=dev_engine.run(store,owner,name,revision)
+        if not checks or not guard():
+            return "stale",0
+        return "done",checks
     with processes.track(name) as event:
         code="done"
         follow = name in ("submit_controls","verify_controls","report_controls")

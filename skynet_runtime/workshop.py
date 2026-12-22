@@ -68,6 +68,10 @@ class _FeedSnapshot:
             self.feeds[feed] = self.store.market_state(feed)
         return self.feeds[feed]
 
+    def fingerprint(self):
+        raw=json.dumps(self.feeds,sort_keys=True,separators=(",",":"))
+        return [sorted(self.feeds),hashlib.sha256(raw.encode()).hexdigest()]
+
     def current(self):
         # Called under BEGIN IMMEDIATE so a second writer cannot race the save.
         return all(self.store.market_state(k) == v for k, v in self.feeds.items())
@@ -151,6 +155,7 @@ def tick(store,settings,owner):
             store.db.execute("BEGIN IMMEDIATE")
             if store.is_paused() or state(store,owner)!=before:
                 return
+            result["feed_stamp"]=snapshot.fingerprint()
             if not snapshot.current():
                 if not attempt:
                     continue

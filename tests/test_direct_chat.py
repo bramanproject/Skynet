@@ -243,7 +243,7 @@ class Chat(unittest.TestCase):
                              {"list_files","module_outline","work_status","read_file","audit_sources"})
             self.store.finish_job(job["id"],result,job["lease_generation"],{42})
             self.bot.deliver_one()
-            self.bot.send.assert_called_with(42,"ответ")
+            self.bot.send.assert_called_with(42,"ответ",review_job=job["id"])
         self.assertEqual(self.store.status()["calls_today"],2)
 
     def tool_reply(self,*names):
@@ -279,7 +279,7 @@ class Chat(unittest.TestCase):
         self.assertNotIn("hidden-data", system)
         self.store.finish_job(job["id"], result, job["lease_generation"], {42})
         self.bot.deliver_one()
-        self.bot.send.assert_called_with(42, result)
+        self.bot.send.assert_called_with(42, result,review_job=job["id"])
         self.assertIsNone(self.store.next_job())
 
     def test_owner_analysis_survives_long_receipt(self):
@@ -614,7 +614,7 @@ class Chat(unittest.TestCase):
         self.store.finish_job(job["id"],result,job["lease_generation"],{42})
         self.assertAlmostEqual(self.store.dialogue_metrics(42)[0]["estimated_usd"],.00069)
         self.bot.deliver_one()
-        self.bot.send.assert_called_with(42,result)
+        self.bot.send.assert_called_with(42,result,review_job=job["id"])
 
     def test_untrusted_call_and_traversal(self):
         self.send("/ai on")

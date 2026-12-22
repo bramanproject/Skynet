@@ -82,11 +82,14 @@ class TelegramBot:
             raise RuntimeError("Invalid Telegram send result")
         return data
 
-    def send(self, chat_id, text):
-        from .director_core import safe_reply
-        text = safe_reply(str(text))
-        for i in range(0, len(text), 1800):
-            self._api("sendMessage", {"chat_id": chat_id, "text": text[i:i + 1800], "disable_web_page_preview":"true"})
+    def send(self, chat_id, text, *, review_job=None):
+        from . import reply_review
+        text=reply_review.check(self.store,chat_id,str(text))
+        for i in range(0,len(text),1800):
+            payload={"chat_id":chat_id,"text":text[i:i+1800],"disable_web_page_preview":"true"}
+            if review_job and i+1800>=len(text):
+                payload["reply_markup"]=reply_review.keyboard(self.store,chat_id,review_job,text)
+            self._api("sendMessage",payload)
 
     def _product(self, owner, *, desk=False):
         from .workshop import product
@@ -126,6 +129,9 @@ class TelegramBot:
         return job_id
 
     def _handle(self, update):
+        if "callback_query" in update:
+            from .reply_review import handle
+            return handle(self,update["callback_query"])
         msg = update.get("message")
         if not isinstance(msg, dict):
             return
@@ -165,6 +171,11 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        if text.casefold() in ("/processes","/pr"):
+            # Read-only status path, independent of chat model availability.
+            from . import processes, reply_review
+            self.send(user_id,reply_review.status(self.store,user_id)+"\n"+processes.summary(processes.snapshot(self.store,self.s)))
+            return
         from .owner_cycle import telegram as owner_mail
         shortcut = " ".join(text.casefold().replace("ё","е").strip(" .!?,").split())
         decision = None if shortcut in _LOCAL else owner_mail(self.store, self.s, text, message_id)
@@ -648,7 +659,7 @@ class TelegramBot:
             log.warning("Draft cleanup failed type=%s",type(exc).__name__)
         self.offset = self.store.telegram_offset(self.bot_key)
         updates = self._api("getUpdates", {"offset": self.offset, "timeout": 25, "limit": 20,
-                                           "allowed_updates": json.dumps(["message"])}, 35)
+                                           "allowed_updates": json.dumps(["message","callback_query"])}, 35)
         if not isinstance(updates, list) or len(updates)>20 or any(
             not isinstance(u, dict) or type(u.get("update_id")) is not int
             or not 0 <= u["update_id"] < 2**63-1 for u in updates):
@@ -688,7 +699,13 @@ class TelegramBot:
             self.store.settle_notification(item["id"], item["attempts"], permanent=True)
             return True
         try:
-            self.send(item["recipient"], item["message"])
+            with self.store._db_lock:
+                review=self.store.db.execute("""SELECT 1 FROM jobs WHERE id=? AND kind='deepseek_chat'
+                    AND status='done' AND owner_telegram_user_id=? AND NOT EXISTS
+                    (SELECT 1 FROM notification_outbox WHERE job_id=? AND part>?)""",
+                    (item["job_id"],item["recipient"],item["job_id"],item["part"])).fetchone()
+            options={"review_job":item["job_id"]} if review else {}
+            self.send(item["recipient"], item["message"],**options)
         except Exception as exc:
             log.warning("Telegram delivery %s failed: %s", item["id"], type(exc).__name__)
             self.store.settle_notification(item["id"], item["attempts"])

@@ -78,7 +78,10 @@ def respond(store,settings,obj):
         _, _, facts, plan = snapshot
         if obj.get("probe") is True:
             return {"ready":True,"facts":facts}
-        from .dev_queue import handoff, submit
+        from .dev_queue import handoff, submit, private, COMMAND
+        turns=[p for p in turns if isinstance(p,list) and len(p)==2 and not private(p[0])]
+        if private(question) and not COMMAND.fullmatch(question.strip()):
+            return {"answer":"Личная команда. Используй её в Telegram. В модель она не передана.","facts":facts,"source":"director"}
         local = submit(store,question,"Skynet",obj["id"]) or handoff(question,turns)
         if local:
             return {"answer":local,"facts":facts,"source":"director"}

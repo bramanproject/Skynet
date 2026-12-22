@@ -132,7 +132,18 @@ def publish(store,settings,now):
             store.db.execute("BEGIN IMMEDIATE")
             if store.is_paused():
                 return
-            record = _record(state(store, owner), revision)
+            data=state(store,owner)
+            if data.get("feed_stamp"):
+                from .workshop import _FeedSnapshot
+                feeds=_FeedSnapshot(store)
+                for feed in data["feed_stamp"][0]:
+                    observed=feeds.market_state(feed)
+                    if (observed.get("status")=="running" and feed in PROJECT_FEEDS
+                            and 0<=stamp-observed.get("attempt",0)<300):
+                        return
+                if feeds.fingerprint()!=data["feed_stamp"]:
+                    return
+            record = _record(data, revision)
             if record is None:
                 return
             primary_due, mentor_due, primary_at, mentor_at = _due(store, record, stamp)

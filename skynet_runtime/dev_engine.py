@@ -131,15 +131,17 @@ def run(store,owner,kind,revision):
         return
     with processes.track(kind) as result:
         data=media() if kind=="media" else classifier()
-        result["checks"]=len(data)*2 if kind=="media" else 2
-        if not permitted(store,owner) or revision!=pr.installed_revision():
-            result["status"]="deferred"
-            return
         with store._db_lock,store.db:
+            store.db.execute("BEGIN IMMEDIATE")
+            if not permitted(store,owner) or revision!=pr.installed_revision():
+                result["status"]="deferred"
+                return 0
             store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
                 ("experiment:"+kind,json.dumps(dict(sha=revision,result=data))))
+        result["checks"]=len(data)*2 if kind=="media" else 2
     if kind=="media":
         propose(store,owner,data)
+    return result["checks"]
 
 
 def monitor(store,settings):
