@@ -22,12 +22,12 @@ def report(text):
             return float(s.replace(",","."))
         rate=number(fps)
         speech,motion=([number(s) for s in row.split()] for row in (a,b))
-        result=inspect_markers(speech,motion,rate,allow_bad_marker=True)
+        result=inspect_markers(speech,motion,rate,allow_bad_marker=True,rounded_speech=True)
     except ValueError:
         return HELP
     if result.get("needs_precision"):
         return ("Округление или склейка мешают понять, превышает ли плавный сдвиг половину кадра. Нужны более точные "
-                "метки с долями миллисекунды или дополнительные пары между соседними метками.")
+                "метки обеих дорожек или дополнительные пары между соседними метками.")
     if not result["progressive"]:
         return ("Плавный сдвиг больше половины кадра не подтверждён. "
                 "Постоянное смещение и скачки при склейке возможны.")
