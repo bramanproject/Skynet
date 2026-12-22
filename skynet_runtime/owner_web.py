@@ -1,4 +1,5 @@
 """Single owner portal. Never relay browser credentials or accept arbitrary upstreams."""
+import gzip
 import hashlib
 import hmac
 import http.client
@@ -243,7 +244,17 @@ def application(store,settings=None):
                 raw=json.dumps(obj,ensure_ascii=False).encode()
         elif method!="GET" or (path!="/" and path not in FILES) or query:
             return reply(404)
-        status,mime,body=upstream(path+("?"+query if query else ""),raw)
+        # A dropped static GET is safe to repeat once. Never replay a form,
+        # an API request or a model call. Only fixed resource paths qualify.
+        asset=method=="GET" and path in FILES
+        try:
+            status,mime,body=upstream(path+("?"+query if query else ""),raw)
+        except (TimeoutError,ConnectionError,http.client.IncompleteRead):
+            if not asset or not valid_session(sid):
+                raise
+            status,mime,body=upstream(path)
+        if not valid_session(sid):
+            return reply(401)
         if path=="/api/owner":
             if mime!="application/json":
                 return reply(502)
@@ -255,6 +266,10 @@ def application(store,settings=None):
             body=body.replace(b"</header>",'<form method="post" action="/logout"><button>Выйти</button></form></header>'.encode(),1)
         elif mime=="text/html":
             return reply(502)
+        if (asset and status==200 and path.endswith((".js",".css")) and len(body)>1024
+                and "gzip" in (x.strip().lower() for x in environ.get("HTTP_ACCEPT_ENCODING","").split(","))):
+            return reply(status,gzip.compress(body,compresslevel=5),mime,
+                         [("Content-Encoding","gzip"),("Vary","Accept-Encoding")])
         return reply(status,body,mime)
     def app(environ,start_response):
         try:

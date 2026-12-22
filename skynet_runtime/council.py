@@ -171,7 +171,15 @@ def arrange(store,names,graph,states):
     if not set(names)<=set(pending):
         return names
     method=bench.forecast(pending,costs,6)
-    return bench.order(names,pending,costs,method)
+    proposal=bench.order(names,pending,costs,method)
+    if len(names)<=6:
+        return proposal
+    from . import dispatch_lab
+    chosen,proof=dispatch_lab.learn(names,pending,costs,6,proposal)
+    if proof:
+        LOG.info("DispatchSearch v1 options=%d checks=%d adopted=%d before=%s candidate=%s",
+                 proof["trials"],proof["checks"],proof["accepted"],proof["before"],proof["candidate"])
+    return chosen
 
 
 def feedback(store):

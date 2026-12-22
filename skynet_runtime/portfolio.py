@@ -105,8 +105,13 @@ def observe(kind,store,settings,owner,now):
 
 def work(kind,store,settings,owner,now,expected=None):
     seed = now.date().toordinal()
+    from . import frontier
     if kind == "dispatch":
-        return challenge(seed)
+        result=challenge(seed)
+        study=frontier.batches(seed)
+        if study["regressed"]:
+            result["decision"]="FIFO"
+        return dict(result,study=study)
     if kind == "prospects":
         current = desk_loop.projects(store,settings,owner,now)
         if expected is not None and mission.plan_version(current).hex()!=expected:
@@ -148,7 +153,8 @@ def work(kind,store,settings,owner,now,expected=None):
                         result = inspect_markers(speech,motion,rate)
                         errors += result["progressive"] != progressive
                         checks += 1
-        return dict(checks=checks, errors=errors,decision="hold" if errors else "synthetic")
+        return dict(checks=checks, errors=errors,decision="hold" if errors else "synthetic",
+                    study=frontier.markers(seed))
     raise ValueError
 
 
@@ -192,6 +198,8 @@ def cycle(store, settings, owner, revision, plan, guard):
                     save(store,key,stamp=identity,revision=revision,at=processes.now(),day=inputs[0],
                          previous=previous.get("decision"),**result)
                     status[kind] = identity
+                if result.get("study"):
+                    LOG.info("PlanStudy v1 kind=%s stats=%s",kind,result["study"])
                 LOG.info("Portfolio v1 kind=%s decision=%s checks=%d before=%s after=%s verified=%d",
                          kind,result["decision"],result["checks"],result.get("before","-"),
                          result.get("after","-"),result.get("verified",0))

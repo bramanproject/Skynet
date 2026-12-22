@@ -55,7 +55,10 @@ def generate():
 
 
 def inspect_markers(speech, motion, fps):
-    change = drift(speech, motion, fps, "pairs")
+    detail = {}
+    change = drift(speech, motion, fps, "pairs", observation=detail)
+    if detail.get("ambiguous"):
+        return {"drift_frames": None, "progressive": None, "needs_precision": True}
     return {"drift_frames": change, "progressive": abs(change) > 0.5}
 """
     test="""import unittest
@@ -391,8 +394,14 @@ def tick(store,owner,pool,pending,settings=None):
     if settings is not None and selected and guard():
         local=portfolio.cycle(store,settings,owner,revision,current,guard)
     ready_names=ready(graph,states) if guard() else []
-    if ready_names and not pending and TASK in plan:
-        ready_names=council.arrange(store,ready_names,graph,states)
+    if ready_names:
+        # Keep the owner's priorities ahead of any local optimisation.
+        rank=lambda n:owner_plan.RANK[plan[spec[n][0]]["priority"]]
+        ready_names.sort(key=rank)
+        if not pending and TASK in plan and len({rank(n) for n in ready_names})==1:
+            ready_names=council.arrange(store,ready_names,graph,states)
+    if ready_names and not guard():
+        return 1
     for n in ready_names:
         if len(pending)>=6:
             break
@@ -419,7 +428,11 @@ def tick(store,owner,pool,pending,settings=None):
     next_step = (edits.next_work(current,steps,supported) if not syncing and
                  pr.installed_revision()==revision and owner_plan.current() is current and
                  not store.is_paused() and pr.policy(store,owner) else {})
-    VIEW=dict(steps=steps,reason=reason,pr=draft.get("number"),head=draft.get("head","")[:12],
+    from . import frontier
+    findings=frontier.guidance(store,revision,current,local) if local and next_step and guard() else []
+    if findings and next_step.get("action")=="extend":
+        next_step["area"]=findings[0]["area"]
+    VIEW=dict(steps=steps,reason=reason,studies=findings,pr=draft.get("number"),head=draft.get("head","")[:12],
               integrated=installed,follow=follow,next=next_step,unsupported=next_step.get("unsupported",0))
     return wait
 

@@ -58,7 +58,22 @@ def simulate(graph,costs,slots,method,*,estimates=None):
     return now,sum(done.values())
 
 
-def drift(speech,motion,fps,method):
+def _rounded_fit(xs, offsets, fps):
+    """Intersection of slopes consistent with rounding the motion to 1 ms."""
+    lo,hi=-float("inf"),float("inf")
+    interval=fps/1000
+    for i,x in enumerate(xs):
+        for j in range(i):
+            dy=offsets[i]-offsets[j]
+            dx=x-xs[j]
+            lo=max(lo,(dy-interval)/dx)
+            hi=min(hi,(dy+interval)/dx)
+            if lo>hi+1e-10:
+                return None
+    return lo,hi
+
+
+def drift(speech,motion,fps,method,*,observation=None):
     """Estimate change over the entire span in units of nominal frame intervals."""
     if (method not in METHODS[SYNC] or type(fps) not in (int,float) or not 1<=fps<=240
         or len(speech)!=len(motion) or not 9<=len(speech)<=200
@@ -83,6 +98,30 @@ def drift(speech,motion,fps,method):
         # A true ramp also has a measurable within-clip slope. Reject a
         # discontinuity if a pair of constants fits better than that ramp.
         groups=(offsets[:split],offsets[split:])
+        if all(v==round(v) for v in motion):
+            bounds=_rounded_fit(xs,offsets,fps)
+            segments=groups
+            if not bounds and min(map(len,groups))>=3:
+                # A single large marker error must not erase the evidence
+                # on both clips. Discard only an isolated extreme residual.
+                shifts=[y-slope*x for x,y in zip(xs,offsets)]
+                center=median(shifts)
+                errors=sorted((abs(z-center),i) for i,z in enumerate(shifts))
+                worst,k=errors[-1]
+                if worst>max(1.5*fps/1000,.25,2*errors[-2][0]):
+                    filtered=offsets[:k]+offsets[k+1:]
+                    bounds=_rounded_fit(xs[:k]+xs[k+1:],filtered,fps)
+                    cut=split-int(k<split)
+                    segments=filtered[:cut],filtered[cut:]
+            if bounds:
+                if all(max(g)-min(g)<1e-9 for g in segments):
+                    # An edit and a ramp can be identical at integer precision.
+                    # Never infer a precise drift from two constant runs.
+                    if observation is not None:
+                        observation.update(ambiguous=True,bounds=bounds)
+                    return 0.
+                if bounds[0]>.5 or bounds[1]<-.5:
+                    return max(bounds[0],min(slope,bounds[1]))
         jumps=[abs(v-median(g)) for g in groups for v in g]
         line=[y-slope*x for x,y in zip(xs,offsets)]
         center=median(line)

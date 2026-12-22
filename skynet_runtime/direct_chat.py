@@ -186,11 +186,6 @@ def ask(store, settings, job):
             return with_receipt(fallback or checked)
         if checked!=answer:
             return checked
-        if technical:
-            if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
-                return with_receipt("Сверка с установленной версией\n"+evidence)
-            label = "список модулей" if arg=="files" else arg
-            answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
         if task in ("срочно","обычно","позже") and answer.strip():
             if answer.lstrip().startswith("[OWNER_DECISION]"):
                 from .owner_cycle import put
@@ -201,9 +196,15 @@ def ask(store, settings, job):
                 query=format_question(query)
                 sent = put(store, "deepseek-"+str(job["id"]), "question",
                            "Разбор поручения № "+str(job["id"]), query, "DeepSeek")
-                return ("Разбор приостановлен. "+("Подробности в очереди карты." if sent else
+                return owner_plan.ReviewedTask("Разбор приостановлен. "+("Подробности в очереди карты." if sent else
                         "Карта недоступна.")+"\n"+query[:1400]+
-                        "\nВыбери кнопкой. Выбор сохраняется локально и ничего не разрешает.")
+                        "\nВыбери кнопкой. Выбор сохраняется локально и ничего не разрешает.", version)
+        if technical:
+            if re.search(r"не (?:вижу|читаю|получаю|имею доступа)|нет доступа к (?:своему )?коду|не могу (?:читать|открыть|видеть)",answer,re.I):
+                return with_receipt("Сверка с установленной версией\n"+evidence)
+            label = "список модулей" if arg=="files" else arg
+            answer += "\n\nПроверено на сервере · "+label+"\n"+"\n".join(evidence.splitlines()[:2])
+        if task in ("срочно","обычно","позже") and answer.strip():
             header = (f"Разбор поручения #{job['id']} · {task}\n"
                       f"Чтобы добавить в приватный план GitHub, отправь /approve {job['id']} краткое название. "
                       "В план попадут название, приоритет и служебные поля.\n\n")

@@ -171,6 +171,10 @@ class TelegramBot:
                 self.send(chat_id, "Голосовые сообщения пока не подключены. Сейчас можно написать команду обычным текстом.")
             return
 
+        if text.split(None,1)[0].casefold()=="/sync":
+            from .sync_review import report
+            self.send(user_id,report(text))
+            return
         if text.casefold() in ("/processes","/pr"):
             # Read-only status path, independent of chat model availability.
             from . import processes, reply_review
@@ -436,6 +440,7 @@ class TelegramBot:
                 "/ops — все направления · /overview — как дела у компании?\n"
                 "/sales — предложения · /work — заказы · /screening — причины отсева\n"
                 "Для расчёта напиши «Заказ 12000, комиссия 15%, расходы 3200»\n"
+                "/sync — проверить метки речи и движения\n"
                 "/radar — темы RSS · /media — каналы · /post meme — юмор\n"
                 "/diary — семь выпусков · /funnel — результаты канала\n"
                 "/post crm и /post margin — черновики · /channel — проверка канала\n"

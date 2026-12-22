@@ -2,5 +2,8 @@ from skynet_runtime.bench import drift
 
 
 def inspect_markers(speech, motion, fps):
-    change = drift(speech, motion, fps, "pairs")
+    detail = {}
+    change = drift(speech, motion, fps, "pairs", observation=detail)
+    if detail.get("ambiguous"):
+        return {"drift_frames": None, "progressive": None, "needs_precision": True}
     return {"drift_frames": change, "progressive": abs(change) > 0.5}

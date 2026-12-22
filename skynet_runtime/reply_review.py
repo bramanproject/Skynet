@@ -98,6 +98,12 @@ def keyboard(store,owner,jid,body):
     stamp=mission.plan_snapshot(owner_plan.current())[0].hex()
     with store._db_lock,store.db:
         now=int(time.time())
+        if question:
+            row=store.db.execute("SELECT payload FROM jobs WHERE id=? AND owner_telegram_user_id=? AND kind='deepseek_chat'", (jid,owner)).fetchone()
+            expected=json.loads(row[0]).get("reviewed_plan") if row else None
+            if expected and expected!=stamp:
+                choices=(("plan","Сверить с планом"),("later","Отложить"))
+            stamp=expected or stamp
         store.db.execute("DELETE FROM settings WHERE key GLOB 'reply-button:*' AND json_extract(value,'$.until')<?",(now,))
         store.db.execute("INSERT INTO settings VALUES(?,?)",("reply-button:"+token,json.dumps(
             dict(owner=owner,jid=jid,until=now+86400,stamp=stamp,actions=[k for k,_ in choices]))))

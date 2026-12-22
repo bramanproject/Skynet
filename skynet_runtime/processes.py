@@ -164,6 +164,7 @@ def summary(data):
             ("Без обработчика · %d. " % cycle["unsupported"] if cycle.get("unsupported") else "")+
             ("Завершено экспериментов с моделями · %d. " % sum(x["phase"]=="complete" for x in labs))+
             follow_up.get(cycle.get("next",{}).get("action"),info.get(cycle.get("reason"),"Нет готовых шагов."))+" "+
+            "".join(x["label"]+" · "+str(x["cases"])+" контрольных случаев. " for x in cycle.get("studies",[]))+
             (data.get("model") or data.get("requestedModel") or "Советник")+" · "+("выключен" if data["senior"]=="off" else
             "статус "+data["senior"]+", рекомендаций за всё время "+str(data["reviews"]))+
             ". Подробности в «Мониторинге процессов». Чат и фоновые исполнители работают отдельно.")
@@ -177,9 +178,10 @@ def report(store,settings,stop):
             follow=cycle.get("next")
             if follow and d["development"]:
                 steps=cycle["steps"]
-                LOG.info("PlanNext v1 sha=%s action=%s area=%s done=%d total=%d unsupported=%d waiting=%d pr=%s",
+                LOG.info("PlanNext v1 sha=%s action=%s area=%s done=%d total=%d unsupported=%d waiting=%d pr=%s studies=%s",
                          d["sha"],follow["action"],follow["area"],sum(s["state"]=="done" for s in steps),
-                         len(steps),follow["unsupported"],follow["waiting"],cycle.get("pr") or 0)
+                         len(steps),follow["unsupported"],follow["waiting"],cycle.get("pr") or 0,
+                         [(x["topic"],x["seed"],x["example"]) for x in cycle.get("studies",[])])
             LOG.info("ProcessMonitor v1 sha=%s paused=%s development=%s workers=%d/%d active=%s queued=%d leased=%d pilot=%s pr=%s senior=%s reviews=%d",
                      d["sha"],d["paused"],d["development"],d["workers"],d["capacity"],
                      ",".join(x["code"] for x in d["active"]) or "idle", d["queued"],d["leased"],d["pilot"],d["pr"],d["senior"],d["reviews"])
