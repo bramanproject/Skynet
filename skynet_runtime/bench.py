@@ -218,8 +218,26 @@ def _measured_change(speech,motion,fps,xs,offsets,slope,edges,one_bad,observatio
     if limits:
         lo,hi=limits
         width=errors[0][0]+errors[-1][0]
-        lo-=abs(lo)*width
-        hi+=abs(hi)*width
+        lo,hi=lo-abs(lo)*width,hi+abs(hi)*width
+        if one_bad:
+            # One bad speech endpoint changes the measured duration even
+            # after excluding that sample from the slope estimate. In this
+            # case the motion duration is intact. For slope r over span S,
+            # the equivalent change is r * M / (S + 1000*r/fps). This is
+            # monotone in r for positive clock rates. Cover either clock.
+            duration=motion[-1]-motion[0]
+            error=(_tick(motion[0])+_tick(motion[-1]))/2+2e-8
+            low,high=limits
+            if span+low*1000/fps<=0:
+                lo=-float("inf")
+            else:
+                value=low/(span+low*1000/fps)
+                lo=min(lo,value*duration-abs(value)*error)
+            if span+high*1000/fps<=0:
+                hi=float("inf")
+            else:
+                value=high/(span+high*1000/fps)
+                hi=max(hi,value*duration+abs(value)*error)
         if -.5+1e-8<lo<=hi<.5-1e-8:
             return max(lo,min(slope,hi))
     boxes=[(y-e,y+e) for y,(_,e) in zip(offsets,errors)]

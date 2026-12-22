@@ -93,3 +93,24 @@ class TwoClocks(unittest.TestCase):
         r=inspect_markers(x,y,30,allow_bad_marker=True,rounded_speech=True)
         self.assertIsNone(r["progressive"])
         self.assertTrue(r["needs_precision"])
+
+    def test_bad_endpoint_may_belong_to_either_clock(self):
+        for rate,sign,idx,error,delta,track in product(
+                (24,30,60,120,240),(-1,1),(0,-1),(-40,40),(.49,.51,1.3),(0,1)):
+            x=[1200+100*i for i in range(9)]
+            y=[round(t+(.17+sign*delta*i/8)*1000/rate,5) for i,t in enumerate(x)]
+            (x,y)[track][idx]+=error
+            r=inspect_markers(x,y,rate,allow_bad_marker=True,rounded_speech=True)
+            if r["progressive"] is None:
+                self.assertTrue(r["needs_precision"])
+            else:
+                self.assertIs(r["progressive"],delta>.5)
+            if delta==1.3:
+                self.assertTrue(r["progressive"])
+
+    def test_an_outlying_speech_endpoint_cannot_stretch_the_decision_span(self):
+        x=[1200+100*i for i in range(9)]
+        y=[round(t+(.17+.49*i/8)*1000/25,5) for i,t in enumerate(x)]
+        x[-1]+=40
+        result=report("/sync 25\n"+" ".join(map(str,x))+"\n"+" ".join(map(str,y)))
+        self.assertIn("точные",result)
