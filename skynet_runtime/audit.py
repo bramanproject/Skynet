@@ -17,7 +17,7 @@ LOCAL_CHECKS = {
 # Evidence is scoped to the named acceptance check. It conveys no runtime permission.
 EVIDENCE = {1: "inventory.py", 2: "CAPABILITIES.md", 3: "audit.queue_view", 4: "audit.queue_view"}
 # Dependencies reference numbered deliverables, not position in the first sprint.
-NEEDS = {2:(1,), 3:(2,), 4:(3,), 5:(4,), 9:(5,6,7,8), 10:(9,), 61:(3,), 22:(21,),
+NEEDS = {2:(1,), 3:(2,), 4:(3,), 5:(4,), 6:(5,), 7:(5,), 8:(5,), 9:(5,6,7,8), 10:(9,), 61:(3,), 22:(21,),
          23:(22,), 16:(11,), 41:(2,), 42:(41,), 44:(42,43,45,46)}
 ACCEPT = {
     10: "Проверить перезапуск, ошибку и остановку при продолжении работ.",
@@ -40,6 +40,20 @@ AREAS = {61:"sales", 21:"browser", 22:"browser", 23:"browser", 11:"memory",
          16:"ai", 41:"engineer", 42:"engineer", 44:"engineer"}
 
 
+def local_evidence(work):
+    """Report partial progress without treating an exhausted failure as success."""
+    completed = dict(EVIDENCE)
+    if not work or work["remaining"]:
+        return completed
+    completed.update(LOCAL_CHECKS)
+    if work["unique"] is None:
+        completed.pop(61, None)
+    if work["blocked"] or work["held"]:
+        for n in (7, 9, 10):
+            completed.pop(n, None)
+    return completed
+
+
 def queue_view(plan, graph, states, completed=EVIDENCE):
     """Project visible owner tasks, local DAG and audit milestones into one read-only tree."""
     rows = []
@@ -56,7 +70,8 @@ def queue_view(plan, graph, states, completed=EVIDENCE):
                 rows.append(dict(id=key+"/"+code, parent=key, state=states[code],
                                  needs=[graph[d][0]+"/"+d for d in deps]))
         if key == ROOT and task.get("audit") == PLAN["version"]:
-            for n in dict.fromkeys(PLAN["first"] + list(ACCEPT)):
+            sprint = [sub for num in PLAN["first"] for sub in ((6, 7, 8, 9) if num==9 else (num,))]
+            for n in dict.fromkeys(sprint + list(ACCEPT)):
                 missing = [d for d in NEEDS.get(n, ()) if not completed.get(d)]
                 rows.append(dict(id=f"{key}/A{n:03}", parent=key, number=n,
                                  state="done" if completed.get(n) else "waiting" if missing else "ready",

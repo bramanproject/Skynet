@@ -31,6 +31,14 @@ class PlannerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 planner.expand(goals,bad)
 
+    def test_shared_graph_limit_includes_unfinished_root(self):
+        graph={str(i):() for i in range(128)}
+        graph["top"]=tuple(graph)
+        with self.assertRaises(ValueError):
+            planner.expand([planner.Goal("top")],graph)
+        graph["top"]=graph["top"][:-1]
+        self.assertEqual(len(planner.expand([planner.Goal("top")],graph)),128)
+
     def test_ready_priority_cost_and_independent_fallback(self):
         graph = {"a":("prereq",),"b":(),"prereq":()}
         goals = [planner.Goal("a",value=10),planner.Goal("b",value=1)]
@@ -107,6 +115,7 @@ class Production(unittest.TestCase):
             self.assertEqual(result["duplicates"],1)
             self.assertEqual(result["ready"],1)
             self.assertEqual(result["services"],4)
+            self.assertEqual(audit.next_brief(self.plan,{},{},audit.local_evidence(result))["number"],21)
             count=execute.call_count
             self.assertEqual(self.run_work(),result)
             self.assertEqual(execute.call_count,count)
@@ -148,6 +157,10 @@ class Production(unittest.TestCase):
             self.assertEqual(result["unique"],1)
             self.assertEqual(result["ready"],0)
             self.assertTrue(result["blocked"])
+            checks=audit.local_evidence(result)
+            self.assertIn(61,checks)
+            self.assertFalse(set(checks)&{7,9,10})
+            self.assertEqual(audit.next_brief(self.plan,{},{},checks)["number"],7)
             count=bad.call_count
             self.run_work()
             self.assertEqual(count,bad.call_count)

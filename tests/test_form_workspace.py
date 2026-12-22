@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from pilots import form_workspace as forms
@@ -26,3 +28,23 @@ class FixedForms(unittest.TestCase):
             for name,fields,count in (("crm",1,3),("release",3,4)):
                 self.assertEqual(forms.exercise(name),
                                  dict(form=name,fields=fields,controls=count,verified=True))
+
+    def test_replaced_field_stops_before_further_input(self):
+        actions=[]
+        with TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            def call(method,path,data=None):
+                if path=="/execute/sync":
+                    if data["script"]==forms.STRUCTURE:
+                        return [list(row) for row in forms.EXPECTED["release"].items()]
+                    return int("scrollY" in data["script"])
+                if path=="/url":
+                    return (folder/"local.html").as_uri()
+                if path.endswith("/property/value"):
+                    return "Demo" if actions else ""
+                actions.append(path)
+            def element(selector):
+                return selector+"-new" if actions and selector=="#track" else selector
+            with self.assertRaisesRegex(ValueError,"Form changed"):
+                forms.run(call,element,folder,"release")
+            self.assertEqual(actions,["#artist/value"])

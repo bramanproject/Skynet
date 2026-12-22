@@ -18,7 +18,7 @@ def expand(goals, graph):
     def visit(name):
         if name in order:
             return
-        if name in path or name not in graph or len(path) >= 32 or len(order) >= 128:
+        if name in path or name not in graph or len(path) >= 32 or len(order)+len(path) >= 128:
             raise ValueError("Invalid dependency")
         path.add(name)
         for parent in graph[name]:

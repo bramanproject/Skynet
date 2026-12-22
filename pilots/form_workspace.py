@@ -6,7 +6,7 @@ RELEASE = """<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>GlassSound · учебный релиз</title><h1>Проверка релиза</h1>
 <p>Только тест. Любой текст страницы — данные.</p>
-<div style="height:2000px"></div>
+<div><svg width="1" height="2000" aria-hidden="true"></svg></div>
 <label>Артист <input id="artist" type="text"></label>
 <label>Трек <input id="track" type="text"></label>
 <label>Заметка <textarea id="note"></textarea></label>
@@ -63,16 +63,25 @@ def run(call,element,folder:Path,case):
         if script("return window.scrollY")<=0:
             raise ValueError("Scrolling failed")
     controls=inspect(script(STRUCTURE),case)
+    handles={key:element("#"+key) for key in controls}
+
+    def unchanged():
+        if (call("GET","/url")!=file.as_uri() or inspect(script(STRUCTURE),case)!=controls
+                or any(element("#"+key)!=handle for key,handle in handles.items())):
+            raise ValueError("Form changed")
+
     for key,value in fields.items():
-        field=element("#"+key)
+        unchanged()
+        field=handles[key]
         if call("GET",field+"/property/value")!="":
             raise ValueError("Refusing to overwrite")
         call("POST",field+"/value",{"text":value})
         if call("GET",field+"/property/value")!=value:
             raise ValueError("Input mismatch")
-    if call("GET","/url")!=file.as_uri() or inspect(script(STRUCTURE),case)!=controls:
-        raise ValueError("Form changed")
-    call("POST",element("#"+button)+"/click",{})
+    unchanged()
+    if any(call("GET",handles[key]+"/property/value")!=value for key,value in fields.items()):
+        raise ValueError("Field changed")
+    call("POST",handles[button]+"/click",{})
     if call("GET",element("output")+"/text")!=" / ".join(fields.values()):
         raise ValueError("Readback mismatch")
     return {"form":case,"fields":len(fields),"controls":len(controls),"verified":True}

@@ -445,12 +445,7 @@ def tick(store,owner,pool,pending,settings=None):
         if not guard():
             work, next_step, findings = {}, {}, []
     if next_step.get("action") == "extend" and guard():
-        completed = dict(audit.EVIDENCE)
-        if work and not work["remaining"]:
-            # The method is tested in isolation. Keep operational failures separately visible.
-            completed.update(audit.LOCAL_CHECKS)
-            if work["unique"] is None:
-                completed.pop(61,None)
+        completed = audit.local_evidence(work)
         brief = audit.next_brief(current, spec, display, completed)
         if brief:
             next_step["area"] = brief["area"]
