@@ -30,8 +30,42 @@ class FollowThrough(unittest.TestCase):
         self.jobs=[dict(name=n,status="completed",head_sha=self.head,conclusion="success")
                    for n in ("python-tests","container-smoke")]
 
-    def test_receipt_and_restart_with_old_pilot(self):
+    def prepare_build(self, *, controls_installed):
         self.prepare()
+        # Both the scheduler and the proposal guard inspect the build on disk.
+        # Keep their view independent of which tests are in the checkout.
+        root = Path(self.db.path).parent / "build"
+        files = a.generate()
+        if controls_installed:
+            files.update(continuation.generate())
+        for relative, content in files.items():
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content.encode())
+        for module in (a, continuation):
+            location = root / "skynet_runtime" / Path(module.__file__).name
+            handle = patch.object(module, "__file__", str(location))
+            handle.start()
+            self.addCleanup(handle.stop)
+        self.assertTrue(a.integrated())
+        self.assertEqual(continuation.installed(), controls_installed)
+
+    def test_installed_clock_controls_do_not_open_another_draft(self):
+        self.prepare_build(controls_installed=True)
+        with patch.object(pr, "github") as api, ThreadPoolExecutor(max_workers=2) as pool:
+            pending = {}
+            for _ in range(8):
+                a.tick(self.db, 1, pool, pending)
+                wait([future for future, _ in pending.values()])
+            steps = {step["code"]: step for step in a.VIEW["steps"]}
+            self.assertEqual(steps["controls"]["state"], "done")
+            self.assertEqual(steps["controls"]["checks"], 22)
+            self.assertFalse({"submit_controls", "verify_controls", "report_controls"} & steps.keys())
+            self.assertFalse(a.read(self.db, continuation.DRAFT))
+            api.assert_not_called()
+
+    def test_receipt_and_restart_with_old_pilot(self):
+        self.prepare_build(controls_installed=False)
         replies=[dict(ref="refs/heads/"+continuation.BRANCH,object=dict(sha=self.sha)),
                  dict(data=dict(createCommitOnBranch=dict(commit=dict(oid=self.head)))),self.draft]
         checked=[self.draft,dict(workflow_runs=[self.run]),dict(jobs=self.jobs)]
