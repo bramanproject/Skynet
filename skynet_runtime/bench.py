@@ -58,19 +58,51 @@ def simulate(graph,costs,slots,method,*,estimates=None):
     return now,sum(done.values())
 
 
-def _rounded_fit(xs, offsets, fps):
+def _rounded_fit(xs, offsets, fps, *, exclude=None, extremes=None):
     """Intersection of slopes consistent with rounding the motion to 1 ms."""
     lo,hi=-float("inf"),float("inf")
     interval=fps/1000
     for i,x in enumerate(xs):
+        if i==exclude:
+            continue
         for j in range(i):
+            if j==exclude:
+                continue
             dy=offsets[i]-offsets[j]
             dx=x-xs[j]
-            lo=max(lo,(dy-interval)/dx)
-            hi=min(hi,(dy+interval)/dx)
-            if lo>hi+1e-10:
+            low,high=(dy-interval)/dx,(dy+interval)/dx
+            if low>lo:
+                lo=low
+                left=(i,j)
+            if high<hi:
+                hi=high
+                right=(i,j)
+            if lo>hi+1e-8:
+                if extremes is not None:
+                    extremes.update(left,right)
                 return None
+    if extremes is not None:
+        extremes.update(left,right)
     return lo,hi
+
+
+def _clock_range(xs, offsets, fps, fractions, one_bad):
+    """Allow one bad reading without trying all n subsets of n-1 markers."""
+    if fractions:
+        if len(fractions)==1:
+            return _rounded_fit(xs,offsets,fps,exclude=fractions[0])
+        return None
+    candidates=set()
+    bounds=_rounded_fit(xs,offsets,fps,extremes=candidates)
+    if not one_bad:
+        return bounds
+    # Deleting a point can only widen a bound if that point sets it.
+    # An empty interval likewise needs one of the conflicting endpoints.
+    for i in candidates:
+        other=_rounded_fit(xs,offsets,fps,exclude=i)
+        if other:
+            bounds=(min(bounds[0],other[0]),max(bounds[1],other[1])) if bounds else other
+    return bounds
 
 
 def _constant_clips(speech, motion, edges, rounded, one_bad):
@@ -132,43 +164,37 @@ def drift(speech,motion,fps,method,*,observation=None,allow_bad_marker=False):
     cuts=[i for i,dt in enumerate(intervals,1) if dt>gap_limit]
     slope=median((offsets[j]-offsets[i])/(xs[j]-xs[i])
                  for i in range(n) for j in range(i+1,n) if xs[j]-xs[i]>=.15)
+    edges=[0,*cuts,n]
+    fractions=[i for i,v in enumerate(motion) if v!=round(v)]
+    bounds=_clock_range(xs,offsets,fps,fractions,allow_bad_marker)
+    discarded=bool(fractions)
+    if bounds is None and not fractions and not allow_bad_marker and cuts:
+        # Even with a clean clock, one extreme, isolated misread may hide
+        # otherwise consistent evidence. Keep every observed clip.
+        shifts=[y-slope*x for x,y in zip(xs,offsets)]
+        center=median(shifts)
+        errors=sorted((abs(z-center),i) for i,z in enumerate(shifts))
+        worst,k=errors[-1]
+        keep_clip=any(a<=k<b and b-a>=2 for a,b in zip(edges,edges[1:]))
+        if keep_clip and worst>max(2*errors[-2][0],1.5*fps/1000,.25):
+            bounds=_rounded_fit(xs,offsets,fps,exclude=k)
+            discarded=True
+    if bounds:
+        lo,hi=bounds
+        # The median alone can cross the threshold in either direction.
+        # Check the whole interval, even without edits or an apparent alarm.
+        uncertain=any(lo-1e-8<=limit<=hi+1e-8 for limit in (-.5,.5))
+        if uncertain or (cuts and (lo>.5 or hi<-.5) and
+                         _constant_clips(speech,motion,edges,True,
+                                         allow_bad_marker or discarded or len(cuts)>1)):
+            if observation is not None:
+                observation.update(ambiguous=True,bounds=bounds)
+            return 0.
+        return max(lo,min(slope,hi))
+    if abs(abs(slope)-.5)<1e-8:
+        slope=.5 if slope>0 else -.5
     if cuts and abs(slope)>.5:
-        # Each observed clip can have its own constant offset. Combining
-        # clips across a second edit can make a staircase look linear.
-        edges=[0,*cuts,n]
         groups=[offsets[a:b] for a,b in zip(edges,edges[1:])]
-        fractions=[i for i,v in enumerate(motion) if v!=round(v)]
-        if len(fractions)<=1:
-            # One displaced marker may have a fractional timestamp even
-            # when all the other samples came from a millisecond clock.
-            # Exclude it only if the residual independently identifies it.
-            bounds=None if fractions else _rounded_fit(xs,offsets,fps)
-            discarded=False
-            if not bounds:
-                # A single large marker error must not erase the evidence
-                # on both clips. Discard only an isolated extreme residual.
-                shifts=[y-slope*x for x,y in zip(xs,offsets)]
-                center=median(shifts)
-                errors=sorted((abs(z-center),i) for i,z in enumerate(shifts))
-                worst,k=errors[-1]
-                # Do not discard the only observation of a clip. A fractional
-                # candidate must also be the largest independent residual.
-                keep_clip=any(a<=k<b and b-a>=2 for a,b in zip(edges,edges[1:]))
-                isolated=fractions==[k] if fractions else worst>2*errors[-2][0]
-                if keep_clip and isolated and worst>max(1.5*fps/1000,.25):
-                    filtered=offsets[:k]+offsets[k+1:]
-                    bounds=_rounded_fit(xs[:k]+xs[k+1:],filtered,fps)
-                    discarded=True
-            if bounds:
-                # The competing step fit may place the error elsewhere.
-                if _constant_clips(speech,motion,edges,True,
-                                   allow_bad_marker or discarded or len(cuts)>1):
-                    # The data do not determine a unique explanation.
-                    if observation is not None:
-                        observation.update(ambiguous=True,bounds=bounds)
-                    return 0.
-                if bounds[0]>.5 or bounds[1]<-.5:
-                    return max(bounds[0],min(slope,bounds[1]))
         # If both explanations fit the observed clips, the unobserved
         # intervals cannot be used to infer progressive movement.
         if _constant_clips(speech,motion,edges,len(fractions)<=1,True):
