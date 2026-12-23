@@ -1,7 +1,7 @@
 """Offline acceptance examples defined independently of the search."""
 import unittest
 
-from pilots.quantity_rule import discover
+from pilots.quantity_rule import Rule, discover, encode, replay
 
 
 # A: loose units, B: cartons, C: units per carton, D: rejects, E: shelf.
@@ -83,3 +83,35 @@ class QuantityRuleTests(unittest.TestCase):
         self.assertEqual(improved.status, "learned")
         self.assertEqual(improved.rule(TRAIN[0][0]), 28)
         self.assertEqual(original(TRAIN[0][0]), 5)
+
+    def test_round_trip_on_new_examples_without_search_or_sample_values(self):
+        from unittest.mock import patch
+        record = encode(discover(TRAIN, CHECK))
+        self.assertEqual(record, "Q1:ABCDE:+A+BC-D")
+        fresh = ((dict(A=7, B=8, C=9, D=5, E=1), 74),
+                 (dict(A=2, B=4, C=3, D=9, E=0), 5))
+        with patch("pilots.quantity_rule._expressions", side_effect=AssertionError):
+            result = replay(record, fresh)
+            self.assertEqual(encode(result), record)
+            self.assertEqual(result.rule(dict(A=0, B=12, C=6, D=2, E=1)), 70)
+            failed = replay(record.replace("-D", "+D"), fresh)
+            self.assertIsNone(failed.rule)
+            with self.assertRaises(ValueError):
+                encode(failed)
+
+    def test_deny_unsupported_previous_operations_even_when_outputs_match(self):
+        rows = tuple((row, 2*row["A"]) for row, _ in TRAIN + CHECK)
+        for terms in (((2, ("A",)),), ((1, ("A",)), (1, ("A",)))):
+            rule = Rule(tuple("ABCDE"), terms)
+            with self.assertRaises(ValueError):
+                discover(rows[:3], rows[3:], previous=rule)
+
+    def test_reject_damaged_records_and_repeated_exam(self):
+        for record in ("Q2:ABCDE:+A+BC-D", "Q1:ABCDE:+A+CB-D", "Q1:ABCDE:+A+A",
+                       "Q1:ABCED:+A", "Q1:ABCDE:+ABCD", "Q1:ABCDE:+Z",
+                       "Q1:ABCDE:+A+BC-D\n", "Q1:ABCDE:+A()", None):
+            with self.assertRaises(ValueError):
+                replay(record, CHECK)
+        repeated = (dict(CHECK[0][0], E=99), 0)
+        with self.assertRaisesRegex(ValueError, "selected columns"):
+            replay("Q1:ABCDE:+A+BC-D", (CHECK[0], repeated))

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from math import prod
 from string import ascii_uppercase
+import re
 
 
 def _schema(row):
@@ -71,6 +72,15 @@ def _samples(batch, minimum, columns=None):
     return columns, result
 
 
+def _check(rule, rows, control, status):
+    used = tuple(k for _, fields in rule.terms for k in fields)
+    if len({tuple(row[k] for k in used) for row, _ in rows}) != len(rows):
+        raise ValueError("Repeated input on selected columns")
+    if not all(rule(row) == target for row, target in control):
+        return Outcome("failed_check")
+    return Outcome(status, rule)
+
+
 def discover(training, control, *, previous=None):
     """Reuse a working rule or require a unique fit before checking unseen rows.
 
@@ -81,13 +91,10 @@ def discover(training, control, *, previous=None):
     _, check = _samples(control, 2, columns)
     rows = train + check
 
-    def distinct(keys):
-        return len({tuple(row[k] for k in keys) for row, _ in rows}) == len(rows)
-
-    if not distinct(columns):
+    if len({tuple(row[k] for k in columns) for row, _ in rows}) != len(rows):
         raise ValueError("Repeated input")
-    if previous is not None and type(previous) is not Rule:
-        raise ValueError("Invalid previous rule")
+    if previous is not None:
+        _validate(previous)
 
     def fits(rule, samples):
         return all(rule._value(row) == target for row, target in samples)
@@ -107,9 +114,56 @@ def discover(training, control, *, previous=None):
         if chosen is None:
             return Outcome("unsupported")
 
-    used = tuple(k for _, fields in chosen.terms for k in fields)
-    if not distinct(used):
-        raise ValueError("Repeated input on selected columns")
-    if not fits(chosen, check):
-        return Outcome("failed_check")
-    return Outcome(status, chosen)
+    return _check(chosen, rows, check, status)
+
+
+def _validate(rule):
+    """Apply the search grammar to reused rules, including hand-built objects."""
+    if (type(rule) is not Rule or type(rule.columns) is not tuple
+            or not 2 <= len(rule.columns) <= 5
+            or any(type(c) is not str or len(c) != 1 or c not in ascii_uppercase
+                   for c in rule.columns)
+            or tuple(sorted(set(rule.columns))) != rule.columns
+            or type(rule.terms) is not tuple or not 1 <= len(rule.terms) <= len(rule.columns)):
+        raise ValueError("Invalid rule")
+    unused = set(rule.columns)
+    prior = ""
+    for term in rule.terms:
+        if type(term) is not tuple or len(term) != 2:
+            raise ValueError("Invalid operation")
+        sign, fields = term
+        if (type(sign) is not int or sign not in (-1, 1)
+                or type(fields) is not tuple or not 1 <= len(fields) <= 3
+                or any(type(k) is not str or k not in unused for k in fields)
+                or tuple(sorted(set(fields))) != fields or fields[0] <= prior):
+            raise ValueError("Invalid factors")
+        prior = fields[0]
+        unused.difference_update(fields)
+
+
+def encode(outcome):
+    """Return a versioned data string only. The caller handles storage."""
+    if type(outcome) is not Outcome or outcome.status not in ("learned", "reuse"):
+        raise ValueError("No successful outcome")
+    rule = outcome.rule
+    _validate(rule)
+    steps = "".join(("+" if sign == 1 else "-") + "".join(fields)
+                    for sign, fields in rule.terms)
+    return "Q1:" + "".join(rule.columns) + ":" + steps
+
+
+def replay(record, control):
+    """Recheck a saved operation sequence without learning from the exam.
+
+    The caller supplies independent labelled rows. No record can attest to
+    its own history. Return no rule on disagreement, never retrain here.
+    """
+    if (type(record) is not str or len(record) > 19
+            or not re.fullmatch(r"Q1:[A-Z]{2,5}:(?:[+-][A-Z]{1,3}){1,5}", record)):
+        raise ValueError("Invalid record")
+    _, columns, steps = record.split(":")
+    rule = Rule(tuple(columns), tuple((1 if sign == "+" else -1, tuple(fields))
+                                      for sign, fields in re.findall(r"([+-])([A-Z]+)", steps)))
+    _validate(rule)
+    _, check = _samples(control, 2, rule.columns)
+    return _check(rule, check, check, "reuse")
