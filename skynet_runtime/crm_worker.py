@@ -1,5 +1,6 @@
 """Owner-only, in-memory checks for small, anonymized CSV snippets."""
 import csv
+import io
 from pathlib import Path
 
 from pilots.crm_audit import audit
@@ -26,8 +27,9 @@ def process(body, *, profile=0):
     else:
         raw = body.encode()
     try:
-        if body.splitlines()[0:1]==["select"] and "\n" in body:
-            raw=select_columns(body.partition("\n")[2].encode())
+        message = io.StringIO(body, newline="")
+        if message.readline().rstrip("\r\n") == "select":
+            raw = select_columns(message.read().encode())
         elif profile:
             from .skill_cycle import normalize
             raw = normalize(raw,profile)
@@ -56,14 +58,14 @@ def process(body, *, profile=0):
 
 def select_columns(raw):
     """Explicit projection only. Unknown columns remain local and are discarded."""
-    import io
     from .skill_cycle import ALIAS
     if len(raw)>16384 or b"\0" in raw:
         raise ValueError
-    text=raw.decode("utf-8-sig")
-    header=text.partition("\n")[0]
+    stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
+    header = stream.readline()
+    stream.seek(0)
     sep, = [s for s in (";",",","\t") if s in header]
-    reader=csv.reader(io.StringIO(text,newline=""),delimiter=sep,strict=True)
+    reader = csv.reader(stream, delimiter=sep, strict=True)
     names=[v.strip().casefold() for v in next(reader,[])]
     fields=[ALIAS.get(v,v) for v in names]
     if (not 2<=len(fields)<=32 or not all(fields) or len(fields)!=len(set(fields))
