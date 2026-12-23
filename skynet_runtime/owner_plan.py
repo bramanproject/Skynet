@@ -112,6 +112,9 @@ def _remember(store, sha, data):
     if store is None:
         _remote = data
         return
+    if main_connected():
+        from .private_agenda import view
+        data = view(store, data)
     stamp = store.now()
     raw = json.dumps(dict(sha=sha, stamp=stamp, data=_projection(data)), ensure_ascii=False)
     _remote = _Plan(data, stamp, False, _save_projection(store, raw))
@@ -186,7 +189,8 @@ def next_line():
 def panel():
     data = current()
     rows = ordered(data, False)
-    lines = ["План владельца · " + (_notice(data) or ("сверен с GitHub" if _remote is not None else "из сборки"))]
+    synced = "main и локальная очередь" if main_connected() else "сверен с GitHub"
+    lines = ["План владельца · " + (_notice(data) or (synced if _remote is not None else "из сборки"))]
     for t in rows[:15]:
         lines.append(f"{PRIORITY_NAMES[t['priority']]} · {STATE[t['status']]} · {t['title']}")
     if len(rows) > 15:
@@ -197,7 +201,7 @@ def panel():
     elif not any(t["status"] in ACTIVE for t in rows):
         lines.append("Нет активных поручений.")
     if main_connected():
-        lines.append("После разбора /approve номер короткое название готовит предложение в приватном PR. План изменится после слияния.")
+        lines.append("После разбора /approve номер короткое название. В публичном репозитории подтверждение хранится только на сервере. В закрытом плане нужен отдельный PR.")
     elif enabled():
         lines.append("После разбора /approve номер короткое название доступно только для закрытого репозитория.")
     else:
@@ -310,7 +314,9 @@ def _existing_approval(store, sha, data, task):
 
 def _private_repo():
     repo = _request("GET", "/repos/" + _REPO)
-    return isinstance(repo, dict) and repo.get("full_name") == _REPO and repo.get("private") is True
+    if not isinstance(repo, dict) or repo.get("full_name") != _REPO or type(repo.get("private")) is not bool:
+        raise ValueError
+    return repo["private"]
 
 
 def _commit(branch, sha, raw, *, store=None, owner=None):
@@ -346,7 +352,13 @@ def _commit(branch, sha, raw, *, store=None, owner=None):
 
 def _publish(task, *, store=None, reviewed_plan=None, owner=None):
     with _LOCK:
-        sha, data = _read()
+        sha, remote = _read()
+        main = main_connected()
+        if main:
+            from . import private_agenda
+            data = private_agenda.view(store, remote)
+        else:
+            data = remote
         existing = _existing_approval(store, sha, data, task)
         if existing:
             return existing
@@ -357,11 +369,16 @@ def _publish(task, *, store=None, reviewed_plan=None, owner=None):
             _remember(store, sha, data)
             return ("План изменился или версия разбора неизвестна. Записи не было. "
                     "Проверь /agenda и заново отправь поручение на разбор.")
-        data = dict(data, tasks=[*data["tasks"], task])
+        if main and not _private_repo():
+            private_agenda.append(store, owner, sha, remote, task, reviewed_plan)
+            _remember(store, sha, remote)
+            return "Поручение добавлено в приватный план на сервере. Запуска и отправки в GitHub не было. /agenda"
+        # A later change of repository visibility must never export local rows.
+        data = dict(remote, tasks=[*remote["tasks"], task])
         raw = json.dumps(checked(data), ensure_ascii=False, indent=2).encode()
         if len(raw)>1000000:
             raise ValueError
-        if os.getenv("RAILWAY_GIT_BRANCH") == "main":
+        if main:
             from .plan_pr import propose
             return propose(store, owner, sha, data, raw)
         if owner is not None and (store.is_paused() or not store.chat_access(owner) or not enabled()):
@@ -380,6 +397,16 @@ def _publish(task, *, store=None, reviewed_plan=None, owner=None):
         return "Поручение добавлено в план GitHub. Выполнение проверяется отдельно. /agenda"
 
 
+def _review(store, owner, n):
+    with store._db_lock:
+        row = store.db.execute("SELECT priority,payload FROM jobs WHERE id=? AND owner_telegram_user_id=? AND kind='deepseek_chat' AND status='done' AND result LIKE ?",
+                               (n,owner,f"Разбор поручения #{n} · %")).fetchone()
+    payload = json.loads(row[1]) if row else {}
+    if not row or row[0] not in (0,10,300) or {0:"срочно",10:"обычно",300:"позже"}[row[0]] != payload.get("owner_task"):
+        return None
+    return {0:"urgent",10:"normal",300:"later"}[row[0]], payload.get("reviewed_plan")
+
+
 def handle(store, settings, owner, text):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError
@@ -393,17 +420,14 @@ def handle(store, settings, owner, text):
     n = int(match[1])
     if store.is_paused() or not store.chat_access(owner):
         return "Диалог выключен или действует пауза."
-    with store._db_lock:
-        row = store.db.execute("SELECT priority,payload FROM jobs WHERE id=? AND owner_telegram_user_id=? AND kind='deepseek_chat' AND status='done' AND result LIKE ?",
-                               (n,owner,f"Разбор поручения #{n} · %")).fetchone()
-    payload = json.loads(row[1]) if row else {}
-    if not row or row[0] not in (0,10,300) or {0:"срочно",10:"обычно",300:"позже"}[row[0]] != payload.get("owner_task"):
+    review = _review(store, owner, n)
+    if not review:
         return "Нужен завершённый разбор поручения. Проверь /tasks."
     if not plan_connected():
         return "Нет подключения к рабочей ветке GitHub."
     try:
         return _publish(dict(id=f"tg-{n}",title=match[2].strip(),source="telegram",section="tg",
-                             priority={0:"urgent",10:"normal",300:"later"}[row[0]],status="planned"),
-                        store=store, reviewed_plan=payload.get("reviewed_plan"), owner=owner)
-    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
+                             priority=review[0],status="planned"),
+                        store=store, reviewed_plan=review[1], owner=owner)
+    except (sqlite3.Error, OSError, http.client.HTTPException, ValueError, TypeError, KeyError, RecursionError):
         return "Запись не подтверждена. Проверь /agenda и повтори с тем же номером."

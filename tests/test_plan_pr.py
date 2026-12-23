@@ -177,12 +177,140 @@ class PlanProposal(unittest.TestCase):
         self.assertIn("не подтверждена", self.approve())
         self.assertEqual(len(self.writes), 3)
 
+    def local(self):
+        from skynet_runtime.private_agenda import KEY
+        row = self.db.db.execute("SELECT value FROM settings WHERE key=?", (KEY,)).fetchone()
+        return json.loads(row[0]) if row else []
+
+    def second(self, reviewed):
+        payload = json.dumps(dict(owner_task="срочно", reviewed_plan=mission.plan_version(reviewed).hex()))
+        with self.db.db:
+            self.db.db.execute("""INSERT INTO jobs(kind,payload,status,created_at,priority,owner_telegram_user_id,result)
+                VALUES('deepseek_chat',?,'done',?,0,42,'Разбор поручения #2 · пример')""",
+                (payload, self.db.now()))
+
+    def test_public_approval_is_local_not_a_job_or_an_action(self):
+        from skynet_runtime import autonomy, owner_cycle, plan_checks, portfolio
+        self.private = False
+        before = self.db.db.execute("SELECT * FROM jobs").fetchall()
+        self.assertIn("на сервере", self.approve())
+        self.assertEqual(self.local(), [dict(id="tg-1", source="telegram", section="tg", priority="normal",
+                                             title="Проверить очередь", status="planned")])
+        self.assertIn("Проверить очередь", owner_cycle.snapshot(self.db, "план"))
+        self.assertNotIn("Проверить очередь", str(mission.plan_facts(plan.current())))
+        self.assertEqual(plan.current()["tasks"], self.local())
+        for select in (autonomy.tasks, plan_checks.eligible, portfolio.select):
+            self.assertEqual(select(plan.current()), {})
+        self.assertEqual(self.db.db.execute("SELECT * FROM jobs").fetchall(), before)
+        self.assertFalse(self.live["tasks"] or self.writes)
+        self.assertNotIn("Проверить очередь", str(plan._request.call_args_list))
+
+    def test_private_entries_survive_restart_without_crossing_branches(self):
+        self.private = False
+        self.assertIn("на сервере", self.approve())
+        self.db.close()
+        self.db = Store(self.db.path)
+        self.addCleanup(self.db.close)
+        plan._remote = None
+        with patch.dict(os.environ, RAILWAY_GIT_BRANCH=plan._BRANCH):
+            plan.restore(self.db)
+            self.assertIsNone(plan._remote)
+        plan.restore(self.db)
+        self.assertTrue(plan.current().cached)
+        self.assertIn("Проверить очередь", plan.panel())
+        plan.refresh(self.db)
+        self.assertEqual(plan.current()["tasks"], self.local())
+        self.assertIn("уже", self.approve())
+        self.assertIn("не совпадает", self.approve("Другой вариант"))
+        self.assertEqual(len(self.local()), 1)
+        self.assertFalse(self.writes)
+
+    def test_prior_review_must_cover_local_rows_and_hidden_remote_fields(self):
+        self.private = False
+        self.second(self.live)
+        self.approve()
+        cmd = "/approve 2 Следующая проверка"
+        self.assertIn("изменился", plan.handle(self.db, self.auth, 42, cmd))
+        with self.db.db:
+            payload = json.dumps(dict(owner_task="срочно", reviewed_plan=mission.plan_version(plan.current()).hex()))
+            self.db.db.execute("UPDATE jobs SET payload=? WHERE id=2", (payload,))
+        self.live["reviews"].append({"id": "unknown"})
+        self.assertIn("изменился", plan.handle(self.db, self.auth, 42, cmd))
+        self.live["reviews"].clear()
+        self.assertIn("на сервере", plan.handle(self.db, self.auth, 42, cmd))
+        self.assertEqual([r["id"] for r in plan.ordered(plan.current())], ["tg-2", "tg-1"])
+        self.assertFalse(self.writes)
+
+    def test_no_local_rows_exported_on_later_private_pr(self):
+        self.private = False
+        self.approve()
+        self.second(plan.current())
+        self.private = True
+        self.assertIn("PR №9", plan.handle(self.db, self.auth, 42, "/approve 2 Ещё один шаг"))
+        self.assertEqual([r["id"] for r in self.next_plan["tasks"]], ["tg-2"])
+        self.assertNotIn("Проверить очередь", str(self.next_plan))
+        self.assertEqual([r["id"] for r in self.local()], ["tg-1"])
+
+    def test_public_approval_requires_verified_access_and_revision(self):
+        self.private = False
+        with patch.dict(os.environ, RAILWAY_GIT_COMMIT_SHA=TOP):
+            self.assertIn("не подтверждена", self.approve())
+        with patch.dict(self.ruleset, bypass_actors=[dict(actor_id=7)]):
+            self.assertIn("не подтверждена", self.approve())
+        for bad in (None, 0, "false"):
+            self.private = bad
+            self.assertIn("не подтверждена", self.approve())
+        self.private = False
+        with patch.object(plan, "_private_repo", side_effect=[False, True]):
+            self.assertIn("не подтверждена", self.approve())
+        self.assertFalse(self.local() or self.writes)
+
+    def test_public_approval_rechecks_review_and_authorization_within_transaction(self):
+        self.private = False
+        def guard():
+            self.db.set_chat_access(42, False)
+            return False
+        with patch.object(plan, "_private_repo", side_effect=guard):
+            self.assertIn("не подтверждена", self.approve())
+        self.db.set_chat_access(42, True)
+        with patch.object(plan, "_review", side_effect=[("normal", mission.plan_version(self.live).hex()), None]):
+            self.assertIn("не подтверждена", self.approve())
+        self.assertFalse(self.local() or self.writes)
+
+    def test_public_approval_does_not_report_success_if_storage_fails(self):
+        self.private = False
+        self.db.db.execute("""CREATE TEMP TRIGGER reject_approval BEFORE INSERT ON settings
+            WHEN NEW.key GLOB 'owner-telegram:*' BEGIN SELECT RAISE(ABORT, 'test'); END""")
+        self.assertIn("не подтверждена", self.approve())
+        self.assertFalse(self.local() or self.live["tasks"] or self.writes)
+        self.db.db.execute("DROP TRIGGER reject_approval")
+        self.assertIn("на сервере", self.approve())
+        self.assertEqual(len(self.local()), 1)
+
+    def test_local_rows_cannot_gain_actions_or_clobber_remote_tasks(self):
+        from skynet_runtime.private_agenda import KEY
+        self.private = False
+        self.approve()
+        first, = self.local()
+        self.live["tasks"] = [dict(first, status="blocked")]
+        self.assertIn("нужно решение", self.approve())
+        self.assertEqual(len(plan.current()["tasks"]), 1)
+        self.live["tasks"][0]["title"] = "Другой вариант"
+        self.assertIn("не подтверждена", self.approve())
+        self.live["tasks"].clear()
+        with self.db.db:
+            self.db.db.execute("UPDATE settings SET value=? WHERE key=?",
+                               (json.dumps([dict(first, operation="restore-check")]), KEY))
+        self.assertIn("не подтверждена", self.approve())
+        self.assertFalse(self.writes)
+
     def test_unprotected_public_paused_or_unreviewed_no_write(self):
         self.protected = False
         self.approve()
-        self.private, self.protected = False, True
-        self.assertIn("приватный", self.approve())
-        self.private = True
+        self.private = False
+        self.assertIn("не подтверждена", self.approve())
+        self.assertFalse(self.local())
+        self.private = self.protected = True
         self.checks.pop()
         self.approve()
         self.checks.append(dict(context="container-smoke", integration_id=15368))
