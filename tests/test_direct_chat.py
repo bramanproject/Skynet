@@ -322,6 +322,8 @@ class Chat(unittest.TestCase):
 
         def request(method, url, body=None):
             if method == "GET":
+                if url == "/repos/" + plan._REPO:
+                    return dict(private=True, full_name=plan._REPO)
                 self.assertTrue(url.endswith("?ref="+repo["sha"]))
                 return json.loads(json.dumps(repo["plan"]))
             self.assertEqual((method, url), ("POST", "/graphql"))
@@ -380,7 +382,8 @@ class Chat(unittest.TestCase):
             self.assertTrue(self.store.finish_job(job["id"], result, job["lease_generation"], {42}))
             with patch.object(plan, "enabled", return_value=True), patch.object(
                     plan, "_read", side_effect=remote_read) as read, patch.object(plan, "_request") as post:
-                post.return_value = {"data": {"createCommitOnBranch": {"commit": {"oid": "b" * 40}}}}
+                post.side_effect = [dict(private=True, full_name=plan._REPO),
+                                    {"data": {"createCommitOnBranch": {"commit": {"oid": "b" * 40}}}}]
                 for change in ("pause", "off"):
                     with self.subTest(change=change):
                         reply = plan.handle(self.store, self.s, 42, cmd)
@@ -392,7 +395,8 @@ class Chat(unittest.TestCase):
                 change = "none"
                 self.assertIn("добавлено", plan.handle(self.store, self.s, 42, cmd))
                 self.assertEqual(read.call_count, 3)
-                post.assert_called_once()
+                self.assertEqual([c.args[:2] for c in post.call_args_list],
+                                 [("GET", "/repos/" + plan._REPO), ("POST", "/graphql")])
                 self.assertEqual(json.loads(post.call_args.args[2])["variables"]["input"]["expectedHeadOid"],
                                  "a" * 40)
                 self.assertEqual(self.conn.request.call_count, 1)

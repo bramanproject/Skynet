@@ -88,6 +88,10 @@ def run(store,area,guard):
         return "done"
     if book.get("phase")=="complete":
         return "done",book["result"]["checks"]
+    from . import owner_plan
+    if owner_plan.main_connected():
+        # A plan migration may reuse completed evidence, never initiate a new model turn.
+        return "off", 0
     methods=bench.METHODS[area]
     for role,split in (("hypothesis",0),("challenge",1)):
         if role in book:

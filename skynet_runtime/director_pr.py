@@ -54,6 +54,15 @@ def write_allowed(store, owner):
 
 
 def github(method,path,data=None):
+    # All existing director writers share this transport. Main plan access
+    # must never re-enable the retired pilot branches.
+    if not owner_plan.enabled():
+        raise PermissionError
+    if method != "GET":
+        repo = owner_plan._request("GET", ROOT)
+        if (repo.get("full_name") != _REPO or repo.get("private") is not True
+                or not owner_plan.enabled()):
+            raise PermissionError
     with closing(http.client.HTTPSConnection("api.github.com",timeout=12)) as c:
         c.request(method,path,json.dumps(data).encode() if data else None,
                   {"Authorization":"Bearer "+os.environ["SKYNET_GITHUB_TOKEN"],"User-Agent":"Skynet-Director",
@@ -83,7 +92,17 @@ def load(store):
     return json.loads(row[0]) if row else {}
 
 
+def pilot_stage(store):
+    # Preserve the old record for rollback without presenting it on another branch.
+    if not owner_plan.enabled():
+        return "отключён"
+    stage = load(store).get("stage")
+    return stage if stage in ("creating", "committed", "opened", "blocked") else "waiting"
+
+
 def pilot(store,owner):
+    if not owner_plan.enabled():
+        return
     state=load(store)
     if state.get("stage") in ("opened","blocked") or not eligible(owner_plan.current()):
         return
@@ -148,7 +167,7 @@ def monitor(store,settings):
                     else:
                         LOG.warning("Director cycle deferred type=%s",type(error).__name__)
             else:
-                mode = "local" if not store.is_paused() and policy(store,owner) and owner_plan.enabled() else "stop"
+                mode = "local" if not store.is_paused() and policy(store,owner) and owner_plan.director_ready() else "stop"
                 LOG.info("DirectorPolicy v1 sha=%s mode=%s",installed_revision(),mode)
         except Exception as error:
             LOG.warning("Director monitor deferred type=%s",type(error).__name__)
