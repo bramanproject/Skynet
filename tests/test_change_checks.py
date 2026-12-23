@@ -49,6 +49,20 @@ class ChangeChecks(unittest.TestCase):
         self.assertEqual(result["dynamic_review"], {"before": (), "after": ((test, 1),)})
         self.assertEqual(result["unlinked"], ("core.py",))
 
+    def test_discovery_import_in_existing_browser_tests(self):
+        root = Path(__file__).resolve().parents[1]
+        helper, consumer = "tests/test_release_form.py", "tests/test_release_tabs.py"
+        before = {path: (root / path).read_text(encoding="utf-8")
+                  for path in (helper, consumer)}
+        after = dict(before)
+        after[helper] += "\n"
+        self.assertEqual(plan(before, after)["checks"][consumer], (helper,))
+
+    def test_short_import_does_not_match_an_unrelated_package(self):
+        helper, consumer = "tests/test_helper.py", "tests/test_use.py"
+        before = {helper: "", consumer: "from vendor.test_helper import item"}
+        self.assertEqual(plan(before, dict(before, **{helper: "pass"}))["ready"], (helper,))
+
     def test_refuse_unknown_waits_or_broken_snapshots(self):
         for bad in (["x.py"], [None], ["tests/test_a.py"] * 2, "tests/test_a.py"):
             with self.assertRaises(ValueError):

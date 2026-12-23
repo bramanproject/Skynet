@@ -1,5 +1,7 @@
 """Audits 5, 9 and 43. Plan regression checks across two Python snapshots."""
-from .package_impact import _module, index_sources
+import ast
+
+from .package_impact import _imports, _module, index_sources
 
 
 def _snapshot(files):
@@ -7,6 +9,17 @@ def _snapshot(files):
         raise ValueError("Expected a source snapshot")
     graph, hints = index_sources(files)
     paths = {_module(path)[0]: path for path in files}
+    # unittest discover -s tests also puts tests/ on the import path.
+    # A test can refer to a sibling by its bare module name.
+    siblings = {name.split(".")[1]: name for name in graph
+                if name.startswith("tests.test_") and name.count(".") == 1}
+    for name, path in paths.items():
+        if path.startswith("tests/"):
+            _, package = _module(path)
+            imports = _imports(ast.walk(ast.parse(files[path])), package)
+            graph[name].extend(siblings[key] for key in imports
+                               if key in siblings and siblings[key] != name)
+
     tests = {}
     for name in graph:
         path = paths[name]
