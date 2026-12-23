@@ -1,6 +1,6 @@
 """Audit 48. Offline diagnostics for one grouping assignment, never an approval."""
 import ast
-from decimal import Decimal
+from fractions import Fraction
 from textwrap import dedent
 
 
@@ -17,11 +17,11 @@ def _second_reader(observations):
         return None
     mismatches = []
     for index, (prior, price, count) in enumerate(cases, 1):
-        # Independent decimal ledger, using repeated additions instead of the parser.
-        balance = Decimal(prior) / 100
+        # Exact repeated additions, independent of the caller’s decimal context.
+        balance = Fraction(prior, 100)
         for _ in range(count):
-            balance += Decimal(price)
-        if observations[index - 1] != int(balance * 100):
+            balance += Fraction(price)
+        if observations[index - 1] != balance * 100:
             mismatches.append(index)
     return tuple(mismatches)
 

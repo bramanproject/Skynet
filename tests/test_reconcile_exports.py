@@ -1,7 +1,7 @@
 import unittest
 
 from pilots.crm_audit import audit
-from pilots.reconcile_exports import learn
+from pilots.reconcile_exports import learn, repair
 
 
 # Labels specify the expected discrepancies only. Neither column positions
@@ -60,3 +60,37 @@ class ReconcileExports(unittest.TestCase):
         self.assertEqual(compare("sku;qty\n001;3\n1;4", "sum;item\n4;1\n3;001"), ())
         self.assertEqual(compare("qty;sku\n0;1", "item;sum\n01;0"),
                          (((1,), (), ("missing_right",)), ((), (1,), ("missing_left",))))
+
+
+class SeparateHoldout(unittest.TestCase):
+    base = (
+        ("code;price;count;note\nA;1.25;1;x", "code;total\nA;1.25", ()),
+        ("code;price;count;note\nB;2;1;y", "code;total\nB;3",
+         (((1,), (1,), ("total",)),)),
+    )
+    failure = ("code;price;count;note\nK;1.50;3;x\nL;2;2;y",
+               "code;total\nK;4.50\nL;4", ())
+
+    def test_reformatting_or_unused_columns_cannot_create_new_evidence(self):
+        for holdout in (
+            ('COUNT;price;note;code\r\n2;02;z;L\r\n3;"1,5";u;K\r\n',
+             "total;code\n4;L\n04.50;K", ()),
+            ("code;price;count;note\nA;1,25;1;other", "code;total\nA;1.25", ()),
+            ("code;price;count;note\nB;2.00;1;x", "total;code\n3;B", self.base[1][2]),
+        ):
+            with self.assertRaisesRegex(ValueError, "separate holdout"):
+                repair(self.base, self.failure, holdout)
+
+    def test_distinct_inputs_with_equal_totals_remain_usable(self):
+        for left in ("K;2.25;2;x\nL;2;2;y", "K;1.50;1;x\nK;1.50;2;x\nL;2;2;y"):
+            flags = (((1, 2), (1,), ("repeat_left",)),) if left.count("K;") == 2 else ()
+            holdout = ("code;price;count;note\n" + left, self.failure[1], flags)
+            compare = repair(self.base, self.failure, holdout)
+            self.assertEqual(compare(*holdout[:2]), flags)
+
+    def test_swapping_sides_keeps_the_same_guard(self):
+        base = tuple((right, left, expected) for left, right, expected in self.base)
+        failure = (self.failure[1], self.failure[0], ())
+        changed = (failure[0], failure[1].replace("1.50", "1,5"), ())
+        with self.assertRaisesRegex(ValueError, "separate holdout"):
+            repair(base, failure, changed)
