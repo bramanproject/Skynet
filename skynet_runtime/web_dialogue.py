@@ -34,7 +34,7 @@ def _snapshot(store, owner):
     build = revision[:12] or "не определена"
     state = workshop.state(store,owner)
     from . import senior, director_pr
-    stage = director_pr.load(store).get("stage","waiting")
+    stage = director_pr.pilot_stage(store)
     facts = ["Railway · "+build, *plan,
              "Пилот PR директора · "+stage,
              "API аудитора · "+("настроен" if senior.limits() else "выключен")]

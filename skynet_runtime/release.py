@@ -20,7 +20,14 @@ MUTATION = """mutation Save($input:CreateCommitOnBranchInput!) {
  createCommitOnBranch(input:$input){commit{oid}} }"""
 
 
+def _source():
+    branch = os.getenv("RAILWAY_GIT_BRANCH")
+    return branch if branch in ("main", _BRANCH) else None
+
+
 def access():
+    if _source() != _BRANCH:
+        return "GitHub · прямой выпуск Linevia отключён. Права записи нет."
     return ("GitHub · подготовка коммита Linevia доступна. Права проверяются при отправке."
             if os.getenv("SKYNET_GITHUB_TOKEN") else
             "GitHub · могу подготовить Linevia. Права записи нет. Доступ этого чата не передаётся боту.")
@@ -50,6 +57,8 @@ def verify_backup(store):
 
 
 def _commit(payload,sha):
+    if _source() != _BRANCH or not sha or installed_revision() != sha:
+        raise PermissionError
     body = {"branch":{"repositoryNameWithOwner":_REPO,"branchName":_BRANCH},
             "expectedHeadOid":sha,"message":{"headline":"Build standalone Linevia CRM from verified template"},
             "fileChanges":{"additions":[{"path":TARGET,"contents":base64.b64encode(payload).decode()}]}}
@@ -83,7 +92,7 @@ def handle(store,settings,owner,phrase):
     if not confirm and phrase not in {"подготовь коммит linevia","собери linevia для github","/release"}:
         return None
     sha = installed_revision()
-    if store.is_paused() or not sha or os.getenv("RAILWAY_GIT_BRANCH")!=_BRANCH:
+    if store.is_paused() or not sha or _source()!=_BRANCH:
         return "Проверь паузу и версию рабочей ветки. Коммит не создан."
     payload = product(store,owner)
     if not payload:
@@ -153,9 +162,20 @@ def branch_report():
 _REF_KEY = "github-ref:v1"
 
 
+def _ref_key(branch):
+    if branch == _BRANCH:
+        return _REF_KEY  # Keep the old cache readable on rollback.
+    if branch == "main":
+        return _REF_KEY + ":main"
+    raise ValueError
+
+
 def _fetch_head():
+    branch = _source()
+    if not branch:
+        raise ValueError
     from urllib.parse import quote
-    ref = "heads/"+_BRANCH
+    ref = "heads/"+branch
     with closing(http.client.HTTPSConnection("api.github.com",timeout=6)) as conn:
         conn.request("GET",f"/repos/{_REPO}/git/ref/"+quote(ref,safe="/"),
                      headers={"Authorization":"Bearer "+os.environ["SKYNET_GITHUB_TOKEN"],
@@ -175,30 +195,37 @@ def _fetch_head():
 
 
 def _ref_state(store):
+    branch = _source()
+    if not branch:
+        return {}
     with store._db_lock:
-        row = store.db.execute("SELECT value FROM settings WHERE key=?",(_REF_KEY,)).fetchone()
+        row = store.db.execute("SELECT value FROM settings WHERE key=?",(_ref_key(branch),)).fetchone()
         return json.loads(row[0]) if row else {}
 
 
 def check_head(store, now, settings=None):
     import logging
     stamp = int(now.timestamp())
-    if not os.getenv("SKYNET_GITHUB_TOKEN") or os.getenv("RAILWAY_GIT_BRANCH")!=_BRANCH:
+    branch = _source()
+    if not os.getenv("SKYNET_GITHUB_TOKEN") or not branch:
         return
+    key = _ref_key(branch)
     with store._db_lock,store.db:
         store.db.execute("BEGIN IMMEDIATE")
         old = _ref_state(store)
         if store.is_paused() or stamp < old.get("at",0)+3600:
             return
         reservation = json.dumps(dict(at=stamp,status="pending"))
-        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",(_REF_KEY,reservation))
+        store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",(key,reservation))
     try:
         status,sha = _fetch_head()
     except (OSError,http.client.HTTPException,ValueError,KeyError,TypeError,RecursionError):
         status,sha = "unverified",None
+    if _source() != branch:
+        return
     with store._db_lock,store.db:
         updated = store.db.execute("UPDATE settings SET value=? WHERE key=? AND value=?",
-                    (json.dumps(dict(at=stamp,status=status,sha=sha)),_REF_KEY,reservation)).rowcount
+                    (json.dumps(dict(at=stamp,status=status,sha=sha)),key,reservation)).rowcount
     if updated:
         if settings is not None:
             from .development import observe_access
@@ -210,6 +237,9 @@ def check_head(store, now, settings=None):
 def ref_summary(store,now=None):
     if not os.getenv("SKYNET_GITHUB_TOKEN"):
         return "GitHub · доступ сервера не настроен."
+    branch = _source()
+    if not branch:
+        return "GitHub · сверка рабочей ветки для этого запуска отключена."
     data = _ref_state(store)
     stamp = int((now or datetime.now(timezone.utc)).timestamp())
     if not data or not 0<=stamp-data["at"]<3900:
@@ -221,4 +251,4 @@ def ref_summary(store,now=None):
     installed = installed_revision()
     relation = ("версия сервера неизвестна" if not installed else
                 "совпадает с сервером" if installed==sha else "отличается от сервера")
-    return f"GitHub · прочитана {_BRANCH} в {when}, HEAD {sha[:12]}, {relation}. Запись не проверялась."
+    return f"GitHub · прочитана {branch} в {when}, HEAD {sha[:12]}, {relation}. Запись не проверялась."

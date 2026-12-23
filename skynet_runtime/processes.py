@@ -98,20 +98,20 @@ def snapshot(store,settings=None):
     from .main import WORKER_COUNT
     with store._db_lock:
         paused=store.is_paused()
-        allowed=bool(settings and len(settings.telegram_allowed_user_ids)==1 and owner_plan.enabled()
+        allowed=bool(settings and len(settings.telegram_allowed_user_ids)==1 and owner_plan.director_ready()
                      and director_pr.policy(store,next(iter(settings.telegram_allowed_user_ids))))
         queued=store.db.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'").fetchone()[0]
         leased=store.db.execute("SELECT COUNT(*) FROM jobs WHERE status='running'").fetchone()[0]
         jobs=[dict(job=r[0],label=NAMES.get(r[1],"Задание очереди"),status=r[2],at=r[3])
               for r in store.db.execute("SELECT id,kind,status,finished_at FROM jobs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 20")
               if r[2] in ("done","failed","dead_letter")]
-        pr=director_pr.load(store)
+        pr=director_pr.load(store) if owner_plan.enabled() else {}
         reviewed=store.db.execute("SELECT count(*) FROM settings WHERE key GLOB 'senior:*' AND value='queued'").fetchone()[0]
         stage=pr.get("stage","waiting")
         if stage not in ("creating","committed","opened","blocked"):
             stage="waiting"
         number=pr.get("number")
-        draft=dev_engine.state(store)
+        draft=dev_engine.state(store) if owner_plan.enabled() else {}
         draft_number=draft.get("number")
         draft_state=draft.get("stage")
         if draft_state not in ("creating","committed","opened"):
@@ -124,6 +124,9 @@ def snapshot(store,settings=None):
     recent.sort(key=lambda x:x["at"],reverse=True)
     workers=sum(t.name.startswith("skynet-worker-") and t.is_alive() for t in threading.enumerate())
     cycle=autonomy.VIEW
+    if not owner_plan.enabled():
+        # Historical draft records stay intact for a rollback to their own branch.
+        cycle = dict(cycle, pr=None, head="")
     from . import council
     labs=[council.snapshot(store,k) for k in council.LABEL]
     quality=autonomy.read(store,"plan:quality")
