@@ -39,11 +39,24 @@ class DecisionExam(unittest.TestCase):
         self.rows[:] = [note(3, "Импорт таблицы только после сверки")]
         self.assertIsNone(self.find("импорт таблицы"))
         self.rows[:] = [note(1, "Не проверять бэкап")]
-        self.assertIsNone(self.find("не проверять резервную копию"))
+        self.assertEqual(self.find("не проверять резервную копию")["id"], 1)
+        self.assertIsNone(self.find("проверять резервную копию"))
+        self.rows[:] = [note(3, "Не проверять резервную копию 07")]
+        self.assertEqual(self.find("не проверять бэкап 07")["id"], 3)
+        self.assertIsNone(self.find("не проверять бэкап"))
+
+    def test_direction_is_not_a_bag_of_words(self):
+        for item in ("макет", "таблицу", "отчёт"):
+            request = f"Перенести {item} из папки 07 в папку 12"
+            self.rows[:] = [note(4, f"Перенести {item} из папки 12 в папку 07")]
+            self.assertIsNone(self.find(request))
+            self.rows[:] = [note(4, request + ".")]
+            self.assertEqual(self.find(request)["id"], 4)
+            self.assertIsNone(self.find(f"Перенести {item} в папку 12"))
 
     def test_score_wrong_references_separately_from_abstentions(self):
         result = compare()
-        self.assertEqual(result["cautious"], dict(total=10, wrong=[], missed=[9]))
+        self.assertEqual(result["cautious"], dict(total=10, wrong=[], missed=[]))
         with patch("pilots.decision_exam.cautious_reference", return_value=None):
             self.assertEqual(compare()["cautious"]["missed"], [5, 6, 7, 9])
         with patch("pilots.decision_exam.cautious_reference", return_value={"id": 99}):

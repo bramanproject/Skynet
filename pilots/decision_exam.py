@@ -4,18 +4,20 @@ import re
 from skynet_runtime.decision_lookup import locate
 
 
-_QUALIFIER = re.compile(r"\b(?:не|нет|ни|без|нельзя|кроме|только|запрещено)\b")
+_QUALIFIER = re.compile(r"\b(?:не|нет|ни|без|нельзя|кроме|только|запрещено|из папки|в папку)\b")
 
 
 def _phrase(text):
-    return " ".join(text.casefold().replace("ё", "е").split()).rstrip(".?!")
+    phrase = " ".join(text.casefold().replace("ё", "е").split()).rstrip(".?!")
+    # Keep word order, negation, identifiers and qualifiers intact.
+    return re.sub(r"\bрезервную копию\b", "бэкап", phrase)
 
 
 def cautious_reference(snapshots, owner, project, query):
     """Filter the existing unique pointer, never choose between competing notes.
 
-    A restricted phrase must match in full. This deliberately sacrifices some
-    recall for qualified requests. It cannot infer scope in arbitrary prose.
+    A qualified phrase or folder route must match in full.
+    This deliberately sacrifices some recall for qualified requests. It cannot infer scope in arbitrary prose.
     """
     if type(snapshots) is not dict:
         return None
