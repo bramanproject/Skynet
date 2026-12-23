@@ -63,8 +63,12 @@ def installed():
 
 def next_work(plan, steps, supported):
     """Expose the next unresolved work to the independent developer, never raw instructions."""
-    from . import agenda, owner_plan
+    from . import agenda, owner_plan, plan_checks
     rows = owner_plan.ordered(plan)
+    # The migration restore drill has its own handler and proof. It must not
+    # displace the next development brief or be counted as completed here.
+    restores = {key for key, row in plan_checks.eligible(plan).items()
+                if row["operation"] == "restore-check"}
     done = {t["id"] for t in owner_plan.visible_tasks(plan) if t["status"] == "done"}
     waiting = missing = 0
     choices = []
@@ -72,7 +76,7 @@ def next_work(plan, steps, supported):
         if "after" in task and (not isinstance(task["after"], str) or task["after"] not in done):
             waiting += 1
             continue
-        if task["id"] not in supported:
+        if task["id"] not in supported and task["id"] not in restores:
             missing += 1
             section = task.get("section")
             if not isinstance(section, str) or section not in agenda.SECTIONS:
