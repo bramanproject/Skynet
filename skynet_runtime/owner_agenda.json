@@ -116,6 +116,16 @@
         "cadence"
       ],
       "next_trial": "clock-edits-v1"
+    },
+    {
+      "id": "migration-54-restore-20261223",
+      "source": "chat",
+      "priority": "direct",
+      "section": "rail",
+      "status": "planned",
+      "title": "Проверка восстановления перед переходом на main",
+      "operation": "restore-check",
+      "check": "Восстановить суточную копию в отдельный временный файл, проверить целостность, внешние ключи и основные таблицы. Подтвердить удаление временного файла без замены рабочей базы."
     }
   ],
   "sections": []
