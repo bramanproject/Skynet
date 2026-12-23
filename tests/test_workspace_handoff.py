@@ -1,4 +1,5 @@
 """Audit 45. Exercise an offline handoff using only Git fixtures created by this test."""
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -7,12 +8,14 @@ import unittest
 from pilots.change_workspace import prepare
 
 
-def git(root, *args, data=None):
+def git(root, *args, data=None, trace=None):
+    # Temporary repositories must be quiescent when their directory is removed.
     return subprocess.run(
         ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=fixture",
-         "-c", "user.email=fixture@example.test", *args],
+         "-c", "user.email=fixture@example.test", "-c", "maintenance.auto=false", *args],
         cwd=root, input=data, capture_output=True, text=True, timeout=10, check=True,
-        env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
+        env={**({"GIT_TRACE2_EVENT": str(trace)} if trace else {}),
+             "PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
              "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_ALLOW_PROTOCOL": ""},
     ).stdout.strip()
 
@@ -108,6 +111,15 @@ class WorkspaceHandoff(unittest.TestCase):
             self.transfer(self.tip)
         self.assertEqual(git(self.reader, "rev-parse", self.ref), other)
         self.assertEqual(git(self.reader, "rev-parse", "HEAD"), self.base)
+
+    def test_fixture_commit_leaves_no_background_maintenance(self):
+        log = self.reader.parent / "commit.trace"
+        git(self.reader, "commit", "--allow-empty", "-m", "probe", trace=log)
+        events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e.get("name") == "commit" for e in events))
+        for event in events:
+            if event["event"] == "child_start":
+                self.assertNotIn("maintenance", event["argv"])
 
     def test_base_race_after_object_transfer_does_not_advance_task(self):
         self.stage(self.tip)
