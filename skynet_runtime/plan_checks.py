@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import os
 import tempfile
 import threading
 from contextlib import closing
@@ -64,11 +65,25 @@ def tick(store,settings,send):
         _LOCK.release()
 
 
+def _route_ready(data):
+    # Local fixtures have no deployment metadata. A deployed branch must
+    # identify its route explicitly, including on restarts and rollbacks.
+    branch = os.getenv("RAILWAY_GIT_BRANCH")
+    if branch is None and "RAILWAY_GIT_COMMIT_SHA" not in os.environ:
+        return True
+    if branch == owner_plan._BRANCH:
+        return (owner_plan.enabled() and getattr(data, "branch", None) == branch)
+    revision = installed_revision()
+    return (branch == "main" and owner_plan.main_connected() and bool(revision)
+            and getattr(data, "branch", None) == branch
+            and getattr(data, "revision", None) == revision)
+
+
 def _tick(store,settings,send):
     data=owner_plan.current()
-    if store.is_paused() or getattr(data,"cached",False):
+    if store.is_paused() or getattr(data,"cached",False) or not _route_ready(data):
         return
-    if owner_plan.enabled() and not getattr(data,"stamp",None):
+    if owner_plan.plan_connected() and not getattr(data,"stamp",None):
         return
     if getattr(data,"stamp",None) and not 0 <= (datetime.now(timezone.utc)-datetime.fromisoformat(data.stamp)).total_seconds()<900:
         return
@@ -100,7 +115,8 @@ def _tick(store,settings,send):
                 with store._db_lock,store.db:
                     store.db.execute("INSERT INTO settings VALUES(?,?)",(k,pending))
             latest=owner_plan.current()
-            if store.is_paused() or getattr(latest,"cached",False) or latest!=data:
+            if (store.is_paused() or getattr(latest,"cached",False) or latest!=data
+                    or not _route_ready(latest)):
                 return
             send(json.loads(pending))
             with store._db_lock,store.db:

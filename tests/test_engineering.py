@@ -50,11 +50,47 @@ class Engineering(unittest.TestCase):
         self.assertEqual(self.conn.request.call_count,2)
 
     def test_no_network_on_pause_missing_key_or_wrong_branch(self):
-        for env in ({"SKYNET_GITHUB_TOKEN":""},{"RAILWAY_GIT_BRANCH":"main"}):
+        for env in ({"SKYNET_GITHUB_TOKEN":""},{"RAILWAY_GIT_BRANCH":"dev"}, {"RAILWAY_GIT_BRANCH":""}):
             with patch.dict(os.environ,env):
                 release.check_head(self.store,NOW)
         self.store.set_paused(True)
         release.check_head(self.store,NOW)
+        self.http.assert_not_called()
+
+
+    def test_main_reads_only_its_own_ref_even_after_rollback(self):
+        release.check_head(self.store, NOW)
+        with patch.dict(os.environ, RAILWAY_GIT_BRANCH="main"):
+            self.assertNotIn(SHA[:12], release.ref_summary(self.store, NOW))
+            self.res.read.return_value = json.dumps({"ref":"refs/heads/main",
+                                                      "object":{"type":"commit","sha":"b"*40}}).encode()
+            release.check_head(self.store, NOW)
+            self.assertEqual(self.conn.request.call_args.args, ("GET", "/repos/bramanproject/Skynet/git/ref/heads/main"))
+            self.assertIn("main", release.ref_summary(self.store, NOW))
+            self.assertIn("b"*12, release.ref_summary(self.store, NOW))
+            release.check_head(self.store, NOW + timedelta(seconds=3599))
+        self.assertIn(SHA[:12], release.ref_summary(self.store, NOW))
+        self.assertEqual(self.conn.request.call_count, 2)
+
+    def test_main_never_accepts_legacy_response(self):
+        with patch.dict(os.environ, RAILWAY_GIT_BRANCH="main"):
+            release.check_head(self.store, NOW)
+            self.assertEqual(release._ref_state(self.store)["status"], "unverified")
+            self.assertNotIn(SHA[:12], release.ref_summary(self.store, NOW))
+
+    def test_nonlegacy_runtime_cannot_write_via_old_transports(self):
+        from skynet_runtime import director_pr as pr, owner_plan
+        for branch in ("main", "dev", "work/other", ""):
+            with self.subTest(branch=branch), patch.dict(os.environ, RAILWAY_GIT_BRANCH=branch):
+                self.assertFalse(pr.write_allowed(self.store, 42))
+                self.assertIn("отключён", release.access())
+                with self.assertRaises(PermissionError):
+                    release._commit(b"test", SHA)
+                with self.assertRaises(ValueError):
+                    owner_plan._commit(release._BRANCH, SHA, b"test")
+                for path in (pr.ROOT+"/git/refs", "/graphql", pr.ROOT+"/pulls"):
+                    with self.assertRaises(PermissionError):
+                        pr.github("POST", path, {})
         self.http.assert_not_called()
 
     def test_no_redirect_no_stale_success_no_leak(self):

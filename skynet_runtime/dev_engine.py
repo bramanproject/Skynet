@@ -3,6 +3,8 @@ import ast
 import base64
 import json
 import logging
+from functools import lru_cache
+from pathlib import Path
 import threading
 from . import director_pr as pr, owner_plan, processes, media_sync, text_lab, senior
 
@@ -77,12 +79,27 @@ def save(store,**data):
         store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",(KEY,json.dumps(data)))
 
 
+@lru_cache(maxsize=1)
+def installed_pilots(revision, stamp):
+    """Recheck a fixed five-file build at each plan sync. No checkout or GitHub."""
+    from . import autonomy, continuation
+    root = Path(__file__).resolve().parents[1]
+    try:
+        expected = {pr.PATH: pr.PATCH, PATH: candidate(media()),
+                    **autonomy.generate(), **continuation.generate()}
+        return len(expected) == 5 and all(
+            (root/path).resolve() == root/path and (root/path).is_file()
+            and (root/path).read_bytes() == source.encode() for path, source in expected.items())
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def permitted(store,owner):
-    return not store.is_paused() and pr.policy(store,owner) and owner_plan.enabled()
+    return not store.is_paused() and pr.policy(store,owner) and owner_plan.director_ready()
 
 
 def propose(store,owner,rows):
-    if state(store) or not pr.write_allowed(store,owner):
+    if not pr.write_allowed(store,owner) or state(store):
         return
     sha=pr.installed_revision()
     if not sha:
@@ -139,7 +156,7 @@ def run(store,owner,kind,revision):
             store.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)",
                 ("experiment:"+kind,json.dumps(dict(sha=revision,result=data))))
         result["checks"]=len(data)*2 if kind=="media" else 2
-    if kind=="media":
+    if kind=="media" and owner_plan.enabled():
         propose(store,owner,data)
     return result["checks"]
 

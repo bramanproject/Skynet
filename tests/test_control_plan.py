@@ -285,6 +285,8 @@ class OwnerQueueIntegration(unittest.TestCase):
 
         def upstream(method, url, body=None):
             methods.append(method)
+            if method == "GET" and url == "/repos/" + plan._REPO:
+                return dict(private=True, full_name=plan._REPO)
             if method == "GET":
                 return self.read(method, url)
             change = json.loads(body)["variables"]["input"]
@@ -300,7 +302,7 @@ class OwnerQueueIntegration(unittest.TestCase):
             result = plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex())
             self.assertIn("уже", result)
             self.assertIn("нужно решение", result)
-            self.assertEqual(methods, ["GET", "POST", "GET"])
+            self.assertEqual(methods, ["GET", "GET", "POST", "GET"])
             self.assertEqual(plan.current()["tasks"][-1]["question"], "Выбор варианта?")
             self.db.close()
             self.open_db()
@@ -314,6 +316,14 @@ class OwnerQueueIntegration(unittest.TestCase):
             self.assertEqual(plan.current()["tasks"][-1]["question"], "Выбор варианта?")
             self.assertEqual(len(plan.current()["tasks"]), 4)
 
+    def test_no_legacy_plan_write_without_exact_private_repo(self):
+        for result in (None, {}, dict(private=1, full_name=plan._REPO),
+                       dict(private=False, full_name=plan._REPO), dict(private=True, full_name="fork/Skynet")):
+            with self.subTest(result=result), patch.object(plan, "_request", return_value=result) as api:
+                with self.assertRaises(ValueError):
+                    plan._commit(plan._BRANCH, self.sha, b"not for publication")
+                api.assert_called_once_with("GET", "/repos/" + plan._REPO)
+
     def test_uncertain_write_requires_fresh_matching_task(self):
         task = dict(id="tg-7", source="telegram", section="tg", priority="urgent",
                     status="planned", title="Сверить план")
@@ -324,14 +334,14 @@ class OwnerQueueIntegration(unittest.TestCase):
                     latest["tasks"].append(dict(task, title="Другое решение"))
                 verify = OSError() if outcome == "unavailable" else latest
                 with patch.object(plan, "_request", side_effect=[
-                        json.loads(json.dumps(self.data)), TimeoutError(), verify]) as api:
+                        json.loads(json.dumps(self.data)), dict(private=True, full_name=plan._REPO), TimeoutError(), verify]) as api:
                     if outcome == "conflict":
                         self.assertIn("не совпадает", plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex()))
                     else:
                         with self.assertRaises(OSError):
                             plan._publish(task, store=self.db, reviewed_plan=mission.plan_version(self.data).hex())
                         self.assertEqual(plan.current()["tasks"], self.data["tasks"])
-                    self.assertEqual([c.args[0] for c in api.call_args_list], ["GET", "POST", "GET"])
+                    self.assertEqual([c.args[0] for c in api.call_args_list], ["GET", "GET", "POST", "GET"])
 
     def cache_record(self):
         return json.loads(self.db.db.execute(
@@ -355,6 +365,8 @@ class OwnerQueueIntegration(unittest.TestCase):
 
         def upstream(method, url, body=None):
             methods.append(method)
+            if method == "GET" and url == "/repos/" + plan._REPO:
+                return dict(private=True, full_name=plan._REPO)
             if method == "GET":
                 if self.sha != previous["sha"]:
                     raise OSError
