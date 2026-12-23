@@ -1,5 +1,11 @@
 # Что такое Skynet
 
+## С чего начать
+
+[Ветки и выпуск](BRANCHES.md) · [Журнал миграции №54](https://github.com/bramanproject/Skynet/issues/54). Соблюдай паузы владельца. Не выпускай `dev` на рабочем сервере и не заменяй рабочую очередь копией из разработки.
+
+Актуальная разработка и редакция аудита находятся в [dev](https://github.com/bramanproject/Skynet/tree/dev). Перед продолжением сверяй [пульт аудита](https://github.com/bramanproject/Skynet/issues/32) и фактический выпуск. Указания о прежних рабочих ветках в датированных записях ниже относятся к истории.
+
 ## 22 декабря 2026 · Весь аудит утверждён, редакция 3
 
 [Оригинал в Word](audits/2026-12-22.docx) · [Полный текст](audits/2026-12-22.md) · [Точка продолжения](AUDIT_PROGRESS.md) · [Журнал подтверждений](skynet_runtime/audit_checkpoint.json) · [PR №35](https://github.com/bramanproject/Skynet/pull/35)
