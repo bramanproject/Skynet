@@ -13,7 +13,7 @@
 
 ## Где текущее состояние
 
-Сначала сверь приватный PR №1 bramanproject/Skynet, ветку reconcile/0.4.0-security-hardening-current, HEAD и проверки. Версию запущенного кода подтверждай отдельно через Railway, сервис skynet-runtime. STATUS.md, DECISIONS.md, HANDOFF.md, SKYNET_ROADMAP.md и NEXT_EXECUTION.md дают контекст. Новая запись приоритетнее исторической. Сквозной план — OWNER_PLAN.md и skynet_runtime/owner_agenda.json. Полный список текущих карточек со связями формируется в FAQ на закрытом сайте при открытии. Не дублируй внутреннюю информацию в публичных каналах.
+Сначала сверь [этап перехода и ветку](BRANCHES.md), видимость репозитория, текущий SHA и проверки. Версию запущенного кода подтверждай отдельно через Railway, сервис skynet-runtime. STATUS.md, DECISIONS.md, HANDOFF.md, SKYNET_ROADMAP.md и NEXT_EXECUTION.md дают контекст. Новая запись приоритетнее исторической. Сквозной план — OWNER_PLAN.md и skynet_runtime/owner_agenda.json. Полный список текущих карточек со связями формируется в FAQ на закрытом сайте при открытии. Не дублируй внутреннюю информацию в публичных каналах.
 
 ## Кто выбирает следующий шаг
 

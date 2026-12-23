@@ -2,9 +2,9 @@
 
 ## 22 декабря 2026 · Весь аудит утверждён, редакция 6
 
-[Оригинал в Word](audits/2026-12-22.docx) · [Полный текст](audits/2026-12-22.md) · [Точка продолжения](AUDIT_PROGRESS.md) · [Журнал подтверждений](skynet_runtime/audit_checkpoint.json) · [Ветка разработки](https://github.com/bramanproject/Skynet/tree/work/audit-integration-56a4cd2)
+[Оригинал в Word](audits/2026-12-22.docx) · [Полный текст](audits/2026-12-22.md) · [Точка продолжения](AUDIT_PROGRESS.md) · [Журнал подтверждений](skynet_runtime/audit_checkpoint.json) · [Ветки и выпуск](BRANCHES.md)
 
-Перед продолжением открыть [пульт](https://github.com/bramanproject/Skynet/issues/32), сверить PR №1, текущую ветку и открытые разработки. На базе выпуска №35 (`56a4cd2b`) объединены разработки №36–39 и №41–42. В этой ветке проверены дополнительные возможности по №13–15, 25–26, 44, 47, 62, 64 и 65. На стенде воспроизведено 32 узких результата. По трём пунктам есть частичные подтверждения. Новая версия требует отдельного выпуска. Сверить ветку, последний успешный CI и текущий SHA Railway перед продолжением.
+Перед продолжением открыть [пульт](https://github.com/bramanproject/Skynet/issues/32), сверить рабочую версию по [этапу перехода](BRANCHES.md), текущую ветку и открытые разработки. На базе выпуска №35 (`56a4cd2b`) объединены разработки №36–39 и №41–42. В этой ветке проверены дополнительные возможности по №13–15, 25–26, 44, 47, 62, 64 и 65. На стенде воспроизведено 32 узких результата. По трём пунктам есть частичные подтверждения. Новая версия требует отдельного выпуска. Сверить ветку, последний успешный CI и текущий SHA Railway перед продолжением.
 
 Пункт №15 проверен на стенде. Команда `/memory skynet итог` отмечает явные противоречия и истёкшие сроки. Сравнение ограничено словарём и одинаковой формулировкой объекта. Обе исходные записи остаются в проекте. Срок задаётся в конце записи как «до ГГГГ-ММ-ДД» включительно по UTC. Автоматического выбора решения нет.
 
@@ -19,7 +19,7 @@
 [Общий приоритет компании](AGENTS.md) — выполнять цели и поручения владельца и планы компании. Skynet объединяет всю компанию и личного помощника. Постоянно развивать доход и собственные технологии параллельно. Продажи — один отдел. [Единая инструкция моделей](skynet_runtime/mission.py) и [очередь](skynet_runtime/owner_agenda.json) действуют независимо от выбранной модели.
 
 ## Canonical source
-The private GitHub repository `bramanproject/Skynet` is the source of truth. The active engineering branch is `reconcile/0.4.0-security-hardening-current`. Do not assume the chat transcript is complete or authoritative.
+Check repository visibility and current SHAs in `bramanproject/Skynet`. Follow [BRANCHES.md](BRANCHES.md) for the active release, queue and development base. Do not assume the chat transcript is complete or authoritative.
 
 ## Start of every work session / new chat
 1. Open `REVIEW_START_HERE.md` for the latest concise snapshot, then this file.
@@ -29,7 +29,7 @@ The private GitHub repository `bramanproject/Skynet` is the source of truth. The
 5. Continue the first incomplete item in `NEXT_EXECUTION.md`; do not ask the owner to restate project context.
 
 ## End of every meaningful work session
-1. Commit the actual code/docs changes to the active branch.
+1. Submit the authorized code and documentation changes through the task PR described in [BRANCHES.md](BRANCHES.md).
 2. Update `STATUS.md` with verified facts only.
 3. Update `HANDOFF.md` with current architecture, blockers, branch, exact HEAD, CI evidence, and owner constraints.
 4. Update `NEXT_EXECUTION.md` with one ordered, actionable next step and deployment gates.

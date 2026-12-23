@@ -24,3 +24,24 @@ class SelectedColumns(unittest.TestCase):
             'select\n\ufeffкод,СУММА,email\nB,"7,50",a@example.test'))
         self.assertIn("Нет суммы — 1",crm_worker.process(
             'select\nПродукт\te-mail\tamount\nA\tx@example.test\t\n'))
+
+    def test_select_line_and_table_can_use_different_endings(self):
+        for command in ("\n", "\r", "\r\n"):
+            for ending in ("\n", "\r", "\r\n"):
+                with self.subTest(command=command, ending=ending):
+                    table = ending.join(("\ufeffКод;Почта;Сумма", "1;a@example.test;5,25",
+                                         "2;A@example.test;0"))
+                    result = crm_worker.process("select" + command + table)
+                    self.assertIn("Повтор адреса — 1, 2", result)
+                    self.assertIn("Проверь сумму — 2", result)
+                    self.assertNotIn("@", result)
+
+    def test_do_not_discard_the_real_header_before_a_later_lf(self):
+        for header in ("wrong", "email;email", "email;amount;extra"):
+            text = "select\r" + header + "\nemail;amount\na@example.test;5"
+            self.assertEqual(crm_worker.process(text), crm_worker.HELP)
+
+    def test_cr_and_quoted_line_break_in_unused_field(self):
+        raw = 'Почта\tСумма\tЗаметка\ra@example.test\t"0,25"\t"x\r\ny;z"\r'
+        self.assertEqual(crm_worker.select_columns(raw.encode()),
+                         b"email;amount\r\na@example.test;0,25\r\n")
