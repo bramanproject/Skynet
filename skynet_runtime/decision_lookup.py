@@ -72,7 +72,8 @@ def locate(snapshots, owner, project, query):
 
 
 # Only matching subjects with an explicit, reviewed polarity form a conflict.
-_ACTIONS = {"включить": ("switch", True), "отключить": ("switch", False),
+_ACTIONS = {"включить": ("switch", True), "не включать": ("switch", False),
+            "отключить": ("switch", False),
             "выключить": ("switch", False), "разрешить": ("allow", True),
             "запретить": ("allow", False)}
 for _verb in ("публиковать", "отправлять", "использовать", "удалять", "запускать", "проверять"):
@@ -103,6 +104,9 @@ def warnings(rows, today, only=None):
         for verb, (action, positive) in _ACTIONS.items():
             if text.startswith(verb+" "):
                 subject = text[len(verb)+1:]
+                # Preserve qualifiers and order. The search token set is too broad here.
+                if action == "проверять":
+                    subject = re.sub(r"^(?:резервную копию|бекап)(?= |$)", "бэкап", subject)
                 groups.setdefault((action, subject), {True: [], False: []})[positive].append(number)
                 break
     for sides in groups.values():

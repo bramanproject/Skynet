@@ -17,15 +17,17 @@ def normalize(raw, profile):
         raise ValueError
     if not profile:
         return raw
-    text = raw.decode("utf-8-sig")
-    head = text.split("\n",1)[0]
+    stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
     sep = ";"
     if profile & DELIMITER:
+        # Use the same CR, LF and CRLF boundaries as the CSV reader.
+        head = stream.readline()
+        stream.seek(0)
         options = [s for s in (";",",","\t") if s in head]
         if len(options)!=1:
             raise ValueError
         sep, = options
-    reader = csv.reader(io.StringIO(text,newline=""), delimiter=sep, strict=True)
+    reader = csv.reader(stream, delimiter=sep, strict=True)
     fields = next(reader,[])
     if profile & RUSSIAN:
         fields = [ALIAS.get(x.strip().casefold(),x.strip().casefold()) for x in fields]
@@ -53,7 +55,10 @@ def cases(seed, holdout):
         for row in rows:
             writer.writerow(row[::-1] if reverse else row)
         yield out.getvalue().encode(), "record;checks\n1;email_repeated\n2;amount_invalid|email_repeated\n3;email_format|amount_missing\n"
-    yield b"email;amount\nok@example.test;77,10", "record;checks\n1;ok\n"
+    # Keep LF in training and exercise a CR-only export on recertification.
+    decimal = (b"email;amount\rcheck@example.test;0,25" if holdout else
+               b"email;amount\nok@example.test;77,10")
+    yield decimal, "record;checks\n1;ok\n"
     for invalid in ("email;email\na;b","email;amount\na;b;c","email,amount\n\"a,b",
                     "email;amount;phone\na;b;c","unknown;amount\na;1","email;amount\na;1\0"):
         yield invalid.encode(),None
