@@ -3,6 +3,9 @@ import urllib.error
 import urllib.request
 
 
+MAX_MODEL_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
 class BudgetExceeded(RuntimeError): pass
 class ModelNotConfigured(RuntimeError): pass
 
@@ -18,7 +21,11 @@ class OpenAICompatibleClient:
         body=json.dumps({"model":self.s.openai_model,"messages":[{"role":"system","content":system},{"role":"user","content":user}],"max_tokens":self.s.max_output_tokens,"temperature":0.2}).encode()
         req=urllib.request.Request(self.s.openai_base_url+"/chat/completions",data=body,headers={"Authorization":"Bearer "+self.s.openai_api_key,"Content-Type":"application/json"},method="POST")
         try:
-            with urllib.request.urlopen(req,timeout=90) as r:data=json.loads(r.read().decode())
+            with urllib.request.urlopen(req,timeout=90) as r:
+                raw = r.read(MAX_MODEL_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_MODEL_RESPONSE_BYTES:
+                    raise RuntimeError("Model API response exceeded the 2 MiB safety limit.")
+                data=json.loads(raw.decode())
         except urllib.error.HTTPError as e: raise RuntimeError(f"Model API HTTP {e.code}: {e.read(1000).decode('utf-8','replace')}") from e
         except (urllib.error.URLError,TimeoutError) as e: raise RuntimeError(f"Model API network error: {e}") from e
         choices=data.get("choices") or []

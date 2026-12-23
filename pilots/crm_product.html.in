@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Linevia · Аудит таблицы</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#15263a;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;padding:28px;margin:auto}
+header,.row,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:32px}header b{letter-spacing:3px;font-size:16px}header b:before{content:"";display:inline-block;background:#15c6a1;width:11px;height:11px;border-radius:3px;margin-right:9px;transform:rotate(45deg)}
+small,summary,p{font-size:14px;color:#536478}h1{font-size:clamp(30px,5vw,45px);letter-spacing:-1.3px;line-height:1.1;margin:0}p{margin:9px 0 19px}
+button,textarea,.upload{font:inherit}button,.upload{padding:11px 16px;display:inline-block;color:#183043;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid #d0dae2;background:white}
+button:focus-visible,textarea:focus-visible,summary:focus-visible,.upload:focus-within{outline:3px solid #268cbb;outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}.upload,.primary{background:#104b4b;color:white;border-color:#104b4b}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+nav{justify-content:flex-start;margin-bottom:12px}
+details,article{border-radius:15px;background:white;border:1px solid #dce3e9;padding:15px 20px}summary{font-weight:600;cursor:pointer;color:#1a4a52}
+textarea{margin:12px 0;width:100%;font:16px/1.4 monospace;padding:10px;border-radius:10px;border:1px solid #b4c2cd;min-height:110px}
+#msg{color:#9f3c1a;margin-top:10px;font-weight:600}#msg:empty{display:none}
+section{background:#112c41;border-radius:19px;color:white;padding:24px;margin:20px 0 16px}
+section small{color:#dce6ef}#source{font-weight:600;letter-spacing:.3px;font-size:14px;color:#82e9d2}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+strong{display:block;line-height:1.25;font-size:36px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}#clear{color:#78e6cc}
+.track{height:7px;background:#375268;border-radius:8px;margin-top:15px;overflow:hidden}.track div{height:100%;background:#66e2c3}
+h2{margin:0;font-size:21px;letter-spacing:-.5px}.filters{font-size:14px;display:flex;gap:8px}.filters button{padding:7px 12px}button[aria-pressed=true]{background:#e0f7f2;border-color:#8cd9c9;color:#0d5750}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px;table-layout:fixed}th,td{text-align:left;padding:10px 5px;border-bottom:1px solid #e4ebef;vertical-align:top}
+th{color:#63768a;font-weight:500}th:first-child{width:12%}th:nth-child(2){width:42%}td:first-child{font-weight:650}
+.warn{color:#974308}.pass{color:#076c57}#note{margin:15px 0 2px}footer{margin:14px 0}footer small{max-width:560px}
+@media(max-width:600px){main{padding:20px 15px}header{margin-bottom:23px}header small{font-size:12px}nav{gap:7px}
+button,.upload{font-size:14px;padding:11px 12px}article,details,section{padding:15px}strong{font-size:28px}section small{font-size:12px}
+table{font-size:13px}th,td{padding:9px 3px}th:first-child{width:10%}th:nth-child(2){width:40%}h2{font-size:19px}}
+@media print{body{background:white}nav,details,footer,.filters,#msg,#end{display:none}main{padding:0}section,section small,#source,#clear{background:white;color:#15263a}section{padding:0}.track{display:none}tr{break-inside:avoid}}
+body{background:#f7f9ff;color:#101e3e;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1230px;padding:0 5%;overflow-wrap:anywhere}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+header{padding:26px 0;border-bottom:1px solid #dce4f5;margin:0}
+.logo,.links,.actions,.privacy{display:flex;gap:12px;align-items:center}
+.logo{font-size:26px;font-weight:750;letter-spacing:-1px}.logo svg,em{color:#254fe9;font-style:normal}
+.links{gap:28px;font-size:15px;font-weight:550}.links a:last-child{border:1px solid #b0bfe2;padding:10px 18px;border-radius:12px}
+.intro{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;padding:54px 0 60px;gap:14px}
+.hero{width:100%;background:radial-gradient(ellipse,#c5ddff 0%,transparent 71%)}
+.tag{font-weight:650;color:#284fbd;margin-bottom:16px}
+h1{font-size:clamp(2.4rem,4.5vw,4rem);letter-spacing:-.052em;line-height:1.06}
+p{font-size:1rem;color:#495a75}.intro p{max-width:485px;font-size:1.14rem;margin:24px 0 28px}
+.actions{flex-wrap:wrap;gap:20px}.actions a{font-weight:600;color:#2042bb}
+.primary,.upload{background:#234ce4;border-color:#234ce4;border-radius:12px;padding:14px 20px}
+button:hover,.upload:hover{box-shadow:0 3px 12px #16347524}.primary:hover,.upload:hover{background:#1539b1}
+.privacy{font-size:14px;color:#50617c;margin-top:17px;gap:7px}
+#how{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;border-block:1px solid #dce4f5;padding:32px 0}
+#how b{font-size:19px;letter-spacing:-.5px}#how p{margin:8px 0}
+#audit{margin:56px auto;padding:clamp(16px,4vw,44px);background:white;border:1px solid #dce4f5;border-radius:24px;box-shadow:0 16px 48px #153f9909}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.2;letter-spacing:-.035em}
+#questions{padding-bottom:60px}#questions h2{margin-bottom:20px}
+details{margin-top:10px}summary{font-size:16px;color:#183357}#results,#batch,#audit,#how,#questions{scroll-margin:16px}
+#speak{margin:12px 8px 0 0;font-size:14px}
+#source{letter-spacing:0}#results article{padding:16px 0;border:0}
+@media(max-width:850px){.intro{grid-template-columns:1fr;padding:38px 0 20px}.hero{max-width:360px;margin:auto}.links a:not(:last-child){display:none}.intro p{margin:16px 0 22px;font-size:1rem}.actions{gap:14px}#how{grid-template-columns:1fr;gap:16px}#audit{margin:32px 0}.logo{font-size:22px}.logo svg{width:28px}.links a:last-child{font-size:14px;padding:8px 12px}header{padding:16px 0}h1{font-size:clamp(1.94rem,9.5vw,3.1rem)}.privacy{font-size:13px}.privacy svg{flex:none}nav button,.upload{padding:11px}.actions button{font-size:16px}.metrics{gap:5px}section{padding:14px}section small{font-size:13px}.filters button{min-height:42px}}
+@media(max-width:480px){.actions>*{width:100%;text-align:center}.hero{max-width:290px}}
+@media print{header,.intro,#how,#questions,#audit>p,#audit>h2,#speak,#voiceInfo{display:none}#audit{margin:0;padding:0;border:0}}
+</style>
+</head>
+<body>
+<main>
+<header id="start"><a class="logo" href="#start"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 5h11v22h24v10H2zM18 5h10v8H18zM18 17h19v6H18z" fill="currentColor"/></svg>Linevia</a>
+<div class="links"><a href="#how">Как это работает</a><a href="#questions">Вопросы</a><a href="#audit">Проверить CSV</a></div></header>
+<div class="intro">
+<div><div class="tag">Для отделов продаж</div>
+<h1>Проверьте сделки<br>до импорта <em>в CRM</em></h1>
+<p>Linevia найдёт повторяющиеся адреса, ошибки в почте и суммах. Скачайте отчёт с номерами строк и подсказками, что исправить.</p>
+<div class="actions"><button class="primary" id="demo">Попробовать на примере</button><a href="#audit">Выбрать свой файл</a></div>
+<div class="privacy"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg>Данные таблицы остаются в браузере</div></div>
+<svg class="hero" viewBox="0 0 540 480" role="img" aria-label="Иллюстрация проверки таблицы с выделенной строкой и отметкой о проверке">
+<defs>
+<linearGradient id="edge" x2=".8" y2=".8"><stop stop-color="#85c5ff"/><stop offset=".57" stop-color="#1848ec"/><stop offset="1" stop-color="#06198d"/></linearGradient>
+<linearGradient id="sheet" x2=".9" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cbdfff"/></linearGradient>
+<linearGradient id="mint" x2=".5" y2="1"><stop stop-color="#caffed"/><stop offset="1" stop-color="#3ce3b0"/></linearGradient>
+<filter id="shadow" x="-50%" y="-50%" width="200%" height="220%"><feGaussianBlur stdDeviation="18"/></filter>
+<pattern id="grid" width="35" height="35" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.4" fill="#749ce4" opacity=".5"/></pattern>
+<path id="slab" d="M51 160Q26 145 52 131L225 40Q244 29 268 41L483 148Q508 161 484 176L307 273Q284 285 260 273Z"/>
+</defs>
+<rect width="540" height="480" fill="url(#grid)"/>
+<use href="#slab" y="150" fill="#2853b3" opacity=".34" filter="url(#shadow)"/>
+<g stroke="#aeceff" stroke-width="1.5"><use href="#slab" y="137" fill="url(#edge)"/><use href="#slab" y="126" fill="url(#edge)"/>
+<use href="#slab" y="80" fill="url(#edge)"/><use href="#slab" y="72" fill="#769eff"/><use href="#slab" y="64" fill="url(#sheet)" opacity=".85"/>
+<use href="#slab" y="12" fill="#83adff"/><use href="#slab" fill="url(#sheet)" stroke="white" stroke-width="3"/></g>
+<g transform="matrix(.81 .409 -.75 .405 243 51)">
+<rect width="285" height="228" rx="16" fill="white"/>
+<rect width="285" height="42" rx="10" fill="#214ff0"/>
+<path stroke="#dce6ff" stroke-width="3" d="M0 87H285M0 133H285M0 180H285M44 42V225M190 42V225"/>
+<rect y="131" width="285" height="47" rx="5" fill="#a5f4d9"/>
+<g stroke="#b1cafa" stroke-width="11" stroke-linecap="round"><path d="M22 64h2m40 0h82m66 0h46M22 107h2m40 0h102m46 0h32M22 201h2m40 0h86m62 0h50"/><path stroke="#0f8066" d="M22 154h2m40 0h82m66 0h38"/><path stroke="#fff" d="M21 20h6m40 0h53m91 0h31"/></g></g>
+<g transform="translate(401 307) rotate(10)"><circle r="70" cy="11" fill="#097869"/><circle r="70" fill="url(#mint)" stroke="#f4fffa" stroke-width="3"/><path d="M-32 2l22 23 42-51" stroke="#0a4854" stroke-linecap="round" stroke-linejoin="round" stroke-width="14" fill="none"/></g>
+</svg></div>
+<div id="how"><div><b>Подготовьте CSV</b><p>Сохраните таблицу из Excel или Google Таблиц. Нужны колонки «Почта» и «Сумма».</p></div>
+<div><b>Сверьте замечания</b><p>Один адрес в двух строках может означать повторную покупку. Решение об объединении остаётся за вами.</p></div>
+<div><b>Исправьте исходник</b><p>В отчёте есть номера строк и рекомендации. После правок запустите проверку ещё раз.</p></div></div>
+<div id="audit">
+<h2>Проверка таблицы</h2>
+<p>До 10 файлов CSV или TSV в UTF-8. В каждом до 500 строк и 1 МБ. Файлы проверяются по отдельности.</p>
+<noscript>Включите JavaScript для проверки.</noscript>
+<nav><label class="upload">Выбрать CSV<input id="file" type="file" multiple accept=".csv,.tsv,.txt,text/csv"></label>
+<button id="again">Открыть пример</button><button id="reset">Очистить</button></nav>
+<article id="batch" hidden>
+<h2 id="batchStatus" aria-live="polite"></h2>
+<ul id="batchList"></ul>
+<button class="primary" id="exportBatch">Скачать общий отчёт CSV</button>
+</article>
+<details id="entry">
+<summary>Вставить таблицу или посмотреть формат</summary>
+<p>Нужны две колонки с заголовками email и amount либо «Почта» и «Сумма». Порядок любой. Остальные колонки пропускаются. Разделитель — точка с запятой, запятая или табуляция. До 500 строк в UTF-8, до 1 МБ. Используйте обезличенные данные.</p>
+<textarea id="paste" placeholder="email;amount&#10;demo@example.test;1500" aria-label="Таблица для проверки" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
+<button class="primary" id="run">Проверить</button>
+</details>
+<div id="msg" role="alert"></div>
+<div id="results" hidden>
+<section aria-live="polite">
+<div id="source"></div>
+<button id="speak">Озвучить по-русски</button>
+<span id="voiceInfo" role="status"></span>
+<div class="metrics">
+<div><small>Строк</small><strong id="total"></strong></div>
+<div><small>Сверить</small><strong id="bad"></strong></div>
+<div><small>Без замечаний*</small><strong id="clear"></strong></div>
+</div>
+<div class="track"><div id="progress"></div></div>
+</section>
+<article>
+<div class="row"><h2>Что проверить</h2>
+<div class="filters"><button id="only" aria-pressed="true">Замечания</button><button id="all" aria-pressed="false">Все</button></div></div>
+<table><thead><tr><th>№</th><th>Проверка</th><th>Действие</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="note"></p>
+</article>
+<footer><button id="download" class="primary">Скачать отчёт CSV</button><small>В отчёте только номера строк, замечания и действия. Нумерация с единицы, без заголовка.</small></footer>
+<small>* Проверяется формат адреса, повтор адреса без учёта регистра и положительная сумма с точностью до копеек. Совпадение адресов может означать разные покупки. Перед объединением сверьте сделки.</small>
+</div>
+<p id="end">Файл обрабатывается в браузере. Сетевых запросов и связи с CRM нет.</p>
+</div>
+<div id="questions"><h2>Вопросы о Linevia</h2>
+<details><summary>Что такое Linevia и кому она подходит?</summary><p>Это тестовая версия инструмента для руководителей продаж и специалистов, которые переносят сделки в CRM. Здесь можно бесплатно проверить выгрузку без регистрации в самой утилите. Подключение к CRM не требуется.</p></details>
+<details><summary>Что происходит с данными?</summary><p>Таблицу обрабатывает ваш браузер. В скачанный отчёт попадают только номера строк, замечания и подсказки. Для знакомства используйте учебный пример. Рабочие данные лучше обезличить.</p></details>
+<details><summary>Что именно проверяется?</summary><p>Программа ищет пустые поля, ошибки формата почты, повторы адресов и суммы без положительного значения или с лишними десятичными знаками. Существование ящика и правильность цены сделки нужно проверить отдельно.</p></details>
+<details><summary>Можно загрузить файл Excel?</summary><p>Сохраните лист как CSV в UTF-8 или вставьте ячейки вместе с заголовками. Файлы XLSX напрямую не поддерживаются.</p></details></div>
+</main>
+<script>
+"use strict";
+const sample=__SAMPLE__;
+const el=id=>document.getElementById(id);
+const invalid="Проверьте заголовки, кавычки и число полей в каждой строке.";
+const max=1024*1024;
+let report=[],only=true,version=0;
+function parse(text,sep){
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'){
+        if(text[i+1]==='"'){cell+='"';i++}
+        else{quoted=false;closed=true}
+      }else cell+=c;
+    }else if(c===sep||c==="\n"){
+      row.push(cell);cell="";closed=false;
+      if(row.length>100)throw Error(invalid);
+      if(c==="\n"){rows.push(row);row=[]}
+      if(rows.length>501)throw Error("Допускается не более 500 строк данных.");
+    }else if(c==='"'&&!cell&&!closed){quoted=true}
+    else if(closed||c==='"'){throw Error(invalid)}
+    else cell+=c;
+  }
+  if(quoted||row.length||cell||rows.length<2)throw Error(invalid);
+  return rows;
+}
+function audit(text){
+  if(!text||text.includes("\0")||new TextEncoder().encode(text).length>max)throw Error("Нужен непустой файл UTF-8 до 1 МБ.");
+  text=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
+  if(!text.endsWith("\n"))text+="\n";
+  const head=text.split("\n",1)[0];
+  const sep=head.includes("\t")?"\t":head.includes(";")?";":",";
+  const rows=parse(text,sep),fields=rows.shift().map(x=>x.trim().toLowerCase());
+  function index(names){
+    const hits=fields.map((s,i)=>names.includes(s)?i:-1).filter(i=>i!==-1);
+    if(hits.length!==1)throw Error("Укажите по одной колонке email и amount либо «Почта» и «Сумма».");
+    return hits[0];
+  }
+  const e=index(["почта","email","e-mail","электронная почта"]),a=index(["сумма","amount","сумма сделки"]);
+  const repeats=new Map();
+  const result=rows.map((row,i)=>{
+    if(row.length!==fields.length)throw Error("Строка № "+(i+1)+". "+invalid);
+    const email=row[e].trim().toLowerCase(),amount=row[a].trim(),issues=[],actions=[];
+    if(email.length>254||!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)){
+      issues.push(email?"Формат почты":"Нет почты");actions.push("Сверить адрес");
+    }else{
+      if(!repeats.has(email))repeats.set(email,[]);
+      repeats.get(email).push(i+1);
+    }
+    if(!/^[0-9]{1,12}([.,][0-9]{1,2})?$/.test(amount)||!/[1-9]/.test(amount)){
+      issues.push(amount?"Неверная сумма":"Нет суммы");actions.push("Сверить сумму");
+    }
+    return {n:i+1,issues,actions};
+  });
+  for(const group of repeats.values())if(group.length>1)for(const n of group){
+    result[n-1].issues.push("Повтор почты");result[n-1].actions.push("Сверить с № "+(n===group[0]?group[1]:group[0]));
+  }
+  return result;
+}
+function display(){
+  el("rows").replaceChildren();
+  el("only").setAttribute("aria-pressed",String(only));el("all").setAttribute("aria-pressed",String(!only));
+  for(const row of report){
+    if(only&&!row.issues.length)continue;
+    const tr=document.createElement("tr");
+    for(const v of [row.n,row.issues.join(" · ")||"Без замечаний",row.actions.join(" · ")||"—"]){
+      const td=document.createElement("td");td.textContent=v;tr.append(td);
+    }
+    tr.children[1].className=row.issues.length?"warn":"pass";el("rows").append(tr);
+  }
+  el("note").textContent=el("rows").children.length?"":"Замечаний нет. Можно посмотреть все строки.";
+}
+let speaking=false;
+function narration(){
+  const bad=report.filter(r=>r.issues.length).length;
+  return "Проверка завершена. Всего строк — "+report.length+". "+
+    (bad?"Требуют внимания — "+bad+". Перед импортом сверьте отмеченные строки.":
+      "По этим проверкам замечаний нет. Сначала попробуйте импорт на копии базы.");
+}
+el("speak").onclick=()=>{
+  const synth=window.speechSynthesis;
+  const voices=synth?synth.getVoices().filter(v=>v.localService && /^ru(-|_|$)/i.test(v.lang)):[];
+  const voice=voices.find(v=>/milena|katya|irina|svetlana|милена|ирина/i.test(v.name))||voices[0];
+  if(!voice){el("voiceInfo").textContent="Локальный русский голос недоступен.";return;}
+  if(speaking)synth.cancel();
+  const line=new SpeechSynthesisUtterance(narration());
+  line.lang="ru-RU";line.voice=voice;line.rate=0.96;
+  speaking=true;el("voiceInfo").textContent=voice.name;
+  line.onend=()=>{speaking=false};
+  line.onerror=()=>{speaking=false;el("voiceInfo").textContent="Не удалось воспроизвести голос."};
+  synth.speak(line);
+};
+function clearResult(){
+  if(speaking){window.speechSynthesis.cancel();speaking=false}
+  el("voiceInfo").textContent="";
+  batch=[];el("batch").hidden=true;el("batchList").replaceChildren();
+  version++;report=[];el("results").hidden=true;el("msg").textContent="";el("rows").replaceChildren();el("file").value="";
+}
+function check(text,source){
+  clearResult();
+  try{
+    report=audit(text);el("source").textContent=source;el("total").textContent=report.length;
+    const flagged=report.filter(r=>r.issues.length).length;
+    el("bad").textContent=flagged;el("clear").textContent=report.length-flagged;
+    el("progress").style.width=(100-100*flagged/report.length)+"%";only=true;display();
+    el("paste").value="";el("entry").open=false;el("results").hidden=false;el("results").scrollIntoView();
+  }catch(err){el("msg").textContent=err.message}
+}
+el("run").onclick=()=>check(el("paste").value,"Вставленная таблица");
+el("demo").onclick=()=>check(sample,"Учебный пример · вымышленные сделки");
+el("reset").onclick=()=>{clearResult();el("paste").value="";el("entry").open=false};
+el("paste").oninput=()=>clearResult();
+let batch=[];
+el("file").onchange=async event=>{
+  const files=Array.from(event.target.files);if(!files.length)return;
+  clearResult();el("paste").value="";const request=version;
+  if(files.length>10){el("msg").textContent="Выберите до 10 файлов.";return}
+  for(const file of files){
+    const number=batch.length+1;
+    if(files.length>1)el("msg").textContent="Проверяем "+number+" из "+files.length;
+    let text;
+    try{
+      if(file.size>max)throw Error();
+      text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    }catch{
+      if(request!==version)return;
+      const error=file.size>max?"Допускается файл до 1 МБ.":"Проверьте кодировку UTF-8.";
+      if(files.length===1){el("msg").textContent=error;return}
+      batch.push({number,error});continue;
+    }
+    if(request!==version)return;
+    if(files.length===1){check(text,"Файл · локальный отчёт");return}
+    try{batch.push({number,rows:audit(text)})}
+    catch(err){batch.push({number,error:err.message})}
+  }
+  el("msg").textContent="";
+  const valid=batch.filter(item=>item.rows);
+  el("batchStatus").textContent="Проверено "+valid.length+" из "+batch.length+" · ошибки чтения "+(batch.length-valid.length);
+  for(const item of batch){
+    const li=document.createElement("li");
+    li.textContent="Файл "+item.number+" · "+(item.error||("строк "+item.rows.length+", сверить "+item.rows.filter(r=>r.issues.length).length));
+    el("batchList").append(li);
+  }
+  el("batch").hidden=false;el("batch").scrollIntoView();
+};
+el("exportBatch").onclick=()=>{
+  if(!batch.length||el("batch").hidden)return;
+  const lines=["Файл;Строка;Проверка;Действие"];
+  for(const item of batch){
+    if(item.error){lines.push(item.number+";;Не проверен;Сверить формат");continue}
+    for(const r of item.rows)lines.push([item.number,r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")].join(";"));
+  }
+  saveCsv(lines,"Linevia-batch.csv");
+};
+el("only").onclick=()=>{only=true;display()};el("all").onclick=()=>{only=false;display()};
+el("download").onclick=()=>{
+  if(!report.length)return;
+  const lines=["Строка;Проверка;Действие",...report.map(r=>[r.n,r.issues.join(" | ")||"Без замечаний",r.actions.join(" | ")||""].join(";"))];
+  saveCsv(lines,"Linevia-audit.csv");
+};
+function saveCsv(lines,filename){
+  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+el("again").onclick=()=>el("demo").click();
+</script>
+</body></html>

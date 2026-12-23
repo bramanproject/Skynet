@@ -1,0 +1,294 @@
+# SKYNET — вход для независимого ревью (18.12.2026)
+
+## 22 декабря 2026 · Весь аудит утверждён, редакция 3
+
+[Оригинал в Word](audits/2026-12-22.docx) · [Полный текст](audits/2026-12-22.md) · [Точка продолжения](AUDIT_PROGRESS.md) · [Журнал подтверждений](skynet_runtime/audit_checkpoint.json) · [PR №35](https://github.com/bramanproject/Skynet/pull/35)
+
+Следующий шаг №44. Выйти за пределы выборки столбцов. В изолированной ветке на задаче сверки двух выгрузок составить функцию из выбора полей, группировки и сравнения. Заранее подготовить независимую пару файлов с повтором, отсутствующей записью, разными итогами и неоднозначным совпадением. Сравнить с текущим обработчиком. Успех требует точного списка расхождений без раскрытия исходных строк и отказа при неоднозначности. Ограничиться разрешёнными операциями, не исполнять произвольный текст. При неудаче сохранить исходный обработчик. Параллельные шаги по направлениям перечислены в журнале.
+
+## 21 декабря 2026 · Миссия владельца
+
+[Общий приоритет компании](AGENTS.md) — выполнять цели и поручения владельца и планы компании. Skynet объединяет всю компанию и личного помощника. Постоянно развивать доход и собственные технологии параллельно. Продажи — один отдел. [Единая инструкция моделей](skynet_runtime/mission.py) и [очередь](skynet_runtime/owner_agenda.json) действуют независимо от выбранной модели.
+
+## 2026-12-19 · Расширение источников и автономная разработка
+
+Проверки tests/test_wwr.py включают выключенный флаг, обязательный регион, контрактный тип, фильтры, ссылки и интеграцию с личными предложениями.
+
+## 2026-12-19 · Постоянная коммерческая цель
+
+Проверить tests/test_sales.py. Снимки изолированы по владельцу, ограничены тремя предложениями, проходят повторную проверку до отображения. Фоновые вызовы модели отключены.
+
+## 2026-12-19 · Восстановление и отбор заказов
+
+Проверить tests/test_checkpoints.py и tests/test_market.py. Восстановление требует совпадения исходного задания и отчёта. Изменение данных и потеря подтверждения не дают права на повторную запись.
+
+## 2026-12-19 · Сверка очереди счетов
+
+Проверки в tests/test_invoice_worker.py. Сценарий Chrome ограничен pilots/invoice_desk.py. Проверить тайм-аут записи, повтор, повреждение одного CSV и отсутствие исходных полей в результате.
+
+## 2026-12-19 · Проверка способов отбора
+
+Начать с tests/test_skill_lab.py. Проверить ложноположительные решения, обработку сбоя одной ленты и исключение будущих оценок из прогноза. Готовность к сравнению не означает разрешение менять сортировку. [Методика](research/AUTONOMY_2026-12-19.md)
+
+## 2026-12-19 · Самостоятельность и проверка навыков
+
+Начать с tests/test_learning.py. Проверить защиту решений владельца, дедупликацию по домену и остановку только затронутой ленты. [Этапы и границы](research/AUTONOMY_2026-12-19.md)
+
+## 2026-12-19 · Проверка источников и первый продукт
+
+Версия b1acdb2 прошла 292 проверки на GitHub, включая загрузку и скачивание CSV в Chrome. Выпуск на Railway подтверждён. На первой проверке Dev Remotely обе подборки пусты. Добавлен независимый источник контрактов Himalayas для RU с фильтром срока, часов и тем. Сверить фактический статус по Project feed=him в Railway. Контрактные вакансии учитывать отдельно от заказов клиентов. Браузер проверяет продукт в GitHub, на сервере доступ к аккаунтам не предоставлен.
+
+Railway 3f81636 · FL.ru и Weblancer отказали в доступе, сбор там остановлен. Не сбрасывать запрет и не обходить проверки. Dev Remotely вернул корректную пустую выборку фриланса. В очереди /work предусмотрен дополнительный поиск контрактов. Результаты поиска ChatGPT сюда не входят. Личный диалог — 4 готовых ответа, все приняты Telegram, качество содержания неизвестно. Появился локальный аудит CSV с выгрузкой замечаний, см. README_RUNTIME.md. Проверка в браузере ограничена учебными данными. Откликов, оплат и публикации продукта не было.
+
+## 2026-12-19 · Самостоятельный поиск заказов
+
+Цель владельца — виртуальный сотрудник с измеримым результатом. Первый цикл — чтение [RSS FL.ru](https://www.fl.ru/rss/all.xml), отбор и подготовка первого этапа без расходов на модель. SKYNET_PROJECT_FEED=1, интервал от 30 минут. /work — подборка, /work номер — детали. Оценки + и - меняют порядок, 0 сбрасывает оценку. Внешние действия отключены. Сверять счётчики FL RSS и Dialogue в Railway после выпуска. Принятие сообщения Telegram не доказывает, что ответ полезен. Не выводить переписку в журналы. Дальше проверить фактические совпадения и приоритеты, подготовить пример работы. Условия и границы см. в README_RUNTIME.md.
+
+## 2026-12-19 · Сменяемая модель директора
+
+Владелец считает DeepSeek временным решением. Регулярно оценивать улучшения по полезности, риску, стоимости и скорости. [Методика и локальная память](pilots/DIRECTOR_QUALITY.md). /quality — измерения текущего диалога. /bench — 12 новых задач. /memory — цели и решения вне контекста провайдера. Разовый запуск пилота удалён, согласие и срок хранятся в базе. Без новых платных проверок и смены провайдера.
+
+## 2026-12-19 · Первое подтверждённое обращение к DeepSeek и личный диалог
+
+В 08:57 МСК на Railway 5874f40 DeepSeek Flash решил 20 из 20 учебных заявок, ошибок 0, опасных черновиков 0, пропусков 0. Правила карточек FL.ru дали 14/20. Ввод 616 токенов, вывод 94, оценка по пиковым ценам $0,000298. Повтор отключён. Качество переговоров и заказов ещё не измерялось.
+
+Владелец разрешил 30 дней диалога в личном пульте с расчётным пределом $0,10 за сутки UTC и $1 за срок из внесённых $2. Задания, пересылки и финансы не добавлять в контекст. Только новые вопросы, до трёх пар предыдущих реплик и числовая сводка задач и карточек. Без автопополнений, фоновых запросов, инструментов модели или отправки клиентам. /ai off должен сохраняться после перезапуска. Не продлевать автоматически. Проверить флаг запуска и отключить одноразовый допуск после подтверждения в журнале. В дальнейшей работе измерять качество черновиков и время до полезного результата, без платных тестов сверх разрешения.
+
+## 2026-12-19 · Исправление команды и баланса
+
+Владелец пополнил счёт и отправил /Ai test. Прежняя версия отклоняла заглавную букву и показывала старый результат проверки в /ai. Теперь /ai и /ai balance запрашивают текущий баланс. Разовый запуск разрешён только после остановки до генерации, с прежней защитой SQLite и пределом $0,01 на один синтетический запрос. Отключить флаг восстановления после проверки. Диалог и внешние действия не включать автоматически.
+
+## 2026-12-19 · Результат проверки и защита отбора
+
+На Railway 61106da API DeepSeek принял ключ и сообщил о недостаточном балансе. Генерации не было. Автозапуск выключен и удалён из новой версии. После пополнения владелец может отправить /ai test в личный пульт. Один запрос с расчётным пределом $0,01 только на 20 учебных заказах. После резерва повтор запрещён, даже при сбое. /ai показывает итог. Не включать свободный диалог без отдельного решения владельца и проверки ограничений расходов. Заменить раскрытый ключ перед пополнением.
+
+Для локального разбора текста на 30 новых синтетических случаях было 12 точных решений и 12 рискованных черновиков. После настройки 28 точных и 0 рискованных. Остались два ложных отказа при упоминании пароля и токена на макете. Повторное измерение на знакомых данных. Для проверки обобщения нужны свежие случаи. Это не результат DeepSeek. Запуск без сети — python -B -m pilots.order_holdout.
+
+## 2026-12-19 · Проверка DeepSeek Flash
+
+Владелец согласовал один запрос на 20 вымышленных заказах с расчётным пределом 0,01 USD из имеющегося баланса. Без автопополнения, переписки, инструментов и внешних действий. Отдельный допуск на сутки UTC и запись в SQLite до запроса. После запуска отключить допуск в Railway. Проверить результат в /ai или /models. Если ответа нет, не повторять автоматически. Диалог и фоновая обработка рабочих данных этим тестом не включаются. Задача следующего этапа — независимое сравнение на новых примерах, проверка качества черновиков и экономии времени.
+
+## 2026-12-19 · Проверка таблиц CRM в пульте
+
+/csv demo проверяет восемь учебных записей. /csv принимает вставленный обезличенный текст email;amount до 4 000 символов. Возвращает номера строк с ошибками и повторами, без записи в CRM, отправки модели или клиенту. Файлы Excel не читаются. Диалог DeepSeek требует отдельного ключа и разрешения владельца.
+
+## 2026-12-19 · Пересылка заказа в личный пульт
+
+Можно переслать один текст или подпись без FL.ru. До 4 000 символов для разбора. Правила подскажут вопросы для клиента или отметят риск. Внешние ссылки не открываются, текст в базу не пишется. Для карточек FL.ru сохранён отдельный учёт ссылок. Автоматического поиска по чатам и отправки откликов нет. После установки сверить ответ на пересланное тестовое задание по CRM и Excel.
+
+## 2026-12-19 · Проверка обмена с Gemini
+
+[Тест на 20 заказах](pilots/ORDER_EXAM.md) теперь работает через HTTPS без SDK Google. Девять новых проверок на имитациях. Доступ к модели, тариф и качество ответов не подтверждены. Рабочий сервер без изменений.
+
+## 2026-12-19 · Выбор модели для заказов
+
+/check — предварительная проверка текста заказа без API. /models — сравнение размеченных владельцем ответов на /exam с фильтром карточек и совместным решением. [Методика](pilots/ORDER_EXAM.md). Нет подтверждённых ответов моделей или фоновых вызовов.
+
+## 2026-12-19 · Сравнение GPT и Gemini
+
+В личном пульте /exam выдаёт 20 синтетических примеров одним сообщением. Вставленный JSON проверяется локально, источник не подтверждён. [Тест](pilots/ORDER_EXAM.md) и отдельные клиенты двух API проверены на имитациях. Живых вызовов и оплат нет.
+
+## 2026-12-19 · GPT-OSS в пульте
+
+/gpt локально показывает готовность. /gpt test — только после настройки отдельного ограниченного ключа и проверки бюджета. Одна задача, только 20 учебных заявок, без переписки и автоматического включения чата. Реального результата модели пока нет. [Порядок запуска](pilots/ORDER_EXAM.md).
+
+## 2026-12-19 · Проверка отбора заказов
+
+[Проверка на 20 учебных заявках](pilots/ORDER_EXAM.md). Правила после настройки дали 14 точных решений и 6 дополнительных ручных проверок. GPT-OSS не вызывалась. Для платного теста не подтверждены аккаунт и ограничение расходов провайдера. Платная модель на сервере выключена.
+
+## 2026-12-19 · Контроль направлений
+
+Команда /ops или «Все направления» показывает серверные данные, состояние ИИ, свежесть RSS, ручные показатели канала и ограничения браузера. Поиск заказов, обзор новостей и ежедневный отчёт активны в ChatGPT отдельно от Railway. Завершение запуска поиска не доказывает наличие заявки. Chrome прошёл учебную проверку в GitHub Actions 50440346306. Публикаций, покупок и активации модельных API не было.
+
+## 2026-12-19 · Прототип браузера и Gemini
+
+[Учебная CRM и отдельный тест Gemini](pilots/BROWSER_GEMINI.md). Реальная модель не вызывалась. Доступ для владельца в РФ по списку Google не подтверждён. На сервере изменений нет. Проверить test_real_chrome_rehearsal в GitHub Actions. Браузер работает только со встроенной страницей, без личного телефона и без рассылок.
+
+## 2026-12-19 · Редакция
+
+[Источники и экономика](pilots/MEDIA.md). /media — справочник, /radar — заголовки двух RSS, /post meme — отдельный пример. Поиск по сайтам запланирован отдельно в ChatGPT. Из выпусков 5 и 7 убраны продающие призывы. Рекламные размещения в Telegram для РФ не планировать. Публикаций нет.
+
+## 2026-12-19 · Дневник Скайнета
+
+База на Railway — 1585460, резервная копия проверена. В новой версии семь выпусков /diary, два шаблона /reply и ручной /funnel. [Как проверить спрос](pilots/DIARY.md). Публикаций, клиентских ответов и подтверждённых продаж по пилоту пока нет.
+
+## 2026-12-19 · Ответ поддержки SYNTX и канал
+
+Владелец передал ответ поддержки. API, MCP и другие подключения пока недоступны, даты запуска нет. Запрос закрыт. Безлимит не используем с сервера.
+
+В коде добавлены /overview, расчёт остатка по заказу, /post и /channel. Публикация отдельно от команд владельца. Тесты с имитацией Telegram. Канал и отдельный бот пока не подключены. См. README_RUNTIME.md.
+
+## 2026-12-19 · SYNTX feasibility
+
+[Haiku study](research/SYNTX_2026-12-19.md) and offline ten-case manual test added. Unlimited chat does not establish unattended API access. Seek written confirmation from SYNTX before integration. No model result, external contact, secret access, billing or deployment. Production unchanged.
+
+## 2026-12-19 · Public community feeds live
+
+Railway 2ecee159-9f70-44b4-b27e-e23118f88b2f SUCCESS at ad28d9869cc9d298e07564f7225844db17c27d24. CI 50394424605, 192 local tests. SKYNET_COMMUNITY_FEEDS=1. Logs verified 39 Habr entries (15 retained) and 30 Hacker News entries (5 retained), local backup, Telegram enabled, funded model off. Five Telegram polling URLErrors observed, no confirmed /tools round trip. Check delivery and subsequent refresh. See [community findings](research/COMMUNITY_2026-12-19.md). No registrations, paid activity, model activation or installation of third-party tools.
+
+## 2026-12-19 · Free inference research
+
+[Free model routes](research/FREE_MODEL_ROUTES_2026-12-19.md) records the Cloudflare Workers Free GPT-OSS quota estimate, OpenRouter GLM 5.3 fallback and empty GPT-OSS free endpoint list on OpenRouter. Public research only. No live inference, new connection, expense, deployment or approval. Verify owner account eligibility and free-only billing before any synthetic pilot. Do not reuse a key across providers.
+
+## 2026-12-19 · Local director running, DeepSeek adapter dormant
+
+Railway ca11b5e8-3415-4318-b111-8f3012e09ae1 SUCCESS at 599187bbe483844e5d14f6b3cf44752cb20d88bb after 188 local tests and GitHub CI 50391219901. Logs confirm local director review saved, schema 4, local backup verified, Telegram enabled, funded model off and zero server sources. /plan and /plan saved are deployed. No new owner round trip observed. This is a rules-based priority recommendation. It cannot see the ChatGPT lead search or operate customer accounts.
+
+The owner wants intelligence in Skynet with Telegram as an adapter. DeepSeek Flash integration is isolated in a server worker. No provider account confirmed or key configured, no live model response or paid approval. The owner's question was not consent. Do not fund, activate, send private messages to a model or extend access without explicit approval and provider budget verification. See README_RUNTIME.md. Next verify account availability and prepayment limits, rotate previously exposed Telegram credentials before confidential work, and evaluate real answers on synthetic business questions before considering wider use.
+
+## 2026-12-19 · GPT candidate and evaluation
+
+[Model pilot](research/MODEL_CONNECTION_PILOT.md) records the Cloud.ru open-weight GPT option, conflicting tariff figures and approval gates. Implemented a manual synthetic evaluation isolated from the server. 181 local tests passed using simulated responses. No model tested live, no credentials accessed, no paid calls or deployment. Next confirm account eligibility and spending safeguards before seeking approval for a single test. Keep sales work independent.
+
+## 2026-12-19 · Second offline commercial demonstration
+
+[Car auction pilot](pilots/AUCTION_PILOT.md) includes a reproducible one-lot simulation and unsent proposal. 177 tests passed locally. The two public FL.ru cards 5532311 and 5532501 led to registration on reply. Price and account eligibility remain unknown. No bid, payment, registration, deployment or inference. See research/MODEL_CONNECTION_PILOT.md for provider findings. Next verify actual response terms in an authorized profile and obtain explicit approval before sending. Keep prototypes isolated from the control bot.
+
+## 2026-12-18 · Owner progress and investor reporting
+
+Read [the owner report](INVESTOR_STATUS.md). Railway deployment 40026e44-253a-4233-bee4-5bfb3612ebc1 SUCCESS on 4954997be02467bfb8460fa480d25d34c9507c6e after 172 local tests and CI 50368843128. Verified startup schema 4, daily local backup, Telegram enabled, funded model off, no configured sources. /progress is deployed, no owner round trip yet. Hourly search shows a run timestamp, output unknown. Daily ChatGPT progress report verified active, first scheduled 19 December 21:00 Moscow, separate from Telegram. No paid actions or outreach. Next verify actual lead availability and response costs, seek explicit approval before outreach, and check permitted model eligibility.
+
+## 2026-12-18 · Hourly lead search
+
+The owner requested continuous prospecting. Updated the existing ChatGPT search in place to hourly condition monitoring, including nights and weekends, next scheduled 22:00 Moscow on 18 December. This supersedes the two daily searches below. Notify only on new qualifying results. No live website stream, Telegram sync or proof of a scheduled run yet. Manual check found FL.ru 5532311, a Telegram car auction bot with negotiable budget. Verify availability and response fee before any outreach. No contact, payment or server change. Next evaluate search quality, duplicates and official event feeds.
+
+## 2026-12-18 · Live activity summaries and separate scheduled search
+
+Railway deployment 3d308764-a65a-446c-9a60-391af72d0f46 SUCCESS at beaa2d1cfc980d0b66290673ee4dfe87c41d935e after 171 local tests and GitHub CI 50363530471. Startup verified schema 4, daily local backup, Telegram enabled, funded model disabled and zero configured sources. /brief or «сводка» shows local activity. Scheduled checks at 20:00 Moscow suppress empty reports. End-to-end delivery of the new report is not yet observed. See README_RUNTIME.md.
+
+A separate active ChatGPT automation searches public project listings at 10:00 and 18:00 Europe/Moscow, first scheduled 19 December 2026 at 10:00. Reports in a separate ChatGPT chat. No Telegram bridge, external outreach, paid calls or autonomous coding. Check existing schedule before creating any new task. Next assess actual search results and free model eligibility. Do not copy Telegram content into ChatGPT or Git logs.
+
+## 2026-12-18 · Live Russian shortcuts and private draft release
+
+Railway production beecb577-73aa-4198-b860-75a06168381f SUCCESS at bc112a094cc575c5defa064c5d992001add1b9b0 after CI 50361197528. Startup logs verified schema 4, local daily SQLite backup on the same volume, Telegram enabled, funded model disabled, configured sources zero. Previous deployment 7cbcbf04-890d-4155-b06c-d376423e2768. No post-update owner round trip verified. See DECISIONS.md for ongoing Railway delegation. Keep paid actions and client outreach subject to owner approval.
+
+Separate offline CRM prototype and offer in pilots/CRM_PILOT.md. 166 local tests passed. No real records, client contact, payment or automated discovery. Next check a permitted acquisition channel and verify demand before expanding the product. The prototype is offline only and outside this deployment.
+
+## 2026-12-18 · Private draft pilot
+
+162 local tests passed. /demand ranks eligible cached cards by matched automation topics. /draft NUMBER rechecks today's approved cache. A qualifying forwarded brief can produce a one-time template reply to the owner. No paid API, outreach, dynamic discovery or deployment in this commit. The seven-card sample yields one draft. Verify current platform access and reply terms before any client contact. Prior release approvals do not authorize automatic deployments.
+
+## 2026-12-18 · Local owner shortcuts and isolated free probe
+
+159 local tests passed, including mocked provider checks. Russian read-only owner phrases and a disabled standalone synthetic check are in the review branch only. See README_RUNTIME.md. No deployment, real inference, account creation or secret changes. Production remains at the previously recorded release. Next verify account eligibility, actual provider routing, retention and independent zero-billing controls before any live test. Continue free source ingestion separately. No private prompts or automatic publication. Older notes below describe previous milestones.
+
+## 2026-12-18 · Owner panel verified end-to-end
+
+Owner supplied a screenshot showing the bot response to /panel: owner access confirmed and the full private control menu displayed. This establishes real Telegram ingress, authorization and a reply. Do not ask to repeat setup. Railway is online on 350af1c; Telegram owner commands enabled; model inference, public channel publishing and autonomous paid actions disabled.
+
+Next, work on the zero-cost model pilot and free source ingestion. [Provider evaluation](research/MODEL_CONNECTION_PILOT.md). Explicit free-only inference requires further implementation and verification, including actual provider eligibility and privacy controls. No account creation, new expense, data disclosure or paid calls authorized. Recommend rotation of the previously shared Telegram token before confidential conversations. Prior onboarding notes are historical.
+
+## 2026-12-18 · Owner allowlist enabled
+
+Owner reported a successful /id reply and provided their numeric Telegram ID. Directly configured that sole ID in production TELEGRAM_ALLOWED_USER_IDS. Deployment 7cbcbf04-890d-4155-b06c-d376423e2768 SUCCESS at 18:19 UTC, one running replica. Logs confirm schema 4, verified daily local backup, telegram=True, funded_model=False, configured_sources=0. No credential or numeric owner ID stored in Git. Owner commands now enabled for the configured ID only. Await actual /panel response to verify end-to-end. Recommend rotating previously shared bot token before confidential use. Keep paid API disabled; prioritize owner panel validation and autonomous free source research. No public channels or outreach enabled. Earlier onboarding checkpoints below are historical.
+
+## 2026-12-18 · Telegram self-ID enabled
+
+Owner explicitly requested direct Railway configuration to avoid manual setup. Existing owner-supplied bot credential was used solely to enable self-ID onboarding on the already tested release 350af1c. No credential is recorded in Git. Rotation remains recommended because the token was previously pasted into a conversation. Railway deployment b2ddf64b-61d9-499c-a65c-9ef99097c3b0 SUCCESS, one running replica. Variable TELEGRAM_BOT_TOKEN exists, owner allowlist absent. Logs confirm self-ID mode, disabled owner commands and outbox, unfunded model, schema 4 and verified daily local backup. This is not yet a verified Telegram conversation.
+
+Next: have the owner open the created bot, press Start or send /id and provide only their own numeric ID. Configure TELEGRAM_ALLOWED_USER_IDS via Railway once confirmed. Check /panel and /status with the owner. Do not give public bots access to the private panel. Recommend token rotation before confidential operational use; no new API expenditure or public publishing authorized. Earlier setup instructions are superseded for this bootstrap.
+
+## 2026-12-18 · Railway panel installed · Telegram pending
+
+Owner approved the Railway update. Pinned engineering release 350af1ccd752559b52cbf1a23b5eb9f8d968b57b passed [GitHub CI](https://github.com/bramanproject/Skynet/actions/runs/50288630427) and 152 local tests. Railway deployment d8ffccba-a8d6-4eac-b96c-d825bdf0e341 reported SUCCESS, one healthy replica. Logs at 12:15 UTC confirmed pre-migration SQLite backup at v3, startup at v4 as UID 10001, and daily local backup verification. No offsite backup verified. Paid model, Telegram and sources inactive at startup.
+
+Next, owner rotates the bot credential in BotFather and sets only a fresh TELEGRAM_BOT_TOKEN directly in Railway. Never reuse or record a credential from chat. After /id in private, owner sets TELEGRAM_ALLOWED_USER_IDS to their own numeric ID and applies changes. Check /panel and /status with the owner. No live pairing confirmed at this checkpoint.
+
+The owner requests separate control, client and publishing roles. Only control is installed. [Diary experiment](research/TELEGRAM_CHANNEL_PILOT.md) covers one proposed channel, first-person draft, copying risk and publication boundaries. No public deployment, posts, spending or customer outreach authorized. Earlier entries below are historical.
+
+## 2026-12-18 · Private owner panel and public channel proposal
+
+Runtime candidate 4ea78908d0d48ab9bbc077cfbd9abc58a1464d7b on reconcile/0.4.0-security-hardening-current passed [CI 50288445699](https://github.com/bramanproject/Skynet/actions/runs/50288445699), 152 Python tests and Docker restart. Private self-ID mode with token only, explicit numeric allowlist for administration, no public replies, local /panel and /status with paid model disabled. Tested v3 to v4 migration and pre-migration backup locally.
+
+At checkpoint Railway still pinned to 80da9c3, one replica online, no configured service variables. No live Telegram verification. Next obtain owner release approval, verify production pin and backup, then guide owner through private BotFather token entry in Railway Variables and private /id. Never request tokens in chat. Verify owner /panel and /status after allowlisting. No paid activation.
+
+The owner suggested channels and inbound leads. [Channel experiment](research/TELEGRAM_CHANNEL_PILOT.md) contains three drafts and a proposal for a separate public bot. No publication or spending approval. No live channel or automatic lead collection. Earlier checkpoints below are historical.
+
+## 2026-12-18 · Private intake and CRM experiment
+
+Active development branch `reconcile/0.4.0-security-hardening-current`, runtime commit efce5f779c83fac9d6ffc71394f1e64034a9d225. [CI 50287219458](https://github.com/bramanproject/Skynet/actions/runs/50287219458) passed 145 tests and the container restart check. Only GitHub changed. Last known live pin 80da9c3 remains a separate release. No paid calls, deployment, applications, or new billing authorization.
+
+[FL.ru describes notifications](https://blog.fl.ru/howtostart3) by Telegram and email. The new private inbox accepts an owner-forwarded notice or an explicit /lead with one full project link. It does not receive the platform feed automatically. No site access, prompt submission or reply to customers. /inbox and /demand remain separate. Shortened links and actual notification formatting need a live check.
+
+A separate offline client sample Skynet-CRM.html was delivered privately with eight synthetic records. Four initially flagged, all passed after sample corrections. Logic and redacted CSV tested in Node with a simulated DOM. Mobile rendering not verified. No connection to real CRM data.
+
+Next, validate one anonymized official notification, including its Telegram link entity shape. Verify eligibility for automatic delivery before enabling it. Plan private onboarding with owner credentials only in Railway Variables, explicit deploy consent and zero API budget. Keep outreach disabled. Older notes below are historical.
+
+
+## 2026-12-18 · First demand screen
+
+Engineering commit 3355c1bcfdc92e7f96d7e47628d8697380af3b6b passed [CI](https://github.com/bramanproject/Skynet/actions/runs/50284086847) and 139 local tests. See [pilot and unsent draft](research/DEMAND_PILOT_2026-12-18.md). Seven FL project pages screened from extracted web text, three assigned, one vacancy, two manual holds, one amoCRM candidate with negotiable budget. No actual payment or confirmed engagement. The private /demand command only reads same-day approved cached cards. Test data persisted across a local SQLite restart.
+
+Next, verify a permitted automated source or owner-authorized export before enabling collection. Prepare a small offline data-quality demonstration with synthetic CRM rows and secure Telegram setup. No deployment, paid service, application or outreach authorized by this continuation. Railway remains pinned to 80da9c3 with integrations disabled. Previous checkpoints below are historical.
+
+## Обновление от 18 декабря, 14:12 МСК
+
+На Railway установлена версия `80da9c36cef164da5389f712bae850aa133e9343`. [Проверка GitHub](https://github.com/bramanproject/Skynet/actions/runs/50282916890) подтвердила 133 теста, запуск и перезапуск контейнера. Журнал сервера подтвердил резервную копию до обновления, переход со схемы 0 на 3 и проверку ежедневной копии. Обе копии находятся на том же диске. Работает один экземпляр. Telegram и платный API выключены, источники ещё не заданы. Результатов реального сбора и подтверждённой выручки нет. Текущий порядок работ указан в начале NEXT_EXECUTION.md. Старые записи ниже отражают предыдущие этапы.
+
+Этот документ — краткая точка входа для нового разработчика или языковой модели. Не требуется доступ к приватному диалогу владельца с ChatGPT. Исторические записи могут содержать уже устранённые блокеры; приоритет имеют этот актуальный снимок, текущий код и свежие проверяемые результаты.
+
+## Цель и ограничения владельца
+- Построить автономную серверную систему, которая непрерывно исследует возможности дохода, планирует и исполняет разрешённые задачи, сохраняет знания, развивает инструменты и сообщает результаты.
+- Коммерция и R&D идут параллельно. Обычный диалог владельца не должен вытеснять коммерческие задачи. Telegram — первый интерфейс; будущий сайт/приложение используют общее ядро.
+- Владелец не должен каждый день выбирать нишу, писать код или управлять терминалом. Идеи — кандидаты на исследование, не автоматически утверждённые требования.
+- Цель дохода — 70 000 RUB/месяц на промежуточном этапе; это цель, не прогноз. Реальная выручка не подтверждена.
+- Утверждённый суммарный лимит Railway + API: 15 USD/месяц. Отдельные подлимиты ещё не согласованы. Покупки GPU, расширение бюджета, внешние коммерческие действия, платежи и развёртывание требуют соответствующего явного разрешения. Не обходить ограничения провайдеров.
+- Секреты только в защищённых переменных Railway; не в Git, отчётах, ZIP или стороннем чате.
+
+## Актуальный технический снимок
+- Репозиторий private: bramanproject/Skynet. Рабочая ветка: reconcile/0.4.0-security-hardening-current. main — прежняя версия, не источник актуального кода. Draft PR #1: https://github.com/bramanproject/Skynet/pull/1. Истории согласованы, PR был clean/mergeable; сверить текущее состояние перед решением о merge.
+- Проверенный код: 8090d61d1dfd71fda2f10440a0d5bb3eb43e75d5. CI https://github.com/bramanproject/Skynet/actions/runs/50232012233 — 88 Python-тестов и Docker smoke: запуск без сети и секретов, сохранение SQLite при пересоздании контейнера. Последующие коммиты документации также проходили CI. Это не live-интеграционный тест.
+- Railway: существующий проект Skynet, production. Сервис skynet-runtime, одна реплика, подготовлен volume skynet-data 500 MB в /data. 18.12.2026 владелец подключил GitHub; подтверждено успешным staged source attach. Source pinned к указанному проверенному SHA, не auto-deploy с ветки. Первоначальный черновик применён с разрешения владельца; после исправления прав на диск сервер Online (см. последний checkpoint ниже). Последний известный тариф trial, $5 кредитов, $0 счет (перепроверять). Ключи API и Telegram не настроены/не проверены. Начат ограниченный серверный пилот без API/Telegram.
+- Для продолжения пилота: проверить стабильность Railway, сохранение /data и незапланированные расходы; затем в защищённой конфигурации подключить Telegram и доступную API-модель. Платный API не включать до проверки тарифов, лимитов провайдера и утверждённых подлимитов. Не выдавать подписку ChatGPT за API-кредиты.
+
+## Обновление статуса пилота — 18.12.2026
+Владелец согласовал первый запуск без API. Railway применил конфигурацию сервиса и диска. Первый deploy 3de0ce64-8a12-4b78-88c7-d60783c4b0b8 собрался, но runtime упал с sqlite3.OperationalError: unable to open database file. Причина — права на примонтированную папку /data. Исправление 4670e0d: инициализатор меняет права только /data и перед запуском процесса сбрасывает root до UID 10001; тест CI воспроизводит root-owned volume. Дополнительное исправление 2efc4f3: CI проверяет SQLite read-only от пользователя skynet, чтобы сам тест не создавал файл root. Повторный deploy и фактический статус проверять по последнему checkpoint. Не считать первый запуск успешным. API и Telegram не подключены.
+
+## Карта кода
+| Файл | Роль |
+|---|---|
+| skynet_runtime/main.py | 4 worker, heartbeat, расписание, доставка результата |
+| skynet_runtime/store.py | SQLite, атомарная очередь, lease_generation, idempotency, финансовый учёт, реестр инструментов и знаний, human handoff |
+| skynet_runtime/config.py | env settings, отказ при отключённом бюджете |
+| skynet_runtime/model_guarded.py | один OpenAI-compatible провайдер, локальное резервирование расходов/вызовов |
+| skynet_runtime/agent.py | диалог, ограниченный fetch loop, коммерческая оценка |
+| skynet_runtime/safe_fetch.py, safe_fetch_tool.py | HTTPS, allowlist, DNS pinning, TLS, редиректы, лимиты |
+| skynet_runtime/owner_control.py, telegram.py | owner-scoped приём команд, история и отчётность |
+| skynet_runtime/commercial_scheduler.py | до 3 явно настроенных источников в сутки, дедупликация |
+| Dockerfile, railway.toml, .env.example | конфигурация сервера |
+| tests/, .github/workflows/tests.yml | тесты, Docker smoke |
+
+Текущий режим: 2 слота коммерции/доставки, 1 диалога, 1 фоновых задач. API-бюджет общий. Незанятые слоты могут простаивать. Память диалога — до 3 предыдущих завершённых реплик; реестр знаний не является полноценной автономной памятью. Есть ограниченная ежедневная оценка заданных источников, нет автоматического поиска клиентов, продаж и исполнения заказов. Мультимодельная маршрутизация, самостоятельное программирование с изоляцией, собственная модель, голос, web/mobile, полноценные approvals и сервисные интеграции — предстоят. Архивную реализацию в reconciliation/ не запускать как production: найдены уязвимости исполнения кода и сетевого доступа.
+
+## Где найти детали
+1. CONTEXT_PROTOCOL.md — правила передачи проекта; DECISIONS.md — утверждённые ограничения.
+2. HANDOFF.md, STATUS.md, NEXT_EXECUTION.md — история этапов, актуальные дополнения читать в конце; сверить с кодом.
+3. CHAT_LOG/ — тематические выжимки обсуждений; CHANGELOG.md — изменения.
+4. PARALLEL_COMPANY_OPERATING_MODEL.md, VIRTUAL_COMPANY_AND_IDEA_INTAKE.md, MODEL_CONTROL_PLANE.md — структура компании и управление.
+5. MODEL_ROUTING.md, research/AI_MODEL_LAB_FEASIBILITY_2026-12-18.md — план моделей; исторические цены не считать актуальными без проверки.
+6. CAPABILITY_EVOLUTION_AND_SERVICE_OPS.md, CONTROL_CENTER_AND_HUMAN_VERIFICATION.md, reconciliation/ARCHIVE_TOOL_SECURITY_AUDIT_2026-12-18.md — развитие и безопасность.
+
+## Задача независимому ревьюеру
+Начать с read-only аудита текущего кода, не менять main, Railway, доступы, не покупать ресурсы. Указать точный SHA и файлы, которые удалось прочитать; если доступ отсутствует, не выдавать предположения за проверку. Приоритет:
+1. Реальные блокеры безопасного ограниченного пилота, корректность бюджетов (месячный лимит, неучтённые API ошибки, общие ресурсы), приватность и авторизация.
+2. Восстановление после сбоя, SQLite, конкуренция, lease fencing, доставка результатов, безопасность сетевого ввода, данные модели как недоверенные.
+3. Коммерческий путь от источника к проверяемому предложению/первому клиенту с минимальным ручным участием владельца; отделять гипотезу от выручки.
+4. Минимальные изменения с тестами и критериями принятия; не предлагать переписывать весь проект без доказанной необходимости.
+
+Формат отчёта: P0/P1/P2, файл/строка, доказательство, последствия, предлагаемое минимальное исправление, тест, порядок внедрения, оценка затрат. Отдельно: что уже работает, чего не хватает, какие риски требуют решения владельца. Не объявлять архитектурную рекомендацию реализованным кодом. Изменения только отдельной веткой/PR после отдельного решения, без автоматического deploy.
+
+## Как передавать проект другой модели
+Предоставлять только read-only доступ к конкретному репозиторию или отобранный очищенный архив после проверки состава и условий обработки данных стороннего сервиса. Не делать private repo публичным, не передавать PAT, токены, ключи, приватные пользовательские данные или Railway credentials в чат. Сторонний сервис может не уметь читать private GitHub даже по ссылке. Ответ ревьюера сохранять отдельно как предложение, проверять кодом/тестами до принятия.
+
+
+## Railway pilot — verified online, 2026-12-18
+- Owner explicitly authorized server launch. Initial deploy crashed on SQLite mounted-volume ownership; fixed bootstrap and CI probe. CI run 50234438836 and 50234443861 passed on 2efc4f34f40fcaeb334945f1012d050b0c5bda3e (88 unit tests and root-owned volume/restart smoke).
+- Applied corrected pinned source in Railway, retry deployment d9c974e7-86a8-43ba-9b32-7644578b835c. Actual Railway metadata reports 50493e491dceffce6071a776e7ca45a41659f123; compared against pinned SHA 2efc4f3 and confirmed only REVIEW_START_HERE.md differs. Railway status SUCCESS/Online, 1 running replica, 0 crashed; runtime log confirms volume mounted and Skynet runtime UID 10001, no errors in observed new deployment logs. This is first verified live server pilot, not long-duration reliability or production autonomy.
+- Persistent 500 MB /data volume attached. No public domain/proxy, no provider credentials or Telegram configured; model spending remains disabled. Database persistence across recreation proven in CI, not yet independently exercised on live Railway. Last billing read showed trial $5 credit and $0 bill before corrected deployment; recheck usage. Main remains unchanged. Next: secure Telegram setup and model/provider sub-budget approval with live end-to-end verification; no automatic paid model activation.
+
+
+## Stage A integration and Stage B recovery / acquisition — 2026-12-18
+- All Stage A final docs/code CI at 76c194b passed (103 tests plus Docker). Fast-forwarded the engineering branch from 784547b to 76c194b, no main or Railway change. PR #2 was still open when immediately queried; branch contains its commits. Repository remains private; server was Online with one replica and no active issues at start of cycle.
+- Database schema versions via PRAGMA user_version: v1 transactionally adopts legacy tables and additive columns; v2 adds research source registry and daily fetch reservations. Startup integrity and FK checks, refusal of newer versions, pre-migration verified SQLite online backup. Daily local copies include committed WAL; max 32 MiB per copy, free-space headroom 32 MiB, three daily + latest pre-migration retained, atomic no-overwrite publication, mode 0600. Restore to a new file only, no automatic replacement. CI run 50279857538 verified 109 tests, including six new recovery tests and Docker smoke. Actual live Railway restore and offsite encrypted backups remain unverified/unimplemented. Same-volume snapshots cannot protect against loss of the volume.
+- Added independent no-model source acquisition, opt-in SKYNET_EVIDENCE_SOURCES (max five configured URLs, exact existing HTTPS host allowlist; no query/fragment/credentials); durable registry (max 30 historical sources), up to five source attempts/day, two per exact host/day, one per URL/day, daily idempotency. Same-host validated redirects, 200 KB response ceiling, supported textual content types, bounded HTML text extraction, normalized text max 12k, raw/text SHA256 and provenance, latest cached evidence and change timestamp. No discovery of unapproved URLs, paid model calls, outreach or sales. No conditional HTTP cache, no synthesis from cache yet. Research sources remain unset in current server; no real ingestion verified. Code/tests at 34401f1; combined CI 50280424159 was pending when checked. Seven additional source tests. New settings and limits are conservative engineering defaults, not permanent approved capacities.
+- Official runner remains python -B -m unittest discover -s tests -v, documented in README_RUNTIME.md. Next: verify latest combined CI, review source quota/cache edge cases, add synthesis using cached evidence only when funded; prepare separate approved deployment and Telegram setup. Provider hard/actual spend gate remains open. No changes to live deployment, no API secrets, no external paid actions. No ZIP update.
