@@ -66,3 +66,94 @@ class Sessions(unittest.TestCase):
         self.assertIsNone(self.run_trial(allowance=9))
         self.assertIsNone(self.run_trial(key="e"*64, cancel=True))
         self.assertIsNone(self.run_trial(key="e"*64))
+
+
+class LostAcknowledgement(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = folder.name + "/ack.db"
+
+        self.call(register=True)
+
+    def call(self, register=False, **kw):
+        from pilots.review_session import dispatch_trial, register_dispatch
+        db = sqlite3.connect(self.file)
+        try:
+            action = register_dispatch if register else dispatch_trial
+            return action(db, "d"*64, "a"*64, Task(2,800,200), Task(3,100,300),
+                                  ROSTER, {1:1,2:2,3:3}, 10, **kw)
+        finally:
+            db.close()
+
+    def test_missing_ack_after_restart_is_not_failure(self):
+        self.call()  # lost reply
+        self.assertEqual(self.call(), ("pending", ReviewPlan(2,1,3,3)))
+        self.assertEqual(self.call(receipt=(1,"accepted"))[0], "accepted")
+        with self.assertRaises(ValueError):
+            self.call(receipt=(1,"failed"))
+        self.assertEqual(self.call()[0], "accepted")
+
+    def test_racing_retries_issue_only_once(self):
+        with ThreadPoolExecutor(6) as pool:
+            for receipt, reviewer in [(None, 1), ((1, "failed"), 3)]:
+                results = list(pool.map(lambda _: self.call(receipt=receipt), range(12)))
+                self.assertEqual(sum(status == "issued" for status, _ in results), 1)
+                self.assertEqual({plan.reviewer for _, plan in results}, {reviewer})
+        self.assertEqual(self.call(receipt=(3,"failed")), ("exhausted", None))
+
+    def test_late_receipts(self):
+        self.call()
+        with self.assertRaises(ValueError):
+            self.call(receipt=(3,"accepted"))
+        self.assertEqual(self.call(cancel=True), ("cancelled", None))
+        self.assertEqual(self.call(receipt=(1,"failed")), ("cancelled", None))
+
+    def test_missing_journal_does_not_issue_again(self):
+        self.assertEqual(self.call()[0], "issued")
+        self.call(receipt=(1, "accepted"))
+        with sqlite3.connect(self.file) as db:
+            db.execute("DELETE FROM dispatch_sessions")
+            db.commit()
+            with self.assertRaises(ValueError):
+                self.call()
+            db.execute("DROP TABLE dispatch_sessions")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.call()
+        with sqlite3.connect(self.file) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0], 0)
+
+    def test_out_of_order_and_registration_replay(self):
+        with self.assertRaises(ValueError):
+            self.call(receipt=(1, "accepted"))
+        self.assertEqual(self.call()[0], "issued")
+        self.call(register=True)
+        self.assertEqual(self.call()[0], "pending")
+        self.assertEqual(self.call(receipt=(1, "failed")), ("issued", ReviewPlan(2,3,6,4)))
+        self.assertEqual(self.call(receipt=(1, "failed"))[0], "pending")
+        with self.assertRaises(ValueError):
+            self.call(receipt=(1, "accepted"))
+        self.call(receipt=(3, "accepted"))
+        self.assertEqual(self.call(cancel=True)[0], "accepted")
+
+    def test_cancel_before_issue_and_invalid_journal(self):
+        self.assertEqual(self.call(cancel=True), ("cancelled", None))
+        self.call(register=True)
+        self.assertEqual(self.call(), ("cancelled", None))
+        with sqlite3.connect(self.file) as db:
+            for state, slot in (("pending", 3), ("exhausted", None), ("bogus", None)):
+                db.execute("UPDATE dispatch_sessions SET state=?,slot=?", (state, slot))
+                db.commit()
+                with self.assertRaises(ValueError):
+                    self.call()
+
+    def test_interrupted_failover_is_atomic(self):
+        self.call()
+        with sqlite3.connect(self.file) as db:
+            db.execute("""CREATE TRIGGER interrupt BEFORE UPDATE ON dispatch_sessions
+                          BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.call(receipt=(1, "failed"))
+            db.execute("DROP TRIGGER interrupt")
+        self.assertEqual(self.call(), ("pending", ReviewPlan(2,1,3,3)))
+        self.assertEqual(self.call(receipt=(1, "failed")), ("issued", ReviewPlan(2,3,6,4)))
