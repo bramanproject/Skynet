@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+from . import spend_guard
 import sqlite3
 import threading
 from datetime import datetime, timezone, timedelta
@@ -1193,7 +1194,7 @@ class Store:
                 self.db.rollback()
                 raise
 
-    def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget, *, trial=None):
+    def reserve_usage(self, estimated_cost, max_calls, daily_budget, monthly_budget, *, trial=None, lane=None):
         """Atomically reserve one API call and its conservative estimated cost."""
         if not all(math.isfinite(v) and v > 0 for v in (estimated_cost, daily_budget, monthly_budget)):
             return None
@@ -1212,6 +1213,11 @@ class Store:
                 monthly_reserved=self.db.execute("SELECT COALESCE(SUM(estimated_usd),0) FROM model_reservations WHERE day LIKE ?",(month,)).fetchone()[0]
                 if monthly_used + monthly_reserved + estimated_cost > monthly_budget:
                     self.db.rollback(); return None
+                # All network clients supply a lane. Preserve the general ledger
+                # primitive for offline accounting and historical budget checks.
+                if lane is not None and not spend_guard.fits(self.db, day, lane, estimated_cost):
+                    self.db.rollback()
+                    return None
                 if trial is not None:
                     until,category = trial
                     expiry = datetime.fromisoformat(until)
@@ -1236,6 +1242,7 @@ class Store:
                     self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
                                     (key,json.dumps(ledger)))
                 cur=self.db.execute("INSERT INTO model_reservations(day,estimated_usd,created_at) VALUES(?,?,?)",(day,estimated_cost,self.now()))
+                spend_guard.mark(self.db, cur.lastrowid, lane)
                 self.db.commit(); return cur.lastrowid
             except Exception:
                 self.db.rollback(); raise
@@ -1247,13 +1254,16 @@ class Store:
             try:
                 row=self.db.execute("SELECT day FROM model_reservations WHERE id=?",(reservation_id,)).fetchone()
                 if row is None: raise RuntimeError("Model usage reservation was lost.")
-                self.db.execute("INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at) VALUES(?,?,?,?,?,?,?)",("openai-compatible-uncertain" if uncertain else "openai-compatible",model,row['day'],input_tokens,output_tokens,cost,self.now()))
+                used=self.db.execute("INSERT INTO usage(provider,model,day,input_tokens,output_tokens,estimated_usd,created_at) VALUES(?,?,?,?,?,?,?)",("openai-compatible-uncertain" if uncertain else "openai-compatible",model,row['day'],input_tokens,output_tokens,cost,self.now()))
+                spend_guard.settle(self.db, reservation_id, used.lastrowid)
                 self.db.execute("DELETE FROM model_reservations WHERE id=?",(reservation_id,))
                 self.db.commit()
             except Exception:
                 self.db.rollback(); raise
     def release_usage_reservation(self, reservation_id):
-        with self._db_lock:
+        with self._db_lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            spend_guard.settle(self.db, reservation_id)
             self.db.execute("DELETE FROM model_reservations WHERE id=?",(reservation_id,)); self.db.commit()
     def add_usage(self, model, input_tokens, output_tokens, cost):
         day=self.today()
@@ -1355,6 +1365,8 @@ class Store:
             if not self.chat_access(owner) or self.is_paused():
                 return False
             day = now[:10]
+            if not spend_guard.fits(self.db, day, "fast", micros/1000000):
+                return False
             total, daily = self.chat_spent_micros(day)
             if total+micros > 1000000 or daily+micros > 100000:
                 return False
@@ -1447,6 +1459,8 @@ class Store:
             if self.is_paused() or self.flash_exam(owner).get("status") != "pending":
                 return False
             now = self.now()
+            if not spend_guard.fits(self.db, now[:10], "fast", micros/1000000):
+                return False
             if not self.db.execute("INSERT OR IGNORE INTO settings VALUES('flash-attempt-v1',?)",
                                    (now,)).rowcount:
                 return False

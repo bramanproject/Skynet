@@ -382,7 +382,7 @@
   ],
   "proofs": {
     "CAPABILITIES.md": "6b2d726c513327cd21a47d22d773cd66369b200869f680a458a4d871599fdcd6",
-    "INVENTORY.md": "a8143aaa11d125c11e58b575af7aa56f52454aace32f1d8ba197a7236af72afe",
+    "INVENTORY.md": "0f31dc33424760fe6d3d7928b6f07377075b4d677729148a1f2d36a99abb6f15",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
@@ -404,7 +404,7 @@
     "skynet_runtime/export_check.py": "b681f48842d26fd355ec33dfcbac05259e23e5bb8e4911d66ff17d093f00a878",
     "skynet_runtime/goal_planner.py": "8f61e7b205e71ddf63e22f04d3eba0fe29f2261c3b25beb10a830d3a1fa14582",
     "skynet_runtime/media_sync.py": "fcce84586867f7b2659417c919f072a4a4e1db7d5ddccd5fa6e7096aa3090474",
-    "skynet_runtime/model_guarded.py": "b3a84cac45f13a93af699cefc243499900b0ed771f612a56c9b1581a72432003",
+    "skynet_runtime/model_guarded.py": "060376fc833d3178d59859717165ade236732469119b93b97d18f1ae6bdd0ee9",
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "2dbef08e4716f4ba08bb1fff13eeba354f3560430522a3ed39e19d044b848d97",
     "skynet_runtime/order_quote.py": "3ea84c723d7a243c20dd92310111025b487009ca1cd77f53a08e9e32dd7bf020",
