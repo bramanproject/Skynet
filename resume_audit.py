@@ -9,6 +9,7 @@ from skynet_runtime import audit, audit_resume, capability_gap, owner_plan
 def render():
     root=Path(__file__).resolve().parent
     plan=audit.PLAN
+    criteria=audit.stage_checks()
     text,steps,first,outcomes,_=audit_source.extract()
     state,tracks,changed=audit_resume.read(plan)
     if changed:
@@ -19,8 +20,8 @@ def render():
     agenda=owner_plan.checked(json.loads((root/"skynet_runtime/owner_agenda.json").read_text()))
     verified={i:r["scope"] for i,r in state.items() if r["state"]=="bench"}
     brief=audit.next_brief(agenda,{},{},verified)
-    lines=["# Skynet · продолжение аудита", "",
-           "[Полный текст](audits/2026-12-22.md) · [Оригинал](audits/2026-12-22.docx) · "
+    lines=["# Skynet · ЭТАП 2 · продолжение аудита", "",
+           "[Руководство](AUDIT.md) · [Полный текст](audits/2026-12-22.md) · [Оригинал](audits/2026-12-22.docx) · "
            "[Подтверждения и история](skynet_runtime/audit_checkpoint.json) · [Сводка работы](HANDOFF.md)",
            "", "Снимок разработки "+plan["version"]+". Состояние сервера и проверки последнего коммита сверяются отдельно. "
            "«На стенде» относится только к указанному результату. «Нет отметки» означает отсутствие подтверждения в этом журнале.",
@@ -38,12 +39,12 @@ def render():
                   "",gap["acceptance"]+" "+gap["rollback"],"",
                   "Это результат проверки действующих обработчиков кандидата. Изолированные прототипы учитываются отдельно.",""]
     for i,stage in enumerate(plan["stages"]):
-        lines += ["## "+stage["name"],"","| № | Задача | Состояние | Результат и граница |","|---|---|---|---|"]
+        lines += ["## "+stage["name"],"","| № | Задача | Состояние | Результат и граница | Критерий ЭТАПА 2 |","|---|---|---|---|---|"]
         for n in range(10*i+1,10*i+11):
             r=state[n]
             scope=r.get("scope","")
             note=scope+". "+r["next"] if scope else "—"
-            lines.append(f'| {n} | {steps[n]} | {audit_resume.LABEL[r["state"]]} | {note} |')
+            lines.append(f'| {n} | {steps[n]} | {audit_resume.LABEL[r["state"]]} | {note} | {criteria[n]} |')
         lines.append("")
     return "\n".join(lines)
 

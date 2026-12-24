@@ -35,7 +35,12 @@ def render(data, plan):
                          ("Локальные этапы",f"{completed}/{len(steps)}" if steps else "—")]:
         html.append(f"<article>{label}<b>{escape(str(value))}</b></article>")
     html.append('</section><p>Локальные этапы относятся к этой версии сервера. Программа развития содержит 100 отдельных пунктов.</p>')
-    brief = cycle.get("brief")
+    try:
+        criteria = audit.stage_checks()
+    except (OSError, ValueError, KeyError, TypeError):
+        criteria = {}
+        html.append("<p>Нужна сверка критериев ЭТАПА 2. Предложение приостановлено.</p>")
+    brief = cycle.get("brief") if criteria else None
     if brief and data["development"] and not data["paused"] and not getattr(plan,"cached",False):
         html.append(f'<aside><small>ПРЕДЛОЖЕНИЕ ДИРЕКТОРА · №{int(brief["number"])}</small>'
                     f'<h2>{escape(brief["goal"])}</h2><p>{escape(brief["check"])}</p></aside>')
@@ -68,7 +73,7 @@ def render(data, plan):
                     f'{LABELS.get(item["state"],"Нет данных")} · Проверок {int(item.get("checks") or 0)}</details>')
     if not steps:
         html.append('<p>Нет данных об этапах. Повтори запрос после синхронизации.</p>')
-    html.append('<h2>Руководство · 10 этапов</h2>')
+    html.append('<h2>ЭТАП 2 · Руководство · 10 этапов</h2>')
     for i, stage in enumerate(audit.PLAN["stages"]):
         html.append(f'<details><summary>{i+1}. {escape(stage["name"])}</summary><ol start="{10*i+1}">')
         for n,text in enumerate(stage["steps"],10*i+1):
@@ -77,6 +82,8 @@ def render(data, plan):
             html.append(f'<li>{escape(text)} · <b>{label}</b>')
             if record.get("scope") and record['state']!='stale':
                 html.append('<br>'+escape(record["scope"])+'<br>Дальше · '+escape(record["next"]))
+            if n in criteria:
+                html.append("<br>Проверка · "+escape(criteria[n]))
             html.append('</li>')
         html.append(f'</ol><small>{escape(stage["outcome"])}</small></details>')
     html.append('<p>Личный бот · /processes для быстрой проверки · /plan для плана</p></main></body></html>')

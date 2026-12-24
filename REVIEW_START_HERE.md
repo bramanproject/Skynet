@@ -1,5 +1,7 @@
 # SKYNET — вход для независимого ревью (18.12.2026)
 
+**ЭТАП 2 · 24.12.2026.** Начни с [руководства](AUDIT.md), [результатов и 100 критериев](AUDIT_PROGRESS.md) и [пульта №32](https://github.com/bramanproject/Skynet/issues/32). Перед выбором задачи сверь SHA и выполни `python -B resume_audit.py --check`. Более ранние снимки ниже описывают историю.
+
 ## 22 декабря 2026 · Весь аудит утверждён, редакция 6
 
 [Оригинал в Word](audits/2026-12-22.docx) · [Полный текст](audits/2026-12-22.md) · [Точка продолжения](AUDIT_PROGRESS.md) · [Журнал подтверждений](skynet_runtime/audit_checkpoint.json) · [Ветки и выпуск](BRANCHES.md)

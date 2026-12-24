@@ -1,4 +1,5 @@
 """Owner-approved roadmap. Data and recommendations only, never permission to run code."""
+import hashlib
 import json
 from pathlib import Path
 from . import owner_plan, audit_resume
@@ -8,6 +9,22 @@ STEPS = {i: task for i, task in enumerate(
     (task for stage in PLAN["stages"] for task in stage["steps"]), 1)}
 ROOT = "autonomy-20261221"
 RECORDS, TRACKS, CHANGED = audit_resume.load(PLAN)
+# Acceptance criteria supplement the approved roadmap, never its permissions.
+STAGE_DIGEST = "843847bb3697884632076278838da7664a96f1073f63d5064363fa2dfc4e715e"
+
+
+def stage_checks(root=audit_resume.ROOT):
+    raw = (root / "audits/stage-2.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != STAGE_DIGEST:
+        raise ValueError("Recheck stage criteria")
+    guide = json.loads(raw)
+    if (guide["baseline"] != PLAN["source"]["sha256"] or guide["stage"] != "ЭТАП 2"
+            or set(guide["checks"]) != {str(n) for n in STEPS}
+            or not all(type(v) is str and v.strip() for v in guide["checks"].values())):
+        raise ValueError("Stage and roadmap disagree")
+    return {n: guide["checks"][str(n)] for n in STEPS}
+
+
 # These are local acceptance receipts. They do not assert completion of an owner goal.
 LOCAL_CHECKS = {
     5:"goal_planner.expand", 6:"goal_planner.choose", 7:"test_blocked_service_does_not_stop_crm_or_loop",
@@ -51,7 +68,7 @@ ACCEPT.update({
     26:"Проверить зависимые поля и возврат после одного предпросмотра без отправки.",
     64:"Разделить оценку времени и долю побед на сопоставимых завершённых откликах.",
     65:"Пересчитать время, комиссию и остаток при полной оплате на одной карточке.",
-    48:"Проверить независимое обнаружение дефекта статическим анализом и вторым проверяющим на имитаторе. Реальный вызов модели учитывать отдельно.",
+    48:"Проверить независимое обнаружение ошибки другой моделью вслепую. Сверить причину, пример и статическую проверку. Отдельно учесть повтор, отказ и отмену.",
 })
 AREAS = {17:"ai", 27:"browser", 65:"sales", 66:"sales", 15:"memory", 14:"memory", 26:"browser", 64:"sales", 47:"engineer", 48:"engineer", 13:"memory", 25:"browser", 62:"sales", 61:"sales", 21:"browser", 22:"browser", 23:"browser", 11:"memory",
          16:"ai", 41:"engineer", 42:"engineer", 43:"engineer", 45:"engineer", 46:"engineer", 44:"engineer"}
@@ -134,6 +151,10 @@ def next_brief(plan, graph, states, completed=EVIDENCE, blocked=()):
     for row in rows:
         n = row.get("number")
         if n in checks and row["state"] == "ready" and n not in blocked:
+            try:
+                criterion = stage_checks()[n]
+            except (OSError, ValueError, KeyError, TypeError):
+                return {}  # No development brief from unverified criteria.
             return dict(number=n, area=AREAS.get(n, "core"), goal=STEPS[n],
-                        check=checks[n], version=PLAN["version"])
+                        check=checks[n]+" "+criterion, version=PLAN["version"])
     return {}
