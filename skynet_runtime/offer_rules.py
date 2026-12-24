@@ -13,7 +13,7 @@ _CHECKS = {
     "email": ("В отчёте перечислены номера строк с ошибкой формата почты без самих адресов.",
               "The report lists row numbers with invalid email formats without exposing addresses."),
     "missing": ("Пустые суммы отмечены отдельно, нулевая сумма не считается пропуском.",
-                "Blank amounts are flagged separately and zero is treated as a valid amount."),
+                "The report distinguishes a blank amount from a zero amount."),
     "amount": ("В отчёте указаны номера строк с неверным форматом суммы. Исходные суммы сохранены.",
                "The report identifies rows with invalid amount formats and preserves the original amounts."),
 }
@@ -110,4 +110,9 @@ def criterion(topic, program, signals, english):
     if label == "generic":
         return ""
     prefix = "Acceptance check · " if english else "Критерий приёмки · "
-    return prefix + _CHECKS[label][int(english)]
+    from .offer_samples import compile_sample
+    sample = compile_sample(topic,program,sum(BITS[k] for k in signals))
+    size = len(sample["rows"])
+    detail = (f" Tested on {size} synthetic CSV rows." if english
+              else f" Проверено на вымышленных строках CSV · {size}.")
+    return prefix + _CHECKS[label][int(english)] + detail

@@ -79,6 +79,7 @@ class LivePanel(unittest.TestCase):
         en = self.show("Таблицы","d3",work_probe.signals("missing amount"))
         self.assertIn("Acceptance check",en)
         self.assertIn("zero",en)
+        self.assertIn("synthetic CSV rows",en)
         self.assertIn("Hello!",en)
         self.store.save_sales.assert_not_called()
         self.store.enqueue.assert_not_called()

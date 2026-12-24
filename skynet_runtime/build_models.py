@@ -27,17 +27,48 @@ _ROLES = {
                "Choose the exact implementation, or neither if ambiguous. Return witness as "
                "an integer input mask where the correct program and the incorrect one differ. "
                "Check the two outputs on that mask. For neither use 0."),
-    "flash_review": ("Independently test anonymous rule lists a and b against spec for masks 0 through 15. "
-                     "Use the first matching rule, or generic. Select the one satisfying all masks. "
-                     "Find a witness input where their outputs differ and only your selection matches spec. "
-                     "Reply ONLY with a JSON object. Exactly two keys: choice (string a, b or neither) "
-                     "and witness (integer input mask 0..15). If ambiguous choose neither with witness 0."),
+    "flash_review": ("You are the independent QA reviewer. Two anonymous CSV checkers returned "
+                     "different findings on the supplied synthetic case. Choose which finding "
+                     "correctly describes the data. An email shared by rows is a duplicate. "
+                     "A blank amount is missing. A malformed nonblank value is a format error. "
+                     "Reply ONLY in JSON with exactly choice (a, b or neither) and witness "
+                     "(the supplied integer case_id). Never guess if the case is ambiguous."),
     "build": ("Write a compact decision list satisfying spec on all 16 input masks. "
               "Focus is a testing priority and must not change the spec. Return ONLY JSON "
               '{"rules":[[required_mask,forbidden_mask,"label"],...]} with 1 to 12 rules. '
               "Labels: duplicate, email, missing, amount. The fallback generic is implicit. "
               "Use integers, not strings or expressions, for masks."),
 }
+
+
+def _example(topic, pair):
+    """Expose a separating observation, never the expected answer or authors."""
+    examples = {
+        3: "Two rows contain the same syntactically valid email. All amounts are positive.",
+        12: "One row has an empty amount field. All email addresses are valid and unique.",
+        2: "One email is malformed. Other fields are valid.",
+        8: "One amount is a nonempty nonnumeric value. All emails are valid and unique.",
+    }
+    findings = {
+        "duplicate":"Repeated email address", "email":"Malformed email address",
+        "missing":"Amount field is blank", "amount":"Amount format error",
+        "generic":"No specific finding",
+    }
+    for mask, facts in examples.items():
+        outputs = {k:findings[offer_rules.dispatch(topic,pair[k],mask)] for k in ("a","b")}
+        if outputs["a"] != outputs["b"]:
+            return dict(case_id=mask, facts=facts, findings=outputs)
+    raise ValueError("No separating observation")
+
+
+def _credential(raw):
+    # Only remove common copy/paste wrappers. Never search unrelated variables.
+    value = raw.strip()
+    if len(value) > 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        value = value[1:-1].strip()
+    if value.lower().startswith("bearer "):
+        value = value[7:].strip()
+    return value if value.isascii() and value.isprintable() and " " not in value else ""
 
 
 def _payload(role, packet, model, cap):
@@ -58,6 +89,8 @@ def _payload(role, packet, model, cap):
             public[label] = offer_rules.validate(topic, packet.get(label))
     if packet.keys() != public.keys():
         raise ValueError
+    if role == "flash_review":
+        public = _example(topic, public)
     data = json.dumps(public, separators=(",", ":"))
     prompt = _ROLES[role]
     if role in _FLASH_ROLES:
@@ -120,6 +153,10 @@ def call(store, role, packet, guard):
     expert = role not in _FLASH_ROLES
     model = senior.configured() if expert else senior.FLASH
     key = senior.audit_key() if expert else os.getenv("DEEPSEEK_API_KEY", "").strip()
+    if expert and key:
+        key = _credential(key)
+        if not key:
+            return "auth", None
     budget = senior.limits()
     if not budget or not key or (expert and model not in senior.PRICES):
         return "off", None
@@ -175,6 +212,8 @@ def call(store, role, packet, guard):
                     usage = (a, b, (a * ip + b * op) / 1e6)
                     code = "invalid"
                     result = _decode(role, topic, model, data)
+                    if role == "flash_review" and result["witness"] != _example(topic,packet)["case_id"]:
+                        raise ValueError("Wrong observation")
                     code = "done"
     except (http.client.HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         if not sent:
@@ -192,4 +231,4 @@ def call(store, role, packet, guard):
         processes.audit_status("queued" if code == "done" else code)
     LOG.info("BuildModel v1 role=%s model=%s result=%s in=%s out=%s http=%d reason=%s",
              role, model, code, usage[0] if usage else "-", usage[1] if usage else "-", status, reason)
-    return code, result
+    return code, result if code == "done" else None
