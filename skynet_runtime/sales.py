@@ -161,6 +161,23 @@ def update(store,settings,now):
     return changed
 
 
+def _offer_check(store, number, topic, row):
+    if topic not in ("CRM", "Таблицы") or not row.get("probe") or store.is_paused():
+        return ""
+    try:
+        from .self_build import active_program
+        from .offer_rules import criterion
+        program = active_program(store, topic)
+        if program is not None:
+            return criterion(topic, program, row["probe"], number.startswith(("d","h","c","r")))
+    except ImportError:
+        return ""
+    except Exception:
+        # An optional, unavailable rule must not hide the original draft.
+        logging.getLogger("skynet").warning("Offer criterion unavailable")
+    return ""
+
+
 def panel(store,settings,owner,arg="",now=None):
     if type(owner) is not int or owner not in settings.telegram_allowed_user_ids:
         raise PermissionError("Owner required")
@@ -223,6 +240,9 @@ def panel(store,settings,owner,arg="",now=None):
                     lines.append("Источник · We Work Remotely")
                 lines += [row["url"], "Первый этап · "+offer["step"],
                           "Учебный пример · "+offer["example"], "Черновик · "+offer["draft"]]
+                criterion = _offer_check(store, n, offer["topic"], row)
+                if criterion:
+                    lines.append(criterion)
         lines.append("До отклика сверить ТЗ, статус, цену отклика и условия работы с командой.")
     lines.append("Отправок и оплат через этот модуль нет.")
     return "\n\n".join(lines)

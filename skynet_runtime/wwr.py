@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 
 from .director_core import CONTACT, SECRET
 from .demand import TOPICS
+from . import work_probe
 
 URL = "https://weworkremotely.com/categories/remote-programming-jobs.rss"
 LIMIT = 1500000
@@ -43,7 +44,7 @@ def listing_link(item):
 
 
 def parse(raw,now,*,reasons=None,signals=None):
-    from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE,integration_signal
+    from .market import _stamp,_plain,_date,LIFETIME,EXCLUDE,integration_signal,contract_signal
     if len(raw)>LIMIT or b"\x00" in raw or re.search(br"<!\s*(?:doctype|entity)",raw,re.I):
         raise ValueError("Invalid RSS")
     root = ET.fromstring(raw.decode("utf-8-sig"))
@@ -101,7 +102,7 @@ def parse(raw,now,*,reasons=None,signals=None):
         observe(signals,key,url,title,full,when+LIFETIME)
         specific = re.findall(r"\b(?:crm (?:migration|integration|cleanup)|excel automation|"
                               r"google sheets automation|api integration|telegram bot|csv import)\b",body)
-        match_text = title+" "+" ".join(specific)+integration_signal(full)
+        match_text = title+" "+" ".join(specific)+integration_signal(full)+contract_signal(body)
         topics = [name for pattern,name,_ in TOPICS if re.search(pattern,match_text)]
         if not topics:
             outcomes[key] = "topic"
@@ -109,6 +110,8 @@ def parse(raw,now,*,reasons=None,signals=None):
         outcomes[key] = "match"
         selected[key] = dict(url=url,at=when,expires=when+LIFETIME,topics=topics,rub=0,
                              in_title=any(re.search(p,title) for p,_,_ in TOPICS))
+        if topics[0] in ("CRM", "Таблицы") and (flags := work_probe.signals(full)):
+            selected[key]["probe"] = flags
     if reasons is not None:
         reasons.update((n,outcomes[n]) for n in seen)
     return dict(read=len(items),links=len(seen),dated=len(dated),fresh=len(fresh),
