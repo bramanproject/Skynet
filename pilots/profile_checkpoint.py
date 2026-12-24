@@ -2,7 +2,7 @@
 
 An authenticated host supplies the approved profile, verified version, fresh
 observations and explicit owner resolution. Never accept grants or resolutions
-from a web page. Only a control index is saved, never cookies, form text or keys.
+from a web page. Store only control and grant metadata, never cookies or form text.
 Use a trusted local SQLite file and a dedicated connection per operation.
 """
 from contextlib import contextmanager
@@ -10,8 +10,17 @@ from hashlib import sha256
 import json
 import re
 import secrets
+import time
 
 from .release_resume import resume
+
+
+# Trusted host clock and a fixed window for a temporary local demo only.
+DEMO_SECONDS = 900
+
+
+class Expired(ValueError):
+    """Expiry is terminal, even if the host clock later moves backwards."""
 
 
 def _scope(profile, generation):
@@ -26,6 +35,10 @@ def _lock(db):
     try:
         yield
         db.execute("COMMIT")
+    except Expired:
+        # _current is the first operation inside each guarded transaction.
+        db.execute("COMMIT")
+        raise
     except BaseException:
         if db.in_transaction:
             db.execute("ROLLBACK")
@@ -38,14 +51,14 @@ def _receipt(*values):
 
 
 def _save(db, profile, index, waiting=None, ticket=None):
-    generation, sha, duet = db.execute(
-        "SELECT generation,sha,duet FROM demo_profiles WHERE profile=?", (profile,)
+    generation, sha, duet, issued, until = db.execute(
+        "SELECT generation,sha,duet,issued,until_ns FROM demo_profiles WHERE profile=?", (profile,)
     ).fetchone()
-    receipt = _receipt(profile, generation, sha, duet, index, waiting, ticket)
+    receipt = _receipt(profile, generation, sha, duet, index, waiting, ticket, issued, until)
     db.execute("""UPDATE demo_profiles SET position=?,waiting=?,ticket=?
                   WHERE profile=?""", (index, waiting, ticket, profile))
     # Atomic, but stored independently of the recoverable profile snapshot.
-    db.execute("INSERT OR REPLACE INTO demo_latest VALUES (?,?)", (profile, receipt))
+    db.execute("INSERT OR REPLACE INTO demo_latest VALUES (?,?,0)", (profile, receipt))
 
 
 def enroll(db, profile, sha, *, duet):
@@ -58,11 +71,12 @@ def enroll(db, profile, sha, *, duet):
         db.execute("""CREATE TABLE IF NOT EXISTS demo_profiles(
             profile INTEGER PRIMARY KEY, generation TEXT UNIQUE NOT NULL,
             sha TEXT NOT NULL, duet INTEGER NOT NULL, position INTEGER NOT NULL,
-            waiting TEXT, ticket TEXT)""")
+            waiting TEXT, ticket TEXT, issued INTEGER NOT NULL, until_ns INTEGER NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS demo_latest(
-            profile INTEGER PRIMARY KEY, receipt TEXT NOT NULL)""")
-        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL)",
-                          (profile, generation, sha, duet)).rowcount:
+            profile INTEGER PRIMARY KEY, receipt TEXT NOT NULL, closed INTEGER NOT NULL)""")
+        now = time.time_ns()
+        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL,?,?)",
+                          (profile, generation, sha, duet, now, now + DEMO_SECONDS * 10**9)).rowcount:
             raise ValueError("Revoke existing profile first")
         _save(db, profile, 0)
     return generation
@@ -80,20 +94,32 @@ def revoke(db, profile, generation):
 
 def _current(db, profile, generation, sha):
     _scope(profile, generation)
-    row = db.execute("""SELECT duet,position,waiting,ticket,sha,receipt FROM demo_profiles
+    row = db.execute("""SELECT duet,position,waiting,ticket,sha,receipt,issued,until_ns,closed
+                        FROM demo_profiles
                         JOIN demo_latest USING(profile) WHERE profile=? AND generation=?""", (profile, generation)).fetchone()
     if not row or type(sha) is not str or sha != row[4]:
         raise ValueError("Stale or revoked demo")
-    mode, index, waiting, ticket, _, receipt = row
+    mode, index, waiting, ticket, _, receipt, issued, until, closed = row
     order = ("track", "duet", "guest", "preview") if mode else ("track", "preview")
     if (type(mode) is not int or mode not in (0, 1) or type(index) is not int or not 0 <= index <= len(order)
             or waiting not in (None, "confirmation", "captcha")
             or (waiting is None) != (ticket is None)
             or (ticket is not None and (type(ticket) is not str
                                          or not re.fullmatch("[a-f0-9]{32}", ticket)))
-            or receipt != _receipt(profile, generation, sha, mode, index, waiting, ticket)):
+            or type(issued) is not int or type(until) is not int or closed not in (0, 1)
+            or until - issued != DEMO_SECONDS * 10**9
+            or receipt != _receipt(profile, generation, sha, mode, index, waiting, ticket, issued, until)):
         raise ValueError("Damaged demo checkpoint")
+    if closed or not issued <= time.time_ns() < until:
+        db.execute("UPDATE demo_latest SET closed=1 WHERE profile=?", (profile,))
+        raise Expired("Expired demo grant")
     return bool(mode), order, index, ticket
+
+
+def live(db, profile, generation, sha):
+    """Validate lifetime before observing the fixed demo, including during a pause."""
+    with _lock(db):
+        _current(db, profile, generation, sha)
 
 
 def authorized(db, profile, generation, sha):

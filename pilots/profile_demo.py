@@ -81,9 +81,20 @@ def handoff(note=lambda name: None):
         return _open(root, _enroll(root, 1), "handoff", note)
 
 
-def run(call, element, folder, batch):
+def run(driver_call, find, folder, batch):
     root, grant, scenario, note = batch
     _require(scenario in ("write", "blank", "resume", "handoff"))
+    # Check each request, including reads after an operator delay. Raising here
+    # exits the fixture. The independent session cleanup still closes Chrome.
+    def call(method, path, data=None):
+        _db(root, pc.live, *grant)
+        return driver_call(method, path, data)
+
+    def element(selector):
+        _db(root, pc.live, *grant)
+        return find(selector)
+
+    _db(root, pc.authorized, *grant)
     main = (root / "edit.html").as_uri()
     origin = call("GET", "/window")
     call("POST", "/url", {"url": main})

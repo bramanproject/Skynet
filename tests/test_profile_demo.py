@@ -1,4 +1,5 @@
 """Controller faults without additional browser launches."""
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -40,6 +41,7 @@ class ProfileDemo(unittest.TestCase):
         for fault in ("revoked", "lost", "normal"):
             with self.subTest(fault=fault):
                 self.actions.clear()
+                self.clear = True
                 self.row = 0
                 self.grant = demo._enroll(self.root, 2)
                 def operator(event):
@@ -85,3 +87,32 @@ class ProfileDemo(unittest.TestCase):
             with self.assertRaises(ValueError):
                 demo._open(self.root, self.grant, "resume")
             launch.assert_not_called()
+
+    def test_no_more_browser_requests_after_handoff_expires(self):
+        from unittest.mock import Mock
+        call = Mock(side_effect=self.call)
+        with patch("time.time_ns", return_value=1700000000000000000) as clock:
+            second = demo._enroll(self.root, 2)
+            def delay(_):
+                clock.return_value += demo.pc.DEMO_SECONDS * 10**9
+                call.reset_mock()
+            with self.assertRaises(demo.pc.Expired):
+                demo.run(call, str, self.root, (self.root, second, "handoff", delay))
+            call.assert_not_called()
+            self.assertEqual(self.actions, ["#track/value"])
+            with patch.object(demo.browser_desk, "_session") as launch:
+                with self.assertRaises(demo.pc.Expired):
+                    demo._open(self.root, second, "resume")
+                launch.assert_not_called()
+
+    @unittest.skipUnless(demo.browser_desk.driver() or os.getenv("RUNNER_OS") == "Linux",
+                         "ChromeDriver unavailable")
+    def test_local_chrome_exits_on_late_operator_return(self):
+        events = []
+        with patch("time.time_ns", return_value=1700000000000000000) as clock:
+            def late(event):
+                events.append(event)
+                clock.return_value += demo.pc.DEMO_SECONDS * 10**9
+            with self.assertRaises(demo.pc.Expired):
+                demo.handoff(late)
+        self.assertEqual(events, ["handoff"])

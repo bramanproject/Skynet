@@ -161,3 +161,36 @@ class ProfileCheckpoint(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.call(pc.authorized, *self.first)
             self.call(pc.authorized, *self.second)
+
+    def test_deadline_is_fixed_and_terminal_across_connection_and_clock_changes(self):
+        from unittest.mock import patch
+        start = 1700000000000000000
+        self.assertTrue(self.call(pc.revoke, *self.first[:2]))
+        with patch("time.time_ns", return_value=start) as clock:
+            new = (1, self.call(pc.enroll, 1, self.sha, duet=False), self.sha)
+            clock.return_value = start + pc.DEMO_SECONDS * 10**9 - 1
+            self.call(pc.authorized, *new)
+            ticket = self.call(pc.pause, *new, "confirmation")
+            clock.return_value += 1
+            with self.assertRaises(pc.Expired):
+                self.inspect(new, self.before, owner_ticket=ticket, owner_verified=True)
+            clock.return_value = start
+            for operation in (pc.live, pc.authorized):
+                with self.assertRaises(pc.Expired):
+                    self.call(operation, *new)
+            self.assertTrue(self.call(pc.revoke, *new[:2]))
+            replacement = self.call(pc.enroll, 1, self.sha, duet=False)
+            self.assertNotEqual(replacement, new[1])
+            self.call(pc.authorized, 1, replacement, self.sha)
+        self.call(pc.authorized, *self.second)
+
+    def test_clock_before_issue_or_edited_deadline_cannot_extend_access(self):
+        from unittest.mock import patch
+        with patch("time.time_ns", return_value=1), self.assertRaises(pc.Expired):
+            self.call(pc.authorized, *self.first)
+        with self.assertRaises(pc.Expired):
+            self.call(pc.pause, *self.first, "captcha")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE demo_profiles SET until_ns=until_ns+1 WHERE profile=2")
+        with self.assertRaisesRegex(ValueError, "Damaged"):
+            self.call(pc.live, *self.second)

@@ -340,14 +340,15 @@
         27
       ],
       "state": "bench",
-      "scope": "Предпросмотр учебного CSV. Имя, тип, размер и содержимое сверены. Ссылки, подмена и повтор отклоняются",
-      "next": "Проверить иной разрешённый формат. Внешней отправки нет.",
+      "scope": "Локальный предпросмотр двух учебных файлов CSV и XLSX с проверкой имени, типа, размера и каждого байта. Общая защита от повторного выбора",
+      "next": "Проверить перенос на другой набор разрешённых данных. Отправки нет.",
       "files": [
         "pilots/form_file.py",
         "pilots/csv_handoff.py",
         "tests/test_form_file.py",
         "tests/test_csv_handoff.py",
-        "pilots/browser_desk.py"
+        "pilots/browser_desk.py",
+        "pilots/csv_workbook.py"
       ]
     },
     {
@@ -355,8 +356,8 @@
         28
       ],
       "state": "bench",
-      "scope": "Два временных профиля Chrome на одной локальной странице. Черновик сохранился только у первого, после отзыва повторный вход отклонён",
-      "next": "Проверить срок разрешения и завершение уже открытой сессии. Учётных записей нет.",
+      "scope": "Два временных профиля Chrome. Раздельные черновики, отзыв доступа и ограничение времени работы. По истечении 15 минут стенд останавливается перед следующим запросом",
+      "next": "Проверить прекращение уже начатой длительной операции. Реальных учётных записей нет.",
       "files": [
         "pilots/browser_desk.py",
         "pilots/profile_demo.py",
@@ -417,7 +418,8 @@
         "skynet_runtime/checkpoints.py",
         "skynet_runtime/invoice_worker.py",
         "skynet_runtime/audit.py",
-        "tests/test_browser_exam.py"
+        "tests/test_browser_exam.py",
+        "pilots/csv_workbook.py"
       ]
     },
     {
@@ -545,7 +547,7 @@
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
     "pilots/column_learning.py": "b6c46e6cb413db5722b368db805eaf21371a8f97fba4cd334c2b20a9d698c992",
     "pilots/csv_handoff.py": "8417db71650ec495dec6b9bf9fe8154b773442b9715435e36b7ed73a582c805d",
-    "pilots/form_file.py": "8c4484e0b10c592dce38f664b7092cacbe00b44481e17d69bec01cd2385c46c3",
+    "pilots/form_file.py": "c8edae55eec064e35c0044b9c4d7af83c93fe6ebc512e016b2eaebb7a0ea1f20",
     "pilots/form_workspace.py": "d5b070d677e13815c22a443eb611fa051800f4d5af2619d39a6d6e2e96b69db6",
     "pilots/opportunity_fit.py": "b5b44fed1b9c5cd44d1af3f7ee0de0ac39095a6ef891d562999215e17750e74d",
     "pilots/planner_review.py": "dea4a7febc60a04e45113333f855bc355f6622ff4087addfd2a9287ed50f78af",
@@ -593,7 +595,7 @@
     "tests/test_csv_selection.py": "bcdc056b246f86a9d75d64c257f725045a2f9bc353844d21144b45ec7c5e4b34",
     "tests/test_decision_lookup.py": "1cdb2fe07eb2aba16696944672217ad9819eed439ddb64f04594e06809030287",
     "tests/test_director_core.py": "9cd18bb5c441f8ef56d0910a50b8e7a9b25b0c78d57427958bf96715d32c5cc5",
-    "tests/test_form_file.py": "9c546581cf29033acf05dbcb60a305a784b43370d8a2f84802944a7100df7815",
+    "tests/test_form_file.py": "ba726153f330c9dbb36f21d38dedc4198d90bb438dd0b07e91021b335a1d1cd7",
     "tests/test_form_workspace.py": "ef0dd8f07d754c8e0ae8870d98b31cd908531fff8f4645878cc820d8be061cb3",
     "tests/test_learn_projection.py": "44a2a526e084832bc6d840575bac2b0852107a89ec9f00eaef17585aa9e0389d",
     "tests/test_media_milliseconds.py": "07ef0f4890a44cc73afd1cbe9159c57b983b3ddc1247fa689c1a5a434b120a34",
@@ -619,14 +621,15 @@
     "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
     "pilots/browser_exam.py": "6c2ecbce20728b9eca5994e66ff7726048714132013343cac6ff3a196c89d11d",
     "pilots/invoice_desk.py": "c3c851282018190cccd8ec8df0c7cb9e1ee3c44e496115790250c2b7b7ae43cc",
-    "pilots/profile_checkpoint.py": "6a135b6d78dbc5adb32a811d0e847007ea64a3fa3d933ffe7d9af823e38641f9",
-    "pilots/profile_demo.py": "e321c4cc275330c6374f186ad9e1c29aacbc9ed55df2b28caa55ffe91bc8c009",
+    "pilots/profile_checkpoint.py": "5c3688408fa9cd3ac599de6ed533c4a98bf8d286950b970f5bd3eb2a1800c1b7",
+    "pilots/profile_demo.py": "abfdd93c06e8fc0a4042e87cdfa7ce2052159d9e875f35c7dc5860ab46ccf224",
     "pilots/release_resume.py": "4e812e7c567cb562c2127e327c1f24fb515ab921f801143f582939812e2ef02c",
     "skynet_runtime/checkpoints.py": "bcb7b53f3a6f4f55baacdd1de4955047b54cad6e590783d17992f0368508aea8",
     "skynet_runtime/invoice_worker.py": "4a3380f2fba6ce4b2587c1a9dc6e6b7d9f912030efca7b5a2fabb8cc7ad21bd9",
     "tests/test_browser_exam.py": "9d3ec40073f3f507b10df6302d0e68935ac6fa8d1ec29f059210b57c0df56030",
-    "tests/test_profile_checkpoint.py": "8778ccdfdf13e8600f95dacc4e363547a899eab4fd9c6364e5de9faa2e145556",
-    "tests/test_profile_demo.py": "e77d28dac58deb97cf59a699eb1ea49e0c21d46585e992f1cb7ae9192d40edc6",
-    "tests/test_release_resume.py": "83e281feba76a92791c7765496d66ef384d21b5fe220e7a17b2e0973a483afae"
+    "tests/test_profile_checkpoint.py": "7e4d06439a5983cb966aa74cd1003698fcf31832bfdd92caa3537d819d1b4e91",
+    "tests/test_profile_demo.py": "6c7b09812b40ef0348bf1a728b5db4c19214accdffb25f8387468489bfe957c8",
+    "tests/test_release_resume.py": "83e281feba76a92791c7765496d66ef384d21b5fe220e7a17b2e0973a483afae",
+    "pilots/csv_workbook.py": "9d8d31e3755724d7adf5ab1449d94afd37ba392a80e8a4cb226324216a45d166"
   }
 }
