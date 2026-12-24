@@ -87,6 +87,14 @@ class ScreenMatch(unittest.TestCase):
             document.body.appendChild(copy);
         """)
         self.assertIsNone(locate(capture(), reference))
+        # Same geometry, nearly identical label. A single match must be the
+        # intended control, even when the lookalike precedes it on screen.
+        script("""
+            const other = document.getElementById('other');
+            other.textContent = target.textContent + '!';
+            other.style.top = '90px';
+        """)
+        self.assertEqual(locate(capture(), reference), tuple(script(bounds)))
         script("""
             document.getElementById('other').remove();
             target.textContent = 'Changed';
