@@ -575,7 +575,7 @@
     "skynet_runtime/export_check.py": "b681f48842d26fd355ec33dfcbac05259e23e5bb8e4911d66ff17d093f00a878",
     "skynet_runtime/goal_planner.py": "7277f95db3aec2ffd74524e84da4f842dd52cfc28187a3a3c52f31757d757409",
     "skynet_runtime/media_sync.py": "fcce84586867f7b2659417c919f072a4a4e1db7d5ddccd5fa6e7096aa3090474",
-    "skynet_runtime/mission.py": "a64df5d6beda07482ed7ac2c9fddd77219911006da02914b39cf47c9bdbb7b03",
+    "skynet_runtime/mission.py": "f990a18314eb6d56c1a545b4921e13ebfd56c27f62e2c2d263b535d4ffc4c889",
     "skynet_runtime/model_guarded.py": "b3a84cac45f13a93af699cefc243499900b0ed771f612a56c9b1581a72432003",
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "2dbef08e4716f4ba08bb1fff13eeba354f3560430522a3ed39e19d044b848d97",
