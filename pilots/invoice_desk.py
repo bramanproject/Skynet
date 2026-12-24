@@ -40,7 +40,7 @@ for(const [id,total,csv] of __FIXTURES__){
 </script>"""
 
 
-def run(call,element,folder:Path,workspace=None,interrupt=False):
+def run(call,element,folder:Path,workspace=None,interrupt=False,*,note=None):
     rows = [["case1","350",HEADER+"\nA1;шт;3;120;350"],
             ["case2","17","damaged"],
             ["case3","2,56",HEADER+"\nB2;кг;0,125;10,20;1,28\nB2;КГ;0,125;10,20;1,28"],
@@ -77,11 +77,15 @@ def run(call,element,folder:Path,workspace=None,interrupt=False):
             if not interrupt and journal.totals()!={"pending":1}:
                 raise RuntimeError("Expected one uncertain write")
             first = run_queue(pending,download,save,readback,journal=journal)
+            if note is not None:
+                note("repeat")
             second = run_queue(pending,download,save,readback,journal=journal)
             if journal.totals()!={"verified":3}:
                 raise RuntimeError("Incomplete checkpoint recovery")
     else:
         first = run_queue(pending,download,save,readback)
+        if note is not None:
+            note("repeat")
         second = run_queue(pending,download,save,readback)
     attempts = call("POST","/execute/sync",{"script":"return Number(localStorage.getItem('attempts'))","args":[]})
     if attempts!=3:

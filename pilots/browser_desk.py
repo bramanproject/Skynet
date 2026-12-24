@@ -53,20 +53,21 @@ def inspect_product():
     return _session(True)
 
 
-def inspect_invoices():
-    return _session("invoices")
+def inspect_invoices(note=None):
+    return _session("invoices", batch_data=note)
 
 
-def inspect_recovery():
+def inspect_recovery(note=None):
     from skynet_runtime.checkpoints import InterruptedRun
     with tempfile.TemporaryDirectory() as root:
         try:
             _session("interrupt",Path(root))
         except InterruptedRun:
-            pass
+            if note is not None:
+                note("restart")
         else:
             raise RuntimeError("Interruption did not occur")
-        return _session("resume",Path(root))
+        return _session("resume",Path(root),batch_data=note)
 
 
 class BrowserProfile(tempfile.TemporaryDirectory):
@@ -146,10 +147,16 @@ def _session(product,workspace=None,*,batch_data=None):
                 return browser_report(call,element,Path(scratch),batch_data)
             if product in ("interrupt","resume"):
                 from .invoice_desk import run
-                return run(call,element,Path(scratch),workspace,product=="interrupt")
+                return run(call,element,Path(scratch),workspace,product=="interrupt",note=batch_data)
             if product=="invoices":
                 from .invoice_desk import run
-                return run(call,element,Path(scratch))
+                return run(call,element,Path(scratch),note=batch_data)
+            if product=="audit-profile":
+                from .profile_demo import run
+                return run(call, element, Path(scratch), batch_data)
+            if product=="browser-exam":
+                from .browser_exam import fixture
+                return fixture(call, element, Path(scratch), batch_data)
             if product:
                 return _test_product(call,element,Path(scratch))
             call("POST","/url",{"url":"data:text/html;charset=utf-8,"+quote(PAGE, safe="")})
