@@ -144,3 +144,20 @@ class ProfileCheckpoint(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Damaged"):
                 self.call(pc.authorized, *self.first)
             self.assertEqual(self.call(pc.pause, *self.second, "captcha"), other)
+
+    def test_recovered_snapshot_must_match_current_authorization(self):
+        earlier = self.call(pc.pause, *self.first, "confirmation")
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("CREATE TEMP TABLE saved AS SELECT * FROM demo_profiles WHERE profile=1")
+            current = self.call(pc.pause, *self.first, "captcha")
+            for revoked in (False, True):
+                if revoked:
+                    self.assertTrue(self.call(pc.revoke, *self.first[:2]))
+                db.execute("INSERT OR REPLACE INTO demo_profiles SELECT * FROM saved")
+                db.commit()
+                for identifier in (earlier, current):
+                    with self.assertRaises(ValueError):
+                        self.inspect(self.first, self.before, owner_ticket=identifier, owner_verified=True)
+                with self.assertRaises(ValueError):
+                    self.call(pc.authorized, *self.first)
+            self.call(pc.authorized, *self.second)

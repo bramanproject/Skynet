@@ -42,8 +42,10 @@ def _save(db, profile, index, waiting=None, ticket=None):
         "SELECT generation,sha,duet FROM demo_profiles WHERE profile=?", (profile,)
     ).fetchone()
     receipt = _receipt(profile, generation, sha, duet, index, waiting, ticket)
-    db.execute("""UPDATE demo_profiles SET position=?,waiting=?,ticket=?,receipt=?
-                  WHERE profile=?""", (index, waiting, ticket, receipt, profile))
+    db.execute("""UPDATE demo_profiles SET position=?,waiting=?,ticket=?
+                  WHERE profile=?""", (index, waiting, ticket, profile))
+    # Atomic, but stored independently of the recoverable profile snapshot.
+    db.execute("INSERT OR REPLACE INTO demo_latest VALUES (?,?)", (profile, receipt))
 
 
 def enroll(db, profile, sha, *, duet):
@@ -56,8 +58,10 @@ def enroll(db, profile, sha, *, duet):
         db.execute("""CREATE TABLE IF NOT EXISTS demo_profiles(
             profile INTEGER PRIMARY KEY, generation TEXT UNIQUE NOT NULL,
             sha TEXT NOT NULL, duet INTEGER NOT NULL, position INTEGER NOT NULL,
-            waiting TEXT, ticket TEXT, receipt TEXT NOT NULL)""")
-        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL,'')",
+            waiting TEXT, ticket TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS demo_latest(
+            profile INTEGER PRIMARY KEY, receipt TEXT NOT NULL)""")
+        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL)",
                           (profile, generation, sha, duet)).rowcount:
             raise ValueError("Revoke existing profile first")
         _save(db, profile, 0)
@@ -67,14 +71,17 @@ def enroll(db, profile, sha, *, duet):
 def revoke(db, profile, generation):
     _scope(profile, generation)
     with _lock(db):
-        return db.execute("DELETE FROM demo_profiles WHERE profile=? AND generation=?",
-                          (profile, generation)).rowcount == 1
+        removed = db.execute("DELETE FROM demo_profiles WHERE profile=? AND generation=?",
+                             (profile, generation)).rowcount == 1
+        if removed:
+            db.execute("DELETE FROM demo_latest WHERE profile=?", (profile,))
+        return removed
 
 
 def _current(db, profile, generation, sha):
     _scope(profile, generation)
     row = db.execute("""SELECT duet,position,waiting,ticket,sha,receipt FROM demo_profiles
-                        WHERE profile=? AND generation=?""", (profile, generation)).fetchone()
+                        JOIN demo_latest USING(profile) WHERE profile=? AND generation=?""", (profile, generation)).fetchone()
     if not row or type(sha) is not str or sha != row[4]:
         raise ValueError("Stale or revoked demo")
     mode, index, waiting, ticket, _, receipt = row
