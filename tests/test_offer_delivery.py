@@ -183,3 +183,54 @@ class SourcePair(unittest.TestCase):
             self.assertEqual(archive.read("checks.csv"), REFERENCE)
             self.assertIsNone(archive.testzip())
         self.assertFalse(prepare(*self.ctx, brief, pin)["created"])
+
+    @unittest.skipUnless(_READY and find_spec("pypdfium2"), "Preview tools unavailable")
+    def test_complete_example_from_fresh_disposable_workspace(self):
+        from pilots.offer_sample import sample
+        with ZipFile(BytesIO(sample())) as bundle:
+            self.assertEqual(len(bundle.namelist()), 7)
+            self.assertIsNone(bundle.testzip())
+            flagged = [s for s in bundle.read("checks.csv").decode().splitlines()[1:]
+                       if not s.endswith(";ok")]
+            self.assertEqual(flagged, [
+                "2;email_repeated", "5;email_format", "7;amount_invalid|email_repeated",
+                "9;email_missing", "12;amount_missing", "24;email_repeated",
+                "25;amount_invalid|email_repeated"])
+
+    @unittest.skipUnless(_READY, "Offline document tools unavailable")
+    def test_worker_exit_on_either_side_of_publication(self):
+        import subprocess
+        import sys
+        # Stop a disposable child without running Python cleanup handlers.
+        worker = """
+import os, sys
+from pathlib import Path
+from unittest.mock import patch
+from pilots.offer_delivery import Brief, prepare
+from pilots.project_files import ProjectFiles
+
+root, pin, boundary = sys.argv[1:]
+store = ProjectFiles(Path(root), {("editor", "demo"): {"read", "create"}})
+brief = Brief("sample.csv", "terms.json", ("Итого", "Адрес", "Код"),
+              "Адрес", "Итого", 35020, 12, 2, 1)
+link = os.link
+def interrupt(*args, **kwargs):
+    if boundary == "after":
+        link(*args, **kwargs)
+    os._exit(43)
+with patch("pilots.project_files.os.link", side_effect=interrupt):
+    prepare(store, "editor", "demo", brief, pin)
+"""
+        for boundary, count in (("before", 2), ("after", 3)):
+            task = subprocess.run([sys.executable, "-B", "-c", worker,
+                                   str(self.root), self.pin, boundary],
+                                  cwd=Path(__file__).resolve().parents[1], timeout=30)
+            self.assertEqual(task.returncode, 43)
+            self.assertEqual(len(list(self.folder.iterdir())), count)
+        again = prepare(*self.ctx, self.brief, self.pin)
+        self.assertFalse(again["created"])
+        with ZipFile(self.folder / again["output"]) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.read("checks.csv"), REFERENCE)
+        self.assertEqual((self.folder / "sample.csv").read_bytes(), TABLE)
+        self.assertEqual((self.folder / "terms.json").read_bytes(), json.dumps(QUOTE).encode())
