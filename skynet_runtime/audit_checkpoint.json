@@ -271,7 +271,7 @@
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "62aabc1af7b689f19e4db8a71104b46a74f0d6bf734defc1d708f6d8598484bc",
     "skynet_runtime/project_memory.py": "038741888371c88619272eb722219caba5a80ddbbd239c426cc7cb8c3e64afa5",
-    "skynet_runtime/sales.py": "ffb95d3ea560965247c190d2929f150ab5fd799bb36da63273da94e0a6f646f1",
+    "skynet_runtime/sales.py": "e5ca56a104ebc3ad11abb0b5a964162e9155d181e14b0da28a5ac8edd4fbf9dd",
     "skynet_runtime/skill_cycle.py": "921a2d5b17ae99430c422e4c3220eceaceed4b84b8a13eff8b92a4abea38c116",
     "skynet_runtime/source_audit.py": "ec26ac117661afb42a452e143827516ad26c8a6fa4a92808ba14b1872ffe2ec7",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
