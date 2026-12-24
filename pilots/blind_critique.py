@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import secrets
+import sqlite3
 
 from .review_pair import ReviewPlan
 
@@ -52,8 +53,16 @@ def _recover(uid, binding, saved, items):
     return mapping
 
 
+def _check_connection(db):
+    """The review must own its transaction and commit before reporting success."""
+    if (db.in_transaction or getattr(db, "autocommit", -1)
+            != getattr(sqlite3, "LEGACY_TRANSACTION_CONTROL", -1)):
+        raise ValueError("Expected an idle legacy SQLite connection")
+
+
 def begin(db, sha, criterion, items, plan, identities):
     """Use an isolated examiner database and one fixed assignment per review."""
+    _check_connection(db)
     binding = _binding(sha, criterion, items, plan, identities)
     order = list(items)
     secrets.SystemRandom().shuffle(order)
@@ -75,6 +84,7 @@ def begin(db, sha, criterion, items, plan, identities):
 
 
 def stop(db, uid):
+    _check_connection(db)
     with db:
         return db.execute("""UPDATE critiques SET receipt='cancelled'
                              WHERE id=? AND receipt IS NULL""", (uid,)).rowcount == 1
@@ -95,6 +105,7 @@ def finish(db, sha, criterion, items, plan, identities, *, reviewer, reply):
 
     Exact replay returns the same decisions for idempotent recording in audit 19.
     """
+    _check_connection(db)
     binding = _binding(sha, criterion, items, plan, identities)
     if (reviewer != identities[plan.reviewer] or type(reply) is not dict
             or set(reply) != {"id", "results"} or not _text(reply["id"], 32)

@@ -100,3 +100,36 @@ class BlindCritique(unittest.TestCase):
             self.db.execute("UPDATE critiques SET mapping=?", (json.dumps(mapping),))
         with self.assertRaisesRegex(ValueError, "Damaged"):
             critique.finish(self.db, *self.args, reviewer="critic", reply=self.reply)
+
+    def test_review_never_closes_a_callers_transaction(self):
+        uid = self.packet["id"]
+        self.db.execute("CREATE TABLE unrelated(note TEXT)")
+        for operation in (
+            lambda: critique.begin(self.db, *self.args),
+            lambda: critique.stop(self.db, uid),
+            lambda: critique.finish(self.db, *self.args, reviewer="critic", reply=self.reply),
+        ):
+            with self.subTest(operation=operation):
+                self.db.execute("INSERT INTO unrelated VALUES ('pending')")
+                with self.assertRaisesRegex(ValueError, "idle"):
+                    operation()
+                self.assertTrue(self.db.in_transaction)
+                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM unrelated").fetchone(), (1,))
+                self.db.rollback()
+                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM unrelated").fetchone(), (0,))
+        self.assertEqual(critique.begin(self.db, *self.args), self.packet)
+        self.assertTrue(critique.stop(self.db, uid))
+        self.db.close()
+        with closing(sqlite3.connect(self.file)) as fresh:
+            self.assertFalse(critique.stop(fresh, uid))
+            with self.assertRaisesRegex(ValueError, "Cancelled"):
+                critique.finish(fresh, *self.args, reviewer="critic", reply=self.reply)
+
+    def test_explicit_transaction_modes_fail_before_review(self):
+        if not hasattr(sqlite3, "LEGACY_TRANSACTION_CONTROL"):
+            return  # The autocommit keyword was introduced in Python 3.12.
+        for mode in (False, True):
+            with closing(sqlite3.connect(self.file, autocommit=mode)) as db:
+                with self.assertRaisesRegex(ValueError, "idle"):
+                    critique.stop(db, self.packet["id"])
+        self.assertEqual(critique.begin(self.db, *self.args), self.packet)
