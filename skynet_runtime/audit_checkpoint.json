@@ -351,6 +351,18 @@
         "skynet_runtime/telegram.py",
         "tests/test_order_quote.py"
       ]
+    },
+    {
+      "steps": [
+        48
+      ],
+      "state": "partial",
+      "scope": "Планировщик, три зависимости. Статический разбор и имитатор на 125 сочетаниях выявляют пропуск третьего условия",
+      "next": "Проверить независимое заключение другой модели на новом примере с привязкой к версии. Вызов API и выпуск не выполнялись.",
+      "files": [
+        "skynet_runtime/goal_planner.py",
+        "tests/test_planner_review.py"
+      ]
     }
   ],
   "tracks": [
@@ -367,7 +379,7 @@
     [
       "Разработка",
       48,
-      "Проверить независимое обнаружение дефекта статическим анализом и вторым проверяющим на имитаторе. Реальный вызов модели учитывать отдельно."
+      "Проверить независимое обнаружение нового дефекта другой моделью с привязкой к версии. Имитатор учитывать отдельно."
     ],
     [
       "Коммерция",
@@ -437,6 +449,7 @@
     "tests/test_skill_lab.py": "5d51679c1db9948f04da0c5abfb68071a06c4bd52bfa086eb15f020c77d491e6",
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
-    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
+    "tests/test_planner_review.py": "e42b45a0e8e9fb6633f71254fda9db5d4feec6d2c4510f2b4d3ce8147b5e7635"
   }
 }
