@@ -101,3 +101,51 @@ class WwrTests(unittest.TestCase):
     def test_default_off(self):
         with patch.dict(os.environ,{},clear=True):
             self.assertNotIn("wwr",market.enabled(Settings.from_env()))
+
+class PrivateOfferSignals(unittest.TestCase):
+    def test_wwr_signal_reaches_private_criterion_without_text(self):
+        from skynet_runtime import offer_rules, self_build
+        note = "Flag duplicate email addresses before import"
+        _, _, rows = wwr.parse(feed(item(desc=note),item("other",region="US",desc=note)), NOW)
+        (number, row), = rows.items()
+        self.assertEqual(row["probe"],["duplicate","email"])
+        self.assertNotIn(note.lower(),str(row).lower())
+        with patch.object(self_build,"active_program",return_value=offer_rules.synthesize("CRM")):
+            self.assertIn("repeated email",sales._offer_check(type("Store",(),{"is_paused":lambda _:False})(),
+                          number,"CRM",row))
+
+    def test_without_signal_preserves_previous_signature(self):
+        _, _, rows = wwr.parse(feed(item(desc="review duplicate SKUs")), NOW)
+        self.assertNotIn("probe",next(iter(rows.values())))
+
+    def test_actionable_contract_body_with_neutral_title(self):
+        import json
+        from skynet_runtime import desk_loop, work_probe
+        from unittest.mock import Mock
+        for text, topic in [
+                ("Please deduplicate our CRM records by email", "CRM"),
+                ("Reconcile amounts in our Excel spreadsheet", "Таблицы"),
+                ("Clean up duplicate emails in the CRM export", "CRM"),
+                ("Skills needed: Excel, CRM, email", None),
+                ("Experience required to deduplicate CRM contacts", None),
+                ("Do not reconcile amounts in our Excel spreadsheet", None),
+                ("Deduplicate CRM records by email is not required", None),
+                ("Deduplicate CRM records by email. US only", None)]:
+            with self.subTest(text=text):
+                job = dict(url="https://devremotely.com/jobs/sample",title="Project assistant",
+                           date_published=NOW.isoformat(),content_text=text,
+                           _job=dict(type="contract",remote=True,location="worldwide"))
+                rows = market.parse_jobs(json.dumps(dict(items=[job])),NOW,"contract")[2]
+                rss = wwr.parse(feed(item(title=job["title"],desc=text)),NOW)[2]
+                for selected in (rows,rss):
+                    self.assertEqual([r["topics"][0] for r in selected.values()],[topic] if topic else [])
+                    for number, row in selected.items():
+                        store, settings = Mock(), Mock()
+                        store.is_paused.return_value = False
+                        settings.telegram_allowed_user_ids = {42}
+                        store.sales_snapshot.return_value = dict(version=sales.VERSION,samples={},day=NOW.date().isoformat(),
+                            offers=[dict(signature=sales.signature(number,row))])
+                        with patch.object(sales,"candidates",return_value=[(number,row)]):
+                            self.assertFalse(work_probe.eligible(store,settings,42,NOW))
+                            self.assertFalse(desk_loop.projects(store,settings,42,NOW))
+                self.assertFalse(market.parse_jobs(json.dumps(dict(items=[job,job])),NOW,"contract")[2])
