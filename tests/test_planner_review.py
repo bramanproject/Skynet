@@ -65,3 +65,17 @@ class PlannerReview(unittest.TestCase):
             errors = disagreements()
             self.assertIn((("done", "done", "running"), "deliver"), errors)
         self.assertEqual(disagreements(), [])
+
+    def test_one_shot_dependencies_cannot_disappear_on_replay(self):
+        goals = [planner.Goal("deliver")]
+        states = {"source": "running"}
+        parents = iter(["source"])
+        graph = {"source": (), "deliver": parents}
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "reusable"):
+                planner.choose(goals, graph, states, {})
+        # Recover by freezing the input before planning. Nothing was consumed.
+        graph["deliver"] = tuple(parents)
+        self.assertEqual(graph["deliver"], ("source",))
+        self.assertIsNone(planner.choose(goals, graph, states, {}))
+        self.assertEqual(planner.choose(goals, graph, {"source": "done"}, {}), "deliver")

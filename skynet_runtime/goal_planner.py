@@ -20,11 +20,17 @@ def expand(goals, graph):
             return
         if name in path or name not in graph or len(path) >= 32 or len(order)+len(path) >= 128:
             raise ValueError("Invalid dependency")
+        parents = graph[name]
+        # A later goal or a retry must see the same dependencies.
+        if iter(parents) is parents:
+            raise ValueError("Expected reusable dependencies")
         path.add(name)
-        for parent in graph[name]:
+        visited = []
+        for parent in parents:
             visit(parent)
+            visited.append(parent)
         path.remove(name)
-        order[name] = tuple(graph[name])
+        order[name] = tuple(visited)
 
     for goal in goals:
         visit(goal.result)
