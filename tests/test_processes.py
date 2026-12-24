@@ -95,6 +95,18 @@ class Live(unittest.TestCase):
             for t in pool:
                 t.join(3)
 
+    def test_old_council_model_is_not_the_current_director(self):
+        with self.db._db_lock, self.db.db:
+            self.db.db.execute("INSERT INTO settings VALUES(?,?)", ("council:last-model","gpt-5.4"))
+        with patch.dict(os.environ,RAILWAY_GIT_BRANCH="main",SKYNET_SELF_BUILD="v1",
+                        SKYNET_AUDIT_MODEL=dev.senior.MODEL,SKYNET_AUDIT_KEY="placeholder",
+                        SKYNET_AUDIT_DAILY_USD="1",SKYNET_AUDIT_MONTHLY_USD="2"), \
+                patch.object(dev.senior,"USED",""), patch.object(processes,"AUDIT","auth"):
+            state = processes.snapshot(self.db,self.settings)
+            self.assertEqual((state["senior"],state["model"],state["requestedModel"]),("auth","","GPT-6.3 Astra"))
+            dev.senior.USED=dev.senior.MODEL
+            self.assertEqual(processes.snapshot(self.db,self.settings)["model"],"GPT-6.3 Astra")
+
     def test_one_draft_and_moved_base(self):
         self.db.add_director_record(42,1,"decision","Разработка PR")
         plan=dict(tasks=[dict(id=pr.TASK,source="chat",priority="direct",status="doing",pilot="cadence-v1")])

@@ -1,7 +1,8 @@
-"""Local, bounded work selected by the reviewed agenda. No external writes or model calls."""
+"""Local, bounded checks. In self-build mode Astra chooses one eligible operation."""
 from datetime import datetime, timezone
 from random import Random
 import logging
+import os
 
 from . import agenda, bench, council, desk_loop, ideas, market, mission, owner_plan, processes, sales, skill_lab
 
@@ -162,10 +163,10 @@ def stamp(kind, tasks, revision, inputs):
     return mission.plan_version([kind,tasks,revision,inputs]).hex()
 
 
-def cycle(store, settings, owner, revision, plan, guard):
-    """Recompute only changed inputs. Keep one current proof and the preceding decision per skill."""
-    from .autonomy import read, save
-    status = {}
+def _pending(store, settings, owner, revision, plan, guard, status):
+    """Keep proof data and task contents local. The ordered ids are the command vocabulary."""
+    from .autonomy import read
+    pending = {}
     for kind,tasks in select(plan).items():
         if not guard():
             return {}
@@ -181,6 +182,47 @@ def cycle(store, settings, owner, revision, plan, guard):
             if previous.get("stamp")==identity:
                 status[kind] = identity
                 continue
+            pending[kind] = identity, inputs, now, previous
+        except Exception as exc:
+            status[kind] = "error"
+            LOG.warning("Portfolio observation deferred kind=%s type=%s",kind,type(exc).__name__)
+    return pending
+
+
+def _directed():
+    return os.getenv("RAILWAY_GIT_BRANCH") == "main" and os.getenv("SKYNET_SELF_BUILD") == "v1"
+
+
+def cycle(store, settings, owner, revision, plan, guard):
+    """Recompute only changed inputs. Keep one current proof and the preceding decision per skill."""
+    from .autonomy import read, save
+    status = {}
+    directed = _directed()
+    pending = _pending(store, settings, owner, revision, plan, guard, status)
+    if directed and pending:
+        from . import self_build
+        options = list(pending)
+        proof = [pending[k][0] for k in options]
+        if not guard():
+            return {}
+        try:
+            command = self_build.direct(store, owner, revision, plan, options, proof, guard)
+        except Exception as exc:
+            LOG.warning("Portfolio command deferred type=%s",type(exc).__name__)
+            return status
+        if type(command) is not str or command not in pending:
+            return status
+        # A completed step, changed order or stale observation invalidates this choice.
+        current = _pending(store, settings, owner, revision, plan, guard, status)
+        if list(current) != options or [row[0] for row in current.values()] != proof:
+            return status
+        pending = {command: current[command]}
+
+    for kind,(identity,inputs,now,previous) in pending.items():
+        if not guard() or directed != _directed():
+            return {}
+        key = KEY+kind
+        try:
             with processes.track(kind) as event:
                 args=(inputs[1],) if kind=="prospects" else ()
                 result = work(kind,store,settings,owner,now,*args)
@@ -190,7 +232,10 @@ def cycle(store, settings, owner, revision, plan, guard):
                 event["checks"] = result["checks"]
                 with store._db_lock, store.db:
                     store.db.execute("BEGIN IMMEDIATE")
-                    if not guard() or inputs != observe(kind,store,settings,owner,clock()):
+                    if (not guard() or directed != _directed()
+                            or inputs != observe(kind,store,settings,owner,clock())
+                            or identity != stamp(kind,select(plan).get(kind),revision,inputs)
+                            or previous.get("stamp") != read(store,key).get("stamp")):
                         event["status"]="deferred"
                         continue
                     if result["decision"]=="hold":
