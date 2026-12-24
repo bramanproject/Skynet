@@ -22,15 +22,14 @@ def expand(goals, graph):
             raise ValueError("Invalid dependency")
         parents = graph[name]
         # A later goal or a retry must see the same dependencies.
-        if iter(parents) is parents:
+        if type(parents) is not tuple and type(parents) is not list:
             raise ValueError("Expected reusable dependencies")
         path.add(name)
-        visited = []
-        for parent in parents:
+        frozen = tuple(parents)
+        for parent in frozen:
             visit(parent)
-            visited.append(parent)
         path.remove(name)
-        order[name] = tuple(visited)
+        order[name] = frozen
 
     for goal in goals:
         visit(goal.result)

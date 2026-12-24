@@ -79,3 +79,29 @@ class PlannerReview(unittest.TestCase):
         self.assertEqual(graph["deliver"], ("source",))
         self.assertIsNone(planner.choose(goals, graph, states, {}))
         self.assertEqual(planner.choose(goals, graph, {"source": "done"}, {}), "deliver")
+
+    def test_replay_does_not_drop_a_dependency_hidden_in_a_wrapper(self):
+        class Stream:
+            def __init__(self):
+                self.parents = iter(("source",))
+            def __iter__(self):
+                return self.parents
+
+        class View(Stream, list):
+            pass
+
+        for wrapper in (Stream(), View()):
+            graph = {"source": (), "deliver": wrapper}
+            goals = [planner.Goal("deliver")]
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, "reusable"):
+                    planner.choose(goals, graph, {"source": "running"}, {})
+            self.assertEqual(tuple(wrapper), ("source",))
+
+    def test_supported_collections_are_repeatable(self):
+        for factory in (tuple, list):
+            graph = {"source": (), "deliver": factory(["source"])}
+            goals = [planner.Goal("deliver")]
+            for _ in range(2):
+                self.assertIsNone(planner.choose(goals, graph, {"source": "running"}, {}))
+                self.assertEqual(planner.choose(goals, graph, {"source": "done"}, {}), "deliver")
