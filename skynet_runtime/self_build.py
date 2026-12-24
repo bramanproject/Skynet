@@ -14,12 +14,16 @@ import secrets
 import threading
 import time
 
-from . import build_models, dev_engine, offer_rules as rules, owner_plan
+from . import build_models, dev_engine, offer_rules as rules, owner_plan, processes, senior
 from .director_core import installed_revision
 
 TOPICS = ("CRM", "Таблицы")
 LOG = logging.getLogger("skynet")
 _LOCK = threading.Lock()
+_API = threading.Lock()
+# Only these two previously active, locally synthesized programs can be retained.
+_PREVIOUS = "44623f05a572b916a4526b142635e9b506d83fee"
+_PROBES = {3:"email", 12:"amount", 2:"generic", 8:"generic"}
 _RETRY = {"budget":3600, "off":3600, "rate":1800, "deferred":300, "provider":900,
           "auth":21600, "quota":21600, "parameters":21600, "model":21600}
 
@@ -28,8 +32,8 @@ def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",",":")).encode()).hexdigest()
 
 
-def _key(topic):
-    return "self-build:v1:" + _digest([installed_revision(), rules.specification(topic)])
+def _key(topic, revision=None):
+    return "self-build:v1:" + _digest([revision or installed_revision(), rules.specification(topic)])
 
 
 def _read(store, key):
@@ -56,28 +60,49 @@ def _enabled(store):
             and bool(installed_revision()) and not store.is_paused())
 
 
-_DENIED = ("off", "auth", "model", "parameters", "quota", "budget")
+def _epoch():
+    # A redeploy may repair a rejected credential. Never derive an ID from its bytes.
+    return _digest([os.getenv("RAILWAY_DEPLOYMENT_ID",""), bool(os.getenv("SKYNET_AUDIT_KEY"))])
 
 
 def _attempt(store, task, role, packet, guard):
-    """Claim and commit before any possible network effect, including after a crash."""
+    if role not in ("lead", "review", "dispatch"):
+        return "invalid", None
+    if not _API.acquire(blocking=False):
+        return "busy", None
+    try:
+        return _claimed(store, task, role, packet, guard)
+    finally:
+        _API.release()
+
+
+def _claimed(store, task, role, packet, guard):
+    """Persist intent before network. Uncertain or invalid outcomes never auto-retry."""
+    if not guard():
+        return "stopped", None
     key = task + ":" + role
     old = _read(store, key)
     fingerprint = _digest(packet)
+    epoch = _epoch()
+    attempts = 0
     if old is not None:
         if old["input"] != fingerprint:
             return "changed", None
         code = old["code"]
-        if code not in _RETRY or time.time() < old["after"] or old["attempt"] >= 3:
-            return code, old.get("value")
-    circuit = "self-build:unavailable:" + installed_revision() + (
-        ":gpt" if role in ("review","design") else ":flash")
+        repaired = code in ("auth","off","model","parameters") and old.get("epoch") != epoch
+        if not repaired:
+            attempts = old["attempt"]
+            if code not in _RETRY or time.time() < old["after"] or (
+                    attempts >= 3 and code not in ("budget","off","quota","deferred")):
+                return code, old.get("value")
+    circuit = "self-build:astra:" + installed_revision() + ":" + epoch
     failure = _read(store,circuit)
     if failure in ("auth","model","parameters"):
+        processes.audit_status(failure)
         return failure, None
     if not guard():
         return "stopped", None
-    claim = dict(input=fingerprint, code="uncertain", attempt=old["attempt"]+1 if old else 1)
+    claim = dict(input=fingerprint, code="uncertain", attempt=attempts+1, epoch=epoch)
     if not _save(store,key,old,claim):
         return "busy", None
     try:
@@ -94,6 +119,27 @@ def _attempt(store, task, role, packet, guard):
     return code, result["value"]
 
 
+def direct(store, owner, revision, plan, options, proof, guard):
+    """One Astra order per distinct set of eligible local checks. Proofs stay local."""
+    from .portfolio import LABELS
+
+    def current():
+        return (_enabled(store) and installed_revision()==revision and owner_plan.current() is plan
+                and dev_engine.permitted(store,owner) and guard())
+
+    if (not options or len(options)!=len(proof) or len(options)>len(LABELS)
+            or any(type(k) is not str or k not in LABELS for k in options)
+            or len(set(options))!=len(options) or not current()):
+        return None
+    task = "astra-plan:v1:" + _digest([owner,revision,options,proof])
+    state, order = _attempt(store,task,"dispatch",dict(options=options),current)
+    if (state!="done" or type(order) is not dict or set(order)!={"command"}
+            or order["command"] not in options or not current()):
+        return None
+    LOG.info("AstraPlan v1 sha=%s command=%s eligible=%d",revision,order["command"],len(options))
+    return order["command"]
+
+
 def _verified(topic, pair, verdict):
     choice = verdict["choice"]
     mask = verdict["witness"]
@@ -106,43 +152,56 @@ def _verified(topic, pair, verdict):
             and rules.dispatch(topic,pair[other],mask) != expected)
 
 
-def _matrix(topic, pair):
-    """Independent finite reference for locally generated templates only.
+def _compile(topic, order):
+    if (type(order) is not dict or set(order)!={"command","probe"} or
+            type(order["probe"]) is not int or order["probe"] not in _PROBES):
+        raise ValueError("Invalid Astra order")
+    if order["command"]=="priority":
+        good = rules.synthesize(topic)
+    elif order["command"]=="examples":
+        good = [[m,15^m,label] for m,label in rules.cases(topic) if label!="generic"]
+    else:
+        raise ValueError("No compiler selected")
+    # One controlled difference, independent of the order of the labels.
+    mask = order["probe"]
+    bad = [[mask,15^mask,_PROBES[mask]]] + [r for r in good if r[:2]!=[mask,15^mask]]
+    if rules.evaluate(topic,good)!=16 or rules.evaluate(topic,bad)!=15:
+        raise ValueError("Invalid control")
+    return good,bad
 
-    In increasing input-mask order (bit 0 is duplicate). A program cannot
-    authorize any communication or run Python. Not a remote model review.
-    """
-    reference = {"CRM": "ggedggedaaedmmed",
-                 "Таблицы": "ggedggedaaaammmm"}[topic]
-    labels = {"g":"generic","e":"email","d":"duplicate","a":"amount","m":"missing"}
-    mismatches = {k: [m for m,c in enumerate(reference)
-                      if rules.dispatch(topic,program,m) != labels[c]]
-                  for k,program in pair.items()}
-    winners = [k for k,errors in mismatches.items() if not errors]
-    if len(winners)!=1 or pair[winners[0]]!=rules.synthesize(topic):
-        raise ValueError("Unverified local program")
-    other = "b" if winners[0]=="a" else "a"
-    return dict(choice=winners[0],witness=mismatches[other][0])
+
+def _active(store, topic):
+    key = _key(topic)
+    rec = _read(store,key)
+    if rec is None:
+        key = _key(topic,_PREVIOUS)
+        rec = _read(store,key)
+        if not rec or rec["author"]!="local" or rec["reviewer"]!="flash":
+            return None
+        pair, verdict = rec["pair"], rec["verdict"]
+        seal = _digest([key,rec["owner"],pair,verdict,"local","flash"])
+        good = rules.synthesize(topic)
+    else:
+        pair, verdict, order = rec["pair"], rec["verdict"], rec["order"]
+        seal = _digest([key,rec["owner"],pair,verdict,order,senior.MODEL])
+        good,bad = _compile(topic,order)
+        if (rec["reviewer"]!=senior.MODEL or rec["author"]!="local"
+                or verdict["witness"]!=order["probe"] or pair not in (dict(a=good,b=bad),dict(a=bad,b=good))):
+            return None
+    if (rec["seal"]!=seal or not dev_engine.permitted(store,rec["owner"])
+            or not _verified(topic,pair,verdict) or pair[verdict["choice"]]!=good):
+        return None
+    return rules.validate(topic,good)
 
 
 def active_program(store, topic):
-    """Revalidate the stored proof and every input before use. No network."""
+    """Previous release is read-only. Never import its commands or test bank."""
     if topic not in TOPICS or not _enabled(store) or not owner_plan.director_ready():
         return None
-    key = _key(topic)
-    receipt = _read(store,key)
-    if not receipt or not dev_engine.permitted(store,receipt["owner"]):
+    try:
+        return _active(store,topic)
+    except (KeyError,ValueError,TypeError):
         return None
-    pair, verdict = receipt["pair"], receipt["verdict"]
-    author, reviewer = receipt["author"], receipt["reviewer"]
-    if (reviewer not in ("gpt","flash","matrix") or author not in ("flash","local")
-            or author=="flash" and reviewer!="gpt"
-            or receipt["seal"] != _digest([key, receipt["owner"], pair, verdict, author, reviewer])
-            or not _verified(topic,pair,verdict)):
-        return None
-    if reviewer=="matrix" and _matrix(topic,pair)!=verdict:
-        return None
-    return rules.validate(topic,pair[verdict["choice"]])
 
 
 def _develop(store, topic, owner, guard):
@@ -150,76 +209,36 @@ def _develop(store, topic, owner, guard):
     if _read(store,key) is not None:
         return "retained" if active_program(store,topic) is not None else "recheck"
     spec = rules.specification(topic)
-    status, design = _attempt(store,key,"design",dict(spec=spec),guard)
-    local = status in _DENIED
-    if local:
-        draft = []
-    else:
-        if status != "done":
-            return "design_" + status
-        status, answer = _attempt(store,key,"build",dict(spec=spec, focus=design["focus"]),guard)
-        if status not in ("done", "invalid", *_DENIED):
-            return "build_" + status
-        draft = answer["rules"] if status=="done" else []
-    score = rules.evaluate(topic,draft)
-    author = "flash" if score==16 else "local"
-    if score < 16:
-        # Generate from the acceptance matrix, never silently pass a wrong draft.
-        good = rules.synthesize(topic)
-        if local:
-            # Mutate only one well-formed case, with a plausible alternative.
-            # Both programs must agree on the remaining 15 inputs.
-            mask, wrong = (3,"email") if topic=="CRM" else (12,"amount")
-            bad = [[mask,15 ^ mask,wrong]] + good
-        else:
-            bad = draft if draft else good[1:]
-    else:
-        good = draft
-        # Seed one real failure, even when there are redundant rules.
-        bad = [r for r in good if r[2] != good[0][2]]
-        if rules.evaluate(topic,bad)==16:
-            bad = [r for r in good if r[2] != "email"]
-    if rules.evaluate(topic,good)!=16 or rules.evaluate(topic,bad)==16:
-        return "indistinguishable"
-    if not guard():
-        return "stopped"
+    status, order = _attempt(store,key,"lead",dict(spec=spec),guard)
+    if status != "done":
+        return "lead_" + status
+    if not guard() or order["command"]=="hold":
+        return "held"
+    good,bad = _compile(topic,order)
     split = key + ":shuffle"
     if _read(store,split) is None:
         _save(store,split,None,secrets.randbelow(2))
     a,b = (good,bad) if _read(store,split) else (bad,good)
     pair = dict(a=a,b=b)
-    # The provider that proposed a rule cannot review it. No fallback after
-    # disagreement, an invalid answer, interruption, or an uncertain charge.
-    reviewer = "flash" if local else "gpt"
-    status, verdict = _attempt(store,key,"flash_review" if local else "review",
-                               dict(spec=spec, **pair),guard)
-    if local and status in _DENIED:
-        reviewer = "matrix"
-        verdict = _matrix(topic,pair)
-    elif status != "done":
+    # Fresh context gets only a synthetic observation and two anonymous findings.
+    status, verdict = _attempt(store,key,"review",dict(spec=spec, **pair),guard)
+    if status!="done":
         return "review_" + status
-    if not _verified(topic,pair,verdict):
+    if (not guard() or not _verified(topic,pair,verdict) or verdict["witness"]!=order["probe"]):
         return "disagreement"
-    # Exercise a real parser on synthetic rows before allowing the rule into a draft.
     from .offer_samples import compile_sample
-    witness = verdict["witness"]
-    # A false positive on a generic input has no CSV finding of its own.
-    # The witness was already checked against both programs by _verified.
-    probe = witness if rules.dispatch(topic,good,witness)!="generic" else 3
-    example = compile_sample(topic,good,probe)
-    if not example["rows"]:
+    if not compile_sample(topic,good,order["probe"])["rows"]:
         return "no_sample"
-    receipt = dict(owner=owner, pair=pair, verdict=verdict, author=author,
-                   reviewer=reviewer, seal=_digest([key,owner,pair,verdict,author,reviewer]))
+    receipt = dict(owner=owner, pair=pair, verdict=verdict, order=order, author="local",
+                   reviewer=senior.MODEL, seal=_digest([key,owner,pair,verdict,order,senior.MODEL]))
     with store._db_lock:
         if not guard() or not _save(store,key,None,receipt):
             return "stopped"
-    loaded = active_program(store,topic)
-    if loaded != good:
+    if active_program(store,topic)!=good:
         return "recheck"
-    LOG.info("SelfBuild v1 sha=%s area=%d status=active author=%s reviewer=%s baseline=%d draft=%d passed=16 "
-             "control=%d witness=%d program=%s", installed_revision(), TOPICS.index(topic),author,reviewer,
-             rules.evaluate(topic,[]),score,rules.evaluate(topic,bad),verdict["witness"],_digest(good)[:16])
+    LOG.info("SelfBuild v1 sha=%s area=%d status=active lead=%s command=%s author=local "
+             "reviewer=%s passed=16 control=15 witness=%d program=%s", installed_revision(),
+             TOPICS.index(topic),senior.MODEL,order["command"],senior.MODEL,order["probe"],_digest(good)[:16])
     return "active"
 
 
@@ -228,9 +247,11 @@ def cycle(store, settings):
         return
     owner, = settings.telegram_allowed_user_ids
     revision = installed_revision()
+    plan = owner_plan.current()
 
     def guard():
-        return (_enabled(store) and installed_revision()==revision and dev_engine.permitted(store,owner))
+        return (_enabled(store) and installed_revision()==revision and plan is not None and owner_plan.current() is plan
+                and dev_engine.permitted(store,owner))
 
     for n, topic in enumerate(TOPICS):
         if not guard():
@@ -242,7 +263,8 @@ def cycle(store, settings):
                         revision,n,type(error).__name__)
             continue
         if state not in ("active","retained"):
-            LOG.info("SelfBuild v1 sha=%s area=%d status=%s",revision,n,state)
+            LOG.info("SelfBuild v1 sha=%s area=%d status=%s previous=%s",revision,n,state,
+                     active_program(store,topic) is not None)
 
 
     if guard():
@@ -257,11 +279,15 @@ def _expand(store,topic,program,demand,window,owner):
     """
     from .offer_samples import compile_sample
     key = _key(topic)+":samples"
+    receipt = _read(store,_key(topic))
+    if not receipt or receipt.get("owner")!=owner or active_program(store,topic)!=program:
+        return
     old = _read(store,key)
     bank = dict(old["tests"]) if old else {}
     last = old["window"] if old else None
     # Only combinations possible in work_probe.signals, without orphan bits.
-    available = [m for m in (3,12,2,8,10,11,14,15) if str(m) not in bank]
+    order = dict.fromkeys([receipt["order"]["probe"],3,12,2,8,10,11,14,15])
+    available = [m for m in order if str(m) not in bank]
     selected = [m for m in available if m in demand]
     if last != window:
         selected.extend([m for m in available if m not in demand][:1])

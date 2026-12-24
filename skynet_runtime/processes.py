@@ -135,6 +135,9 @@ def snapshot(store,settings=None):
         if not saved:
             saved=store.db.execute("SELECT value FROM settings WHERE key GLOB 'senior:*:model' ORDER BY rowid DESC LIMIT 1").fetchone()
     model=senior.USED or (saved[0] if saved else "")
+    if os.getenv("RAILWAY_GIT_BRANCH")=="main" and os.getenv("SKYNET_SELF_BUILD")=="v1":
+        # Historical council decisions are not proof that the current director answered.
+        model=senior.MODEL if senior.USED==senior.MODEL else ""
     status=AUDIT or ("queued" if model else "ready")
     return dict(at=now(),sha=director_core.installed_revision()[:12],paused=paused,
                 development=allowed and not paused,workers=workers,capacity=WORKER_COUNT,

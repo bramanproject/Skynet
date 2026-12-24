@@ -17,7 +17,7 @@ class BuildModels(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.db = Store(Path(temp.name) / "tmp.sqlite")
         self.addCleanup(self.db.close)
-        env = dict(KYNET_AUDIT_KEY="sample", SKYNET_AUDIT_MODEL="gpt-5.4",
+        env = dict(KYNET_AUDIT_KEY="sample", SKYNET_AUDIT_MODEL=senior.MODEL,
                    SKYNET_AUDIT_DAILY_USD="0.50", SKYNET_AUDIT_MONTHLY_USD="1",
                    DEEPSEEK_API_KEY="other")
         self.enterContext(patch.dict(os.environ, env, clear=True))
@@ -30,60 +30,88 @@ class BuildModels(unittest.TestCase):
         self.spec = specification("CRM")
         self.rules = [[3, 0, "duplicate"], [2, 0, "email"], [12, 0, "missing"], [8, 0, "amount"]]
         self.review = dict(spec=self.spec, a=self.rules, b=self.rules[::-1])
-        self.design = dict(spec=self.spec)
-        self.build = dict(spec=specification("Таблицы"), focus="precision")
-        self.gpt({"focus": "conflicts"})
+        self.lead = dict(spec=self.spec)
+        self.decision = dict(command="priority", probe=3)
+        self.gpt(self.decision)
 
     def gpt(self, result, **changes):
-        response = dict(model="gpt-5.4-2026-03-05", status="completed",
+        response = dict(model=senior.MODEL+"-2026-03-05", status="completed",
                         usage=dict(input_tokens=35, output_tokens=18),
                         output=[dict(type="message", role="assistant",
                                      content=[dict(type="output_text", text=json.dumps(result))])])
         response.update(changes)
         self.response.read.return_value = json.dumps(response).encode()
 
-    def ask(self, role="design", packet=None, guard=lambda: True):
-        return client.call(self.db, role, self.design if packet is None else packet, guard)
+    def ask(self, role="lead", packet=None, guard=lambda: True):
+        return client.call(self.db, role, self.lead if packet is None else packet, guard)
 
-    def test_design_review_legacy_key_schema_real_usage(self):
-        self.assertEqual(self.ask(), ("done", {"focus": "conflicts"}))
+    def test_lead_review_legacy_key_schema_real_usage(self):
+        self.assertEqual(self.ask(), ("done", self.decision))
         self.assertEqual(self.net.call_args.args[0], "api.openai.com")
         method, path, data, headers = self.conn.request.call_args.args
         self.assertEqual((method, path, headers["Authorization"]), ("POST", "/v1/responses", "Bearer sample"))
         sent = json.loads(data)
         self.assertNotIn("sample", sent["input"])
         self.assertFalse(sent["store"])
-        self.assertEqual(sent["model"], "gpt-5.4")
+        self.assertEqual(sent["model"], "gpt-6.3-astra")
         self.assertEqual(sent["max_output_tokens"], 1800)
         self.assertTrue(sent["text"]["format"]["strict"])
-        self.assertAlmostEqual(self.db.usage_today()[1], (35 * 2.5 + 18 * 15) / 1e6)
-        self.gpt(dict(choice="b", witness=10))
-        self.assertEqual(self.ask("review", self.review), ("done", dict(choice="b", witness=10)))
+        self.assertAlmostEqual(self.db.usage_today()[1], (35 * 10 + 18 * 40) / 1e6)
+        self.gpt(dict(choice="b", witness=3))
+        self.assertEqual(self.ask("review", self.review), ("done", dict(choice="b", witness=3)))
         self.assertEqual(self.db.usage_today()[0], 2)
 
-    def test_builder_uses_separate_provider_and_rejects_invalid_masks(self):
-        def reply(rules):
-            answer = dict(role="assistant", content=json.dumps({"rules":rules}))
-            self.response.read.return_value = json.dumps(dict(
-                model=senior.FLASH, choices=[dict(finish_reason="stop", message=answer)],
-                usage=dict(prompt_tokens=120, completion_tokens=60))).encode()
-            return self.ask("build", self.build)
-        self.assertEqual(reply(self.rules), ("done", {"rules":self.rules}))
-        self.assertEqual(self.net.call_args.args[0], "api.deepseek.com")
-        _, path, raw, headers = self.conn.request.call_args.args
-        self.assertEqual((path, headers["Authorization"]), ("/chat/completions", "Bearer other"))
-        self.assertEqual(json.loads(raw)["model"], senior.FLASH)
-        for bad in ([[2,2,"email"]], [[True,0,"amount"]], [[16,0,"duplicate"]],
-                    [[1,0,"unknown"]], self.rules*4, []):
-            self.assertEqual(reply(bad), ("invalid", None))
+    def test_no_other_models_or_legacy_roles(self):
+        for model in ("", "gpt-5.4", senior.FLASH):
+            with patch.dict(os.environ, SKYNET_AUDIT_MODEL=model):
+                self.assertEqual(self.ask(), ("off", None))
+        for role in ("design", "build", "flash_review"):
+            self.assertEqual(self.ask(role), ("invalid", None))
+        with patch.dict(os.environ, KYNET_AUDIT_KEY=""):
+            self.assertEqual(self.ask(), ("off", None))
+        self.net.assert_not_called()
 
     def test_only_allowlisted_synthetic_packets(self):
-        for role, data in (("design", dict(spec="private")), ("review", dict(self.review, c=1)),
+        for role, data in (("lead", dict(spec="private")), ("review", dict(self.review, c=1)),
                            ("review", dict(self.review, a=[[0,0,"other"]])),
-                           ("build", dict(self.build, focus="forward")), ("unknown", {})):
+                           ("lead", dict(self.lead, focus="forward")), ("unknown", {})):
             self.assertEqual(self.ask(role, data), ("invalid", None))
+        for bad in ([[2,2,"email"]], [[True,0,"amount"]], [[16,0,"duplicate"]],
+                    [[1,0,"unknown"]], self.rules*4, self.rules):
+            self.assertEqual(self.ask("review",dict(self.review, b=bad)), ("invalid", None))
         self.net.assert_not_called()
         self.assertEqual(self.db.usage_today()[0], 0)
+
+    def test_command_and_probe_are_strictly_typed(self):
+        for command in ("priority","examples","hold"):
+            for probe in (3,12,2,8):
+                decision = dict(command=command, probe=probe)
+                self.gpt(decision)
+                self.assertEqual(self.ask(), ("done", decision))
+        for bad in (dict(command="priority"), dict(command="skip",probe=3),
+                    dict(command="priority",probe=3.0), dict(command="hold",probe=True),
+                    dict(command="priority",probe=4), dict(command="priority",probe="3"),
+                    dict(command="examples",probe=2,code="x"), dict(focus="conflicts")):
+            self.gpt(bad)
+            self.assertEqual(self.ask(), ("invalid", None))
+
+    def test_dispatch_only_offered_algorithms_and_hold(self):
+        for invalid in ([], ["hold"], ["delivery"]*2, "dispatch", [True], ["private"], [{}]):
+            self.assertEqual(self.ask("dispatch",dict(options=invalid)), ("invalid", None))
+        self.assertEqual(self.ask("dispatch",dict(options=["cadence"],extra=1)), ("invalid", None))
+        self.net.assert_not_called()
+        packet = dict(options=["prospects","delivery","dispatch"])
+        for action in (*packet["options"], "hold"):
+            self.gpt(dict(command=action))
+            self.assertEqual(self.ask("dispatch",packet), ("done",dict(command=action)))
+        sent = json.loads(self.conn.request.call_args.args[2])
+        self.assertEqual(json.loads(sent["input"]), packet)
+        schema = sent["text"]["format"]["schema"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["command"]["enum"], packet["options"]+["hold"])
+        for bad in (dict(command="cadence"), dict(command="hold",task="private"), dict(command=True)):
+            self.gpt(bad)
+            self.assertEqual(self.ask("dispatch",packet), ("invalid", None))
 
     def test_disabled_and_exhausted_limits(self):
         with patch.dict(os.environ, KYNET_AUDIT_KEY=""):
@@ -118,7 +146,7 @@ class BuildModels(unittest.TestCase):
             self.assertEqual(self.ask(), (code,None))
         self.assertEqual(self.db.usage_today()[0],1)
         self.response.status = 200
-        self.gpt(dict(focus="coverage"), model="other")
+        self.gpt(self.decision, model="other")
         self.assertNotEqual(self.ask()[0],"done")
         for witness in (False, -1, 16, "4"):
             self.gpt(dict(choice="a", witness=witness))
@@ -137,7 +165,7 @@ class BuildModels(unittest.TestCase):
         self.assertEqual(self.db.usage_today(), (0, 0))
 
     def test_missing_usage_and_invalid_json_charge_ceiling(self):
-        self.gpt(dict(focus="coverage"), usage={})
+        self.gpt(self.decision, usage={})
         self.assertEqual(self.ask(), ("uncertain", None))
         self.response.read.return_value = b"{}" * 131073
         self.assertEqual(self.ask(), ("uncertain", None))
@@ -145,49 +173,68 @@ class BuildModels(unittest.TestCase):
         self.assertTrue(0 < self.db.usage_today()[1] <= 2 * client.MAX_USD)
 
     def test_duplicate_fields_and_unexpected_calls_rejected(self):
-        self.gpt(dict(focus="precision"))
+        self.gpt(self.decision)
         data = json.loads(self.response.read.return_value)
-        data["output"][0]["content"][0]["text"] = '{"focus":"precision","focus":"conflicts"}'
+        data["output"][0]["content"][0]["text"] = '{"command":"priority","command":"examples","probe":3}'
         self.response.read.return_value = json.dumps(data).encode()
         self.assertEqual(self.ask(), ("invalid", None))
-        data["output"][0]["content"][0]["text"] = '{"focus":"precision"}'
+        data["output"][0]["content"][0]["text"] = '{"command":"priority","probe":3}'
         data["output"].append(dict(type="function_call"))
         self.response.read.return_value = json.dumps(data).encode()
         self.assertEqual(self.ask(), ("invalid", None))
 
-    def test_independent_flash_review_uses_only_pair_and_specification(self):
+    def test_independent_review_uses_only_synthetic_observation(self):
         verdict = dict(choice="a", witness=3)
-        message = dict(role="assistant", content=json.dumps(verdict))
-        self.response.read.return_value = json.dumps(dict(
-            choices=[dict(finish_reason="stop", message=message)],
-            usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
-        self.assertEqual(self.ask("flash_review", self.review), ("done", verdict))
-        self.net.assert_called_once_with("api.deepseek.com", timeout=45)
+        self.gpt(verdict)
+        self.assertEqual(self.ask("review", self.review), ("done", verdict))
+        self.net.assert_called_once_with("api.openai.com", timeout=90)
         _, path, data, headers = self.conn.request.call_args.args
-        self.assertEqual((path, headers["Authorization"]), ("/chat/completions", "Bearer other"))
+        self.assertEqual((path, headers["Authorization"]), ("/v1/responses", "Bearer sample"))
         sent = json.loads(data)
-        self.assertEqual(sent["model"], senior.FLASH)
-        self.assertEqual(sent["thinking"], {"type": "disabled"})
-        self.assertEqual(sent["response_format"], {"type":"json_object"})
-        observation = json.loads(sent["messages"][1]["content"])
+        self.assertEqual(sent["model"], senior.MODEL)
+        observation = json.loads(sent["input"])
         self.assertEqual(set(observation), {"case_id","facts","findings"})
         self.assertEqual(observation["case_id"], 3)
         self.assertEqual(observation["findings"],
                          {"a":"Repeated email address","b":"Malformed email address"})
-        self.assertIn("witness", sent["messages"][0]["content"])
-        self.assertAlmostEqual(self.db.usage_today()[1], (100 * 0.30 + 12 * 1.20) / 1e6)
-        self.assertEqual(self.ask("flash_review", dict(self.review, author="x")), ("invalid",None))
+        self.assertIn("witness", sent["instructions"])
+        self.assertEqual(self.ask("review", dict(self.review, author="x")), ("invalid",None))
         self.conn.request.assert_called_once()
 
-    def test_malformed_flash_verdict_never_passes(self):
+    def test_malformed_verdict_never_passes(self):
         for verdict in (dict(choice="a", witness=True), dict(choice="a", witness=16),
-                        dict(choice="a", witness="3"), dict(choice="a"), dict(choice="z", witness=1),
-                        dict(choice="a", witness=1, extra="comment"), dict(rules=self.rules)):
-            message = dict(role="assistant", content=json.dumps(verdict))
+                        dict(choice="a", witness="3"), dict(choice="a"), dict(choice="z", witness=3),
+                        dict(choice="a", witness=3, extra="comment"), dict(rules=self.rules)):
+            self.gpt(verdict)
+            self.assertEqual(self.ask("review", self.review), ("invalid", None))
+
+    def test_malformed_or_message_only_auth_errors_disclose_no_payload(self):
+        self.response.status = 401
+        for marker, expected in (("Incorrect API key provided", "invalid_api_key"),
+                                 ("IP not authorized", "ip_not_authorized"),
+                                 ("Missing bearer", "missing_api_key"),
+                                 ("opaque", "other")):
             self.response.read.return_value = json.dumps(dict(
-                choices=[dict(finish_reason="stop", message=message)],
-                usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
-            self.assertEqual(self.ask("flash_review", self.review), ("invalid", None))
+                error=dict(message=marker + " private-data-with-key"))).encode()
+            with self.assertLogs("skynet", level="INFO") as logs:
+                self.assertEqual(self.ask(), ("auth", None))
+            output = " ".join(logs.output)
+            self.assertIn("reason=" + expected, output)
+            self.assertNotIn("private-data", output)
+        self.response.read.return_value = b"not json"
+        self.assertEqual(self.ask(), ("auth", None))
+        self.assertEqual(self.db.usage_today(), (0,0))
+
+    def test_credential_replacement_during_request_cannot_authorize(self):
+        with patch.dict(os.environ, SKYNET_AUDIT_KEY="canonical"):
+            def rotate():
+                os.environ["SKYNET_AUDIT_KEY"]="replacement"
+                return self.response
+            self.conn.getresponse.side_effect = rotate
+            self.assertEqual(self.ask(), ("uncertain",None))
+            self.assertEqual(self.conn.request.call_args.args[3]["Authorization"], "Bearer canonical")
+        self.assertEqual(self.db.usage_today()[0], 1)
+        self.assertEqual(senior.USED,"")
 
     def test_only_allowlisted_error_diagnostics(self):
         for status, reason, expected in [(401,"invalid_api_key","auth"),
@@ -206,11 +253,8 @@ class BuildModels(unittest.TestCase):
                 self.assertNotIn(private, output)
 
     def test_wrong_observation_id_is_not_a_witness(self):
-        message = dict(role="assistant", content=json.dumps(dict(choice="a", witness=0)))
-        self.response.read.return_value = json.dumps(dict(
-            choices=[dict(finish_reason="stop", message=message)],
-            usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
-        self.assertEqual(self.ask("flash_review",self.review),("invalid",None))
+        self.gpt(dict(choice="a", witness=12))
+        self.assertEqual(self.ask("review",self.review),("invalid",None))
 
     def test_blind_example_swaps_only_outputs(self):
         for topic,mask,wrong in [("CRM",3,"email"),("Таблицы",12,"amount")]:
