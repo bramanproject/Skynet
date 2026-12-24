@@ -139,6 +139,21 @@ def integration_signal(text):
     return ""
 
 
+def contract_signal(description):
+    """Explicit, locally demonstrable deliverables in contract descriptions only."""
+    for sentence in re.split(r"[.!?;]",description):
+        if re.search(r"\b(?:no|without|not|never|avoid|skills?|experience|familiarity|"
+                     r"optional|unrelated|proficien\w*|unnecessary|exclude\w*|cannot|needn.t)\b|n['’]t\b", sentence):
+            continue
+        if re.search(r"\b(?:deduplicate (?:our |the )?crm (?:records|contacts|leads)|"
+                     r"(?:flag|identify|clean up) duplicate e-?mails? in (?:our |the )?crm export)\b",sentence):
+            return " crm"
+        if re.search(r"\b(?:reconcile|verify|validate) (?:line |invoice )?(?:amounts|totals) "
+                     r"in (?:our |the )?(?:excel|google sheets|csv)\b",sentence):
+            return " excel"
+    return ""
+
+
 def parse_jobs(text, now, feed="dev", *, reasons=None, signals=None):
     him = feed=="him"
     items = json.loads(text)["jobs" if him else "items"]
@@ -222,6 +237,8 @@ def parse_jobs(text, now, feed="dev", *, reasons=None, signals=None):
             body += " " + " ".join(re.findall(
                 r"\b(?:crm (?:migration|integration|cleanup)|excel automation|google sheets automation|"
                 r"api integration|telegram bot|csv import)\b",full))
+        if feed in ("him", "contract"):
+            body += contract_signal(_plain(extra))
         body += integration_signal(full)
         topics = [name for pattern, name, _ in TOPICS if re.search(pattern,body)]
         outcomes[number] = "match" if topics else "topic"

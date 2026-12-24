@@ -440,8 +440,8 @@
     ]
   ],
   "proofs": {
-    "CAPABILITIES.md": "6b2d726c513327cd21a47d22d773cd66369b200869f680a458a4d871599fdcd6",
-    "INVENTORY.md": "a8143aaa11d125c11e58b575af7aa56f52454aace32f1d8ba197a7236af72afe",
+    "CAPABILITIES.md": "92bd8c08597fa4f13a4517aac4178e08e8605cadc7b96b640f3d3eb4ae344797",
+    "INVENTORY.md": "cff2e358e40916fd588e4e799b8cf19a45e9991038d7f8eb7c1a552d47567014",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
@@ -474,7 +474,7 @@
     "skynet_runtime/opportunity_book.py": "2dbef08e4716f4ba08bb1fff13eeba354f3560430522a3ed39e19d044b848d97",
     "skynet_runtime/order_quote.py": "3ea84c723d7a243c20dd92310111025b487009ca1cd77f53a08e9e32dd7bf020",
     "skynet_runtime/project_memory.py": "1c5584a99c45dc730634125dda0ccae0e9ab54504d62fd6056d7ec24e83b4e83",
-    "skynet_runtime/sales.py": "91784dbc50480e2d51d58b10bc2f4d8f41cb8708fbde8d1984b3b669cc4bc183",
+    "skynet_runtime/sales.py": "324407ed6eee3b548a1409a92d53517b43b385ff1f3c2564ac78ae2eccb2fd91",
     "skynet_runtime/skill_cycle.py": "28b55102f0b26e93930fa451222b12988a9a51f72eb7736ed85453bbd25b377a",
     "skynet_runtime/source_audit.py": "bf10abe58ae7a77c70efe3ee93467237fdc3ad64fae9a7b30c03977c630675f2",
     "skynet_runtime/source_history.py": "25b52d02eda85bd6237d24e8759cb1617c71307d8ea987eda36c01e67c17e3d7",

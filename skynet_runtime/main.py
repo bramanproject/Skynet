@@ -249,6 +249,12 @@ def main():
                     check_head(store,now,s)
             except Exception as exc:
                 log.warning("GitHub ref check unavailable type=%s",type(exc).__name__)
+            else:
+                try:
+                    from .self_build import wake
+                    wake(store, s)
+                except Exception as exc:
+                    log.warning("SelfBuild startup failed type=%s",type(exc).__name__)
             for owner in s.telegram_allowed_user_ids:
                 try:
                     with processes.track("build"):
