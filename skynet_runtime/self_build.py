@@ -242,9 +242,6 @@ def _audit(store,settings,owner,revision):
     key = "self-build:last-audit:v1"
     old = _read(store,key)
     active = {t:p for t in TOPICS if (p := active_program(store,t)) is not None}
-    mark = [revision,window,len(active)]
-    if mark == old:
-        return
     snapshot = store.sales_snapshot(owner)
     current = (snapshot.get("day")==now.date().isoformat() and snapshot.get("version")==sales.VERSION)
     drafts = {d["signature"] for d in snapshot.get("offers",[])} if current else set()
@@ -257,7 +254,9 @@ def _audit(store,settings,owner,revision):
             topic = row["topics"][0]
             if topic in active and rules.criterion(topic,active[topic],row.get("probe"),False):
                 eligible += 1
-    if _enabled(store) and _save(store,key,old,mark):
+    # Sources and sales settle after startup. Only deduplicate equal counts.
+    mark = [revision,window,len(active),count,eligible]
+    if mark != old and _enabled(store) and _save(store,key,old,mark):
         LOG.info("SelfBuildAudit v1 sha=%s programs=%d total=%d live_drafts=%d matching=%d",
                  revision,len(active),len(TOPICS),count,eligible)
 

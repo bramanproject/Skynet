@@ -203,3 +203,18 @@ class BuildCycle(unittest.TestCase):
             p=worker.active_program(self.store,topic)
             for mask,label in rules.cases(topic):
                 self.assertEqual(rules.dispatch(topic,p,mask),label)
+
+    def test_audit_after_cold_start_new_draft_and_expiry_in_same_window(self):
+        from datetime import datetime, timezone
+        from skynet_runtime import sales
+        row = dict(topics=["CRM"],probe=["email"],url="example.test")
+        live = dict(day=datetime.now(timezone.utc).date().isoformat(),version=sales.VERSION,
+                    offers=[dict(signature=sales.signature("1",row))],samples={})
+        with patch.object(self.store,"sales_snapshot",side_effect=[{},live,live,live]), \
+                patch.object(sales,"candidates",side_effect=[[("1",row)],[("1",row)],[]]), \
+                self.assertLogs("skynet",level="INFO") as capture:
+            for _ in range(4):
+                self.run_once()
+        reports = [m.split("live_drafts=")[1] for m in capture.output if "SelfBuildAudit" in m]
+        self.assertEqual(reports, ["0 matching=0","1 matching=1","0 matching=0"])
+        self.assertEqual(self.calls, ["design","build","review"] * 2)
