@@ -485,6 +485,22 @@
         "skynet_runtime/project_memory.py",
         "skynet_runtime/audit.py"
       ]
+    },
+    {
+      "steps": [
+        92
+      ],
+      "state": "bench",
+      "scope": "Делегирование проверки двум разным ролям на стенде. Слепая пара с намеренной ошибкой повторной выдачи разобрана через ChatGPT. Отказ при самопроверке, конфликте с воспроизведением или устаревшем CI.",
+      "next": "Измерить долю передач без оператора на новых задачах. Отдельно проверить сохранение журнала при смене среды.",
+      "files": [
+        "pilots/development_team.py",
+        "tests/test_development_team.py",
+        "pilots/development_cycle.py",
+        "pilots/review_dispatch.py",
+        "pilots/blind_critique.py",
+        "tests/test_development_cycle.py"
+      ]
     }
   ],
   "tracks": [
@@ -603,13 +619,15 @@
     "tests/test_change_checks.py": "99e13672b65f424c937c2c44803c2db79d9983fec2a2c0a7a6bebc8f88cf8e74",
     "pilots/repair_transfer.py": "6fbbc00a31fce63b7bd1494be364f06ab82eb1744befd438c8cafbd791ea77c2",
     "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
-    "pilots/development_cycle.py": "d81db9a1cc25b81f0f781afbff691e24f9361b0ba5fbf98d85b94732c70a5b4f",
-    "tests/test_development_cycle.py": "8df966966a031f2dea6e21989ca73b5d9bc5c4b031f7791b954c741d93fa57b5",
+    "pilots/development_cycle.py": "3c0b2260c16b1f19cddf057451fbaa65f6fc10d384898b64a5353dd5f72e8fb4",
+    "tests/test_development_cycle.py": "08be5f1201a246267b2efbb1df5e6ba95acbde8a1312f53f98113724357cc07c",
     "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
     "tests/test_development_goals.py": "71eb22b560a64419567072833d9cade8b11bdfe5983547d2db3042153835d8bb",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
     "tests/test_local_reviewer.py": "fe6c46ecabfb35476a9850b47c7e5f0b33f4464393bbfa5200fb43b7ac11c63e",
-    "pilots/review_dispatch.py": "ba4b0f7ae5458a9f65b40844e46012af6a4b4272154c6e58e3e59f23e9aa8d93",
-    "tests/test_review_dispatch.py": "e1faed3b5abd5ff01829be3d1a47ddfcdee1a28eb7634a4b0c13bdbe72eb99b6"
+    "pilots/review_dispatch.py": "15b78440bbaa10f3491e7e2a063c5fda29e0cf1f248bbf1138e6af73b5683365",
+    "tests/test_review_dispatch.py": "e1faed3b5abd5ff01829be3d1a47ddfcdee1a28eb7634a4b0c13bdbe72eb99b6",
+    "pilots/development_team.py": "d77f8ad2923915a42083b7567b692c36b9ce62c1ca871fa0c6062e9ff77a221c",
+    "tests/test_development_team.py": "acb16070d0311880e68cc143a181fb4acfe6368d36102974073092242a3f06ba"
   }
 }

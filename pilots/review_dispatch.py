@@ -54,7 +54,7 @@ def _state(db, binding, uid, items):
 
 
 def dispatch(db, sha, criterion, items, plan: ReviewPlan, identities, *,
-             send, lookup=None, cancelled=False, current_sha=None):
+             send, lookup=None, cancelled=False, current_sha=None, recover=None):
     """Claim before send(packet). On replay call only lookup(ticket_id).
 
     Both callbacks return None while pending, or (authenticated_reviewer, reply).
@@ -83,7 +83,17 @@ def dispatch(db, sha, criterion, items, plan: ReviewPlan, identities, *,
             raise ValueError("Stale review revision")
 
     check()
-    uid = _reserve(db, binding)
+    if recover is not None:
+        # Recovery is lookup-only, even if the worker lost its entire journal.
+        critique._check_connection(db)
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_sends'").fetchone():
+            raise ValueError("Missing delivery journal")
+        row = db.execute("SELECT id FROM review_sends WHERE binding=?", (binding,)).fetchone()
+        if type(recover) is not str or not row or not row[0] or row[0] != recover:
+            raise ValueError("Unknown recovery ticket")
+        uid = recover
+    else:
+        uid = _reserve(db, binding)
     claimed = False
     if uid is None:
         try:

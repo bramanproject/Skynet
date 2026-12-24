@@ -186,3 +186,12 @@ class Cycle(unittest.TestCase):
         self.assertEqual(advance(**self.facts, event=dict(kind="reopen", key=key(48),
                                                         proof=key("ready")))["step"], 48)
         self.assertEqual(self.tick()["step"], 46)
+
+    def test_handoff_releases_next_lease_to_the_actual_worker(self):
+        self.review()
+        r = self.tick("verified", proof=key("review"), independent=True, reproduced=True, handoff=True)
+        self.assertIsNone(r["state"]["active"])
+        self.assertEqual(r["action"], "ready")
+        self.later(90)
+        self.assertEqual(self.tick()["step"], 46)
+        self.assertEqual(self.tick()["action"], "wait")

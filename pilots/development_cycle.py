@@ -150,7 +150,9 @@ def advance(*, state, now, head, base, main, policy, paused, ci=None, busy=False
     def close(status, proof, defer=False):
         s["closed"][job["key"]] = dict(status=status, proof=proof)
         s["active"] = None
-        return result("deferred") if defer else select()
+        if defer:
+            return result("deferred" if status == "blocked" else "ready")
+        return select()
 
     def retry(proof, cause):
         if job["attempt"] == 2 or prior:
@@ -202,7 +204,7 @@ def advance(*, state, now, head, base, main, policy, paused, ci=None, busy=False
             if (not ci_current or ci["run"] != job["run"] or ci["status"] != "success"
                     or event.get("independent") is not True or event.get("reproduced") is not True):
                 raise ValueError("Independent evidence and current CI required")
-            return close("done", proof)
+            return close("done", proof, defer=event.get("handoff") is True)
         if kind == "failed" and phase != "ci":
             cause = event.get("cause")
             return retry(proof, cause if cause in _CAUSES else "unknown")
