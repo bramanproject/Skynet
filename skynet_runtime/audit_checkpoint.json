@@ -410,13 +410,58 @@
         "tests/exam50/exam.json",
         "tests/exam50/training.json"
       ]
+    },
+    {
+      "steps": [
+        18
+      ],
+      "state": "bench",
+      "scope": "Стенд выдаёт проверяющему критерий и перемешанные варианты без ключа. Принимает обоснование и пример только для назначенной модели и актуальной версии",
+      "next": "Проверить автоматическую передачу без оператора при наличии разрешения. Вызов провайдера не реализован.",
+      "files": [
+        "pilots/blind_critique.py",
+        "tests/test_blind_critique.py",
+        "pilots/review_pair.py",
+        "pilots/review_session.py"
+      ]
+    },
+    {
+      "steps": [
+        19
+      ],
+      "state": "bench",
+      "scope": "Локальный экзаменатор фиксирует закрытый ключ до проверки и считает пропуски, ложные отказы, недоступные ответы и условную цену верного решения",
+      "next": "Проверить на новых типах задач. Отделить фактическую стоимость от условных единиц.",
+      "files": [
+        "pilots/review_exam.py",
+        "tests/test_review_exam.py",
+        "pilots/blind_critique.py",
+        "tests/test_blind_critique.py"
+      ]
+    },
+    {
+      "steps": [
+        20
+      ],
+      "state": "bench",
+      "scope": "После перезапуска два профиля получают одну миссию, ограничения и текущую цель. Решения сверяются локально. Пауза, изменение решения или истечение срока останавливают переход",
+      "next": "Отдельно проверить соблюдение ограничений по ответам моделей. Реального переключения провайдеров нет.",
+      "files": [
+        "pilots/model_continuity.py",
+        "tests/test_model_continuity.py",
+        "skynet_runtime/model_turn.py",
+        "skynet_runtime/mission.py",
+        "skynet_runtime/decision_lookup.py",
+        "skynet_runtime/project_memory.py",
+        "skynet_runtime/audit.py"
+      ]
     }
   ],
   "tracks": [
     [
       "Управление и память",
-      18,
-      "Передать два обезличенных варианта второй модели без подсказки и проверить пример."
+      20,
+      "Отдельно проверить поведение сменного профиля на закрытом экзамене без передачи личных решений."
     ],
     [
       "Универсальный сотрудник",
@@ -443,16 +488,19 @@
     "CAPABILITIES.md": "6b2d726c513327cd21a47d22d773cd66369b200869f680a458a4d871599fdcd6",
     "INVENTORY.md": "a8143aaa11d125c11e58b575af7aa56f52454aace32f1d8ba197a7236af72afe",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
+    "pilots/blind_critique.py": "a487d0c37fe0b46d1dfb56cc53f22e7a960d3154081b84cca0133d5511bd2477",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
     "pilots/column_learning.py": "b6c46e6cb413db5722b368db805eaf21371a8f97fba4cd334c2b20a9d698c992",
     "pilots/form_workspace.py": "d5b070d677e13815c22a443eb611fa051800f4d5af2619d39a6d6e2e96b69db6",
+    "pilots/model_continuity.py": "23f02f52541eceb603175b49828e762103e6f5922bcd5fa201d4f02f3cf2afb2",
     "pilots/opportunity_fit.py": "b5b44fed1b9c5cd44d1af3f7ee0de0ac39095a6ef891d562999215e17750e74d",
     "pilots/planner_review.py": "dea4a7febc60a04e45113333f855bc355f6622ff4087addfd2a9287ed50f78af",
     "pilots/quantity_rule.py": "ac56f2a1be1b0a50ef34958131a0e7c8fc505a85182157fe3bad9b543f8644d8",
     "pilots/reconcile_exports.py": "fbfc227ce0eeb160ce574eb691562ea18007cdedea3bff40c276a3e5bc5da6ee",
     "pilots/release_form.py": "5c556ef2ffaa337df36965833b59e5f59a5d26a9d6c1353d723feba6cce21e5a",
     "pilots/release_tabs.py": "96e78407cfc86e817ba027714aed8795817f71400b7637fa73140c00e90e434c",
+    "pilots/review_exam.py": "1adbded666f34a32fd0edd205daf2ffb0e62ce5384f33f844106200f265e35f7",
     "pilots/review_pair.py": "d18d239811d28ae4b730f7d1df831eb90b9f05041421eb9a52f1b22c89bc9cfd",
     "pilots/review_session.py": "73d9bb418962b3b69b22be65fbab1027987c261126c8778c2766671d2a1d12c6",
     "pilots/route_trial.py": "78609be783017e03a4553bf2aab49152e74bac48b440d8477b0bf1cbf68c5ba9",
@@ -469,6 +517,7 @@
     "skynet_runtime/export_check.py": "b681f48842d26fd355ec33dfcbac05259e23e5bb8e4911d66ff17d093f00a878",
     "skynet_runtime/goal_planner.py": "7277f95db3aec2ffd74524e84da4f842dd52cfc28187a3a3c52f31757d757409",
     "skynet_runtime/media_sync.py": "fcce84586867f7b2659417c919f072a4a4e1db7d5ddccd5fa6e7096aa3090474",
+    "skynet_runtime/mission.py": "a64df5d6beda07482ed7ac2c9fddd77219911006da02914b39cf47c9bdbb7b03",
     "skynet_runtime/model_guarded.py": "b3a84cac45f13a93af699cefc243499900b0ed771f612a56c9b1581a72432003",
     "skynet_runtime/model_turn.py": "8486e6b605f8e6ac3b341cec65339d9e7036090939701a6b9bd0ded1c15aecb4",
     "skynet_runtime/opportunity_book.py": "2dbef08e4716f4ba08bb1fff13eeba354f3560430522a3ed39e19d044b848d97",
@@ -485,6 +534,7 @@
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
     "tests/test_audit_work.py": "8ed64993060bd07bea32905dc75c9bb3ba26a5b2b07127ec5021a939a8722a9a",
+    "tests/test_blind_critique.py": "441a18178d841c0041fa65a110a1d023d9edd70751181efc7d0f23545b0f596b",
     "tests/test_blind_planner.py": "e2cc96a47ab55b5b9ec01e70b3270e911ee95d2d110724b72d9c38c67d9d3239",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
     "tests/test_change_workspace.py": "89db4f0571efe07452c732532016daa05d7d51fc12bac2bfa9f5a13550059bd7",
@@ -495,6 +545,7 @@
     "tests/test_learn_projection.py": "44a2a526e084832bc6d840575bac2b0852107a89ec9f00eaef17585aa9e0389d",
     "tests/test_media_milliseconds.py": "07ef0f4890a44cc73afd1cbe9159c57b983b3ddc1247fa689c1a5a434b120a34",
     "tests/test_memory_conflicts.py": "348787ff38c51920e5154c1ec61783c046757d12fad4475522b5635ca8f6408f",
+    "tests/test_model_continuity.py": "b0d631b19678c621de1e4617e80a99177ec9fcc5311dc65f36fba2d7532d417e",
     "tests/test_model_turn.py": "daed4d05fc783a21ab79b0209e36800e162f4f404d8f5bfb697fb7b0620720dd",
     "tests/test_opportunity_fit.py": "8de7f3be71db7da160e095b5fcdfa87ae65dbbc182af4956f16614ef32a8e3e2",
     "tests/test_order_quote.py": "3d7bdad5a647fa9807713feb4c02eff898da795a6e6ffd359833e8fc8a25eecc",
@@ -504,6 +555,7 @@
     "tests/test_release_form.py": "46c99fa9650888a9aea061433162db00f2606af4c0e0443333327bb456393990",
     "tests/test_release_tabs.py": "17ec1a6abad7a27c05fa34a08bcab15b668fa0093565056f255c129c2855af6b",
     "tests/test_resume_audit.py": "ca4bd9faaa190476db63874cefcfccc1343f619835f6630eaa605e9b71d337c0",
+    "tests/test_review_exam.py": "a7969d51299fb60627f325202b4ac55acd03bf400d0e9de634fadb2d4e935573",
     "tests/test_review_recovery.py": "46a05cd3b21ddc153ec52e9aca781bf57a0683c1d9fcaaa89a2bba0c88f84193",
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
     "tests/test_rollout_crash.py": "4bbe988ba60c11ec3e554e7810b082f82168b3caa791a72009bfe26f4b2ec6a1",
