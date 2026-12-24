@@ -130,4 +130,5 @@ def prepare(store, actor, project, brief, pin, *, cancelled=lambda: False):
         message += " Как отличить повторные сделки от дублей при совпадении почты?"
     return dict(created=created, output=target, records=terms["records"],
                 flagged=terms["flagged"], total=total,
+                hours=terms["hours"], revisions=terms["revisions"],
                 draft=Draft(message, pin, sha256(bundle).hexdigest()))

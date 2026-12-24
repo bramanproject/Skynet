@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import stat
+from threading import Event, Lock
 
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -62,12 +63,19 @@ def _read(folder, name):
 
 
 class ProjectFiles:
-    """Flat project namespaces. Grants map (actor, project) to allowed actions."""
+    """One policy generation in a single trusted process.
+
+    Grants map (actor, project) to allowed actions. Construct once at startup,
+    then rotate through replace_grants. Independently constructed stores and
+    other processes do not share revocations.
+    """
 
     def __init__(self, root, grants):
         self._root = Path(root)
         if not self._root.is_absolute() or ".." in self._root.parts or not self._root.name:
             raise ValueError("Dedicated absolute root required")
+        self._gate = Lock()
+        self._retired = Event()
         self._grants = {}
         for key, actions in grants.items():
             if (type(key) is not tuple or len(key) != 2 or not all(map(_valid_id, key))
@@ -76,17 +84,48 @@ class ProjectFiles:
                 raise ValueError("Invalid project grant")
             self._grants[key] = frozenset(actions)
 
+    def _current(self):
+        if self._retired.is_set():
+            raise PermissionError("Retired project grants")
+
+    def replace_grants(self, grants):
+        """Controller only. Retire this handle and return its sole successor.
+
+        An invalid replacement leaves the current policy intact. Pass {} to
+        revoke everything. Returning identical rights never revives old jobs.
+        """
+        self._current()
+        successor = ProjectFiles(self._root, grants)
+        with self._gate:
+            self._current()
+            self._retired.set()
+            return successor
+
     def _authorize(self, actor, project, name, action):
+        self._current()
         if (not _valid_id(actor) or not _valid_id(project)
                 or action not in self._grants.get((actor, project), ())):
             raise PermissionError("No project grant")
         if type(name) is not str or not _NAME.fullmatch(name):
             raise ValueError("Expected one file name")
 
+    @contextmanager
+    def hold_read(self, actor, project, name):
+        """Pin a read grant for a short trusted commit after verifying the bytes.
+
+        This checks policy only. Do not call back into the store, start other
+        jobs or wait on user decisions while holding this non-reentrant lock.
+        """
+        with self._gate:
+            self._authorize(actor, project, name, "read")
+            yield
+
     def read(self, actor, project, name):
         self._authorize(actor, project, name, "read")
         with _directory(self._root, project) as folder:
-            return _read(folder, name)
+            data = _read(folder, name)
+        with self.hold_read(actor, project, name):
+            return data
 
     def create(self, actor, project, name, data, *, cancelled=lambda: False):
         """Return True on publication, False on an exact authorized retry.
@@ -100,6 +139,7 @@ class ProjectFiles:
             raise ValueError("Bounded bytes required")
         if cancelled() is not False:
             raise CancelledError()
+        self._current()
         with _directory(self._root, project) as folder:
             # An unnamed inode disappears on failure, cancellation or process
             # exit. linkat publishes it in one step without replacing a winner.
@@ -114,14 +154,18 @@ class ProjectFiles:
                     raise OSError("Project file verification failed")
                 if cancelled() is not False:
                     raise CancelledError()
-                try:
-                    os.link(f"/proc/self/fd/{fd}", name, dst_dir_fd=folder,
-                            follow_symlinks=True)
-                except FileExistsError:
-                    if "read" not in self._grants[actor, project] or _read(folder, name) != data:
-                        raise
-                    created = False
-                else:
-                    created = True
+                # Rotation and publication have a single order. Neither the
+                # cancellation probe nor slow preparation runs under the gate.
+                with self._gate:
+                    self._current()
+                    try:
+                        os.link(f"/proc/self/fd/{fd}", name, dst_dir_fd=folder,
+                                follow_symlinks=True)
+                    except FileExistsError:
+                        if "read" not in self._grants[actor, project] or _read(folder, name) != data:
+                            raise
+                        created = False
+                    else:
+                        created = True
                 os.fsync(folder)
                 return created

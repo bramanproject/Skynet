@@ -148,3 +148,124 @@ class ProjectFilesTest(unittest.TestCase):
         reopened = ProjectFiles(self.root, self.grants)
         self.assertFalse(reopened.create(*self.a, b"complete"))
         self.assertEqual(reopened.read(*self.a), b"complete")
+
+    def test_rotation_retires_all_handles_even_when_rights_return(self):
+        self.store.create(*self.a, b"original")
+        restricted = self.store.replace_grants({("bob", "alpha"): {"read"}})
+        self.assertEqual(restricted.read("bob", "alpha", "rows.csv"), b"original")
+        with self.assertRaises(PermissionError):
+            restricted.read(*self.a)
+        current = restricted.replace_grants(self.grants)
+        for old in (self.store, restricted):
+            with patch("os.open", side_effect=AssertionError("stale disk access")):
+                with self.assertRaises(PermissionError):
+                    old.read("bob", "alpha", "rows.csv")
+                with self.assertRaises(PermissionError):
+                    old.create(*self.b, b"stale")
+                with self.assertRaises(PermissionError):
+                    old.replace_grants(self.grants)
+        self.assertEqual(current.read(*self.a), b"original")
+        self.assertTrue(current.create(*self.b, b"fresh"))
+
+    def test_one_successor_and_invalid_policy_does_not_install(self):
+        with self.assertRaises(ValueError):
+            self.store.replace_grants({("ann", "alpha"): {"send"}})
+        def replace(_):
+            try:
+                return self.store.replace_grants({})
+            except PermissionError:
+                return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            successors = [s for s in pool.map(replace, range(2)) if s is not None]
+        self.assertEqual(len(successors), 1)
+        with self.assertRaises(PermissionError):
+            successors[0].create(*self.a, b"forbidden")
+
+    def test_revoke_at_final_check_before_publication_and_cancel(self):
+        for stop in (False, True):
+            with self.subTest(stop=stop):
+                old = ProjectFiles(self.root, self.grants)
+                current = []
+                def rotate():
+                    revoked = old.replace_grants({})
+                    current.append(revoked.replace_grants(self.grants))
+                    return stop
+                answers = iter((lambda: False, rotate))
+                with self.assertRaises(CancelledError if stop else PermissionError):
+                    old.create(*self.a, b"x", cancelled=lambda: next(answers)())
+                self.assertFalse(list(self.alpha.iterdir()))
+                self.assertTrue(current[0].create(*self.a, b"fresh"))
+                (self.alpha / "rows.csv").unlink()
+
+    def test_retired_during_first_probe_does_not_open_project(self):
+        def probe():
+            self.store.replace_grants({})
+            return False
+        with patch("os.open", side_effect=AssertionError("stale disk access")):
+            with self.assertRaises(PermissionError):
+                self.store.create(*self.a, b"x", cancelled=probe)
+
+    def test_revoke_while_read_in_progress_withholds_result(self):
+        from pilots import project_files
+        read = project_files._read
+        self.store.create(*self.a, b"sample")
+        def delayed(*args):
+            data = read(*args)
+            self.store.replace_grants({})
+            return data
+        with patch.object(project_files, "_read", side_effect=delayed):
+            with self.assertRaises(PermissionError):
+                self.store.read(*self.a)
+
+    def test_retry_with_new_grants_after_publication_and_lost_ack(self):
+        current = []
+        def fail(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                current.append(self.store.replace_grants({}))
+                raise OSError("No receipt")
+        with patch("os.fsync", side_effect=fail), self.assertRaises(OSError):
+            self.store.create(*self.a, b"complete")
+        for old in (self.store, current[0]):
+            with self.assertRaises(PermissionError):
+                old.create(*self.a, b"complete")
+        fresh = current[0].replace_grants(self.grants)
+        self.assertFalse(fresh.create(*self.a, b"complete"))
+        self.assertEqual(fresh.read(*self.a), b"complete")
+        self.assertEqual(len(list(self.alpha.iterdir())), 1)
+
+    def test_hold_read_excludes_rotation_during_short_receipt(self):
+        from threading import Event
+        started = Event()
+        def revoke():
+            started.set()
+            return self.store.replace_grants({})
+        self.store.create(*self.a, b"input")
+        with self.assertRaises(PermissionError), self.store.hold_read("inbox", "alpha", "rows.csv"):
+            self.fail("Create-only actor held a read grant")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.store.hold_read(*self.a):
+                future = pool.submit(revoke)
+                self.assertTrue(started.wait(timeout=5))
+                with self.assertRaises(TimeoutError):
+                    future.result(timeout=0.05)
+            revoked = future.result(timeout=5)
+        for old in (self.store, revoked):
+            with self.assertRaises(PermissionError), old.hold_read(*self.a):
+                self.fail("Inactive grant")
+
+    def test_revoke_during_table_job_keeps_only_input_until_authorized_retry(self):
+        from pilots.project_table import check_table
+        data = b"email;amount\na@example.test;1\n"
+        self.store.create(*self.a, data)
+        defaults = dict(headers=("email", "amount"), email="email", amount="amount")
+        current = []
+        def rotate():
+            current.append(self.store.replace_grants(self.grants))
+            return False
+        checks = iter((lambda: False, lambda: False, rotate))
+        with self.assertRaises(PermissionError):
+            check_table(self.store, *self.a, cancelled=lambda: next(checks)(), **defaults)
+        self.assertEqual(list(self.alpha.iterdir()), [self.alpha / "rows.csv"])
+        self.assertEqual(current[0].read(*self.a), data)
+        self.assertTrue(check_table(current[0], *self.a, **defaults)["created"])
+        self.assertFalse(check_table(current[0], *self.a, **defaults)["created"])
