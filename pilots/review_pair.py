@@ -12,6 +12,11 @@ class Pair:
     review_units: int
 
 
+def _review_task(draft, critique):
+    return Task(critique.level, draft.prompt + draft.reply + critique.prompt,
+                critique.reply)
+
+
 def select_pair(draft, critique, profiles, families, allowance):
     """Minimize combined fictional units across distinct model families.
 
@@ -31,8 +36,7 @@ def select_pair(draft, critique, profiles, families, allowance):
             or any(p.slot not in families for p in profiles)):
         raise ValueError("Expected one family per slot")
 
-    review = Task(critique.level, draft.prompt + draft.reply + critique.prompt,
-                  critique.reply)
+    review = _review_task(draft, critique)
 
     def options(task):
         for profile in profiles:
@@ -52,3 +56,43 @@ def select_pair(draft, critique, profiles, families, allowance):
                 best = rank
                 pair = Pair(author.slot, critic.slot, first, second)
     return pair
+
+
+@dataclass(frozen=True)
+class ReviewPlan:
+    author: int
+    reviewer: int
+    used_units: int
+    review_units: int
+
+
+def plan_review(draft, critique, profiles, families, allowance, failed, *, cancelled=False):
+    """Replay the original trial snapshot with ordered failed reviewer slots.
+
+    Keep the draft. Count each failure at its full reservation, never retry
+    the failed slot, and only suggest a reviewer outside the author's family.
+    The input roster, estimates and allowance must be the original ones.
+    No dispatch, actual usage accounting or persistent state.
+    """
+    if type(cancelled) is not bool or type(failed) is not tuple or len(failed) > 64:
+        raise ValueError("Invalid trial history")
+    pair = select_pair(draft, critique, profiles, families, allowance)
+    if pair is None:
+        if failed:
+            raise ValueError("No initial assignment")
+        return None
+
+    review = _review_task(draft, critique)
+    remaining = [p for p in profiles if families[p.slot] != families[pair.author]]
+    used = pair.draft_units
+    slot, units = pair.reviewer, pair.review_units
+    for previous in failed:
+        if type(previous) is not int or previous != slot:
+            raise ValueError("Failure does not match planned reviewer")
+        used += units
+        remaining = [p for p in remaining if p.slot != previous]
+        choice = compare(review, remaining, allowance - used)
+        slot, units = choice.slot, choice.units
+    if cancelled or slot is None:
+        return None
+    return ReviewPlan(pair.author, slot, used, units)
