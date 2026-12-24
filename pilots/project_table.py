@@ -8,12 +8,16 @@ from . import excel_input, xlsx_table
 from .csv_mapping import audit_mapped
 
 
-def _bundle(report, revision):
+def _bundle(report, revision, *, extras=None):
     # Document libraries stay out of the ordinary CSV workflow.
     from .checklist_export import export, verify_editions
     docx, pdf = export(report, revision=revision)
     verify_editions(report, revision, docx, pdf)
     members = {"checks.csv": report.encode(), "checklist.docx": docx, "checklist.pdf": pdf}
+    if extras:
+        if members.keys() & extras.keys():
+            raise ValueError("Duplicate output name")
+        members.update(extras)
     out = BytesIO()
     with ZipFile(out, "w") as dest:
         for name, value in members.items():
@@ -24,22 +28,12 @@ def _bundle(report, revision):
     return out.getvalue()
 
 
-def check_table(store, actor, project, name, *, headers, email, amount, sheet=None,
-                revision=None, cancelled=lambda: False):
-    """Use an approved schema. Select an external sheet by exact visible name.
-
-    Without a sheet only our own XLSX and ordinary CSV are accepted. A revision
-    requests a single ZIP of the flags and their two document editions.
-    New source bytes require a new source name. Retrying cannot replace a file.
-    """
-    if (type(name) is not str or len(name) > (115 if revision is not None else 116)
-            or not name.endswith((".csv", ".xlsx")) or name.endswith(".checks.csv")
-            or (sheet is not None and (type(sheet) is not str or not name.endswith(".xlsx")))
-            or (revision is not None and (type(revision) is not int or not 1 <= revision <= 999999))):
+def inspect_table(source, name, sheet, headers, email, amount):
+    """Read a selected table without publishing any intermediate file."""
+    if (type(name) is not str or not name.endswith((".csv", ".xlsx"))
+            or name.endswith(".checks.csv")
+            or (sheet is not None and (type(sheet) is not str or not name.endswith(".xlsx")))):
         raise ValueError("Expected a project table")
-    if cancelled() is not False:
-        raise CancelledError()
-    source = store.read(actor, project, name)
     stem = name
     if sheet is not None:
         raw = excel_input.table_csv(source, sheet=sheet)
@@ -51,6 +45,24 @@ def check_table(store, actor, project, name, *, headers, email, amount, sheet=No
     else:
         raw = source
     report = audit_mapped(raw, headers=headers, email=email, amount=amount)
+    return stem, report
+
+
+def check_table(store, actor, project, name, *, headers, email, amount, sheet=None,
+                revision=None, cancelled=lambda: False):
+    """Use an approved schema. Select an external sheet by exact visible name.
+
+    Without a sheet only our own XLSX and ordinary CSV are accepted. A revision
+    requests a single ZIP of the flags and their two document editions.
+    New source bytes require a new source name. Retrying cannot replace a file.
+    """
+    if (type(name) is not str or len(name) > (115 if revision is not None else 116)
+            or (revision is not None and (type(revision) is not int or not 1 <= revision <= 999999))):
+        raise ValueError("Expected a project table")
+    if cancelled() is not False:
+        raise CancelledError()
+    source = store.read(actor, project, name)
+    stem, report = inspect_table(source, name, sheet, headers, email, amount)
     if revision is not None:
         if cancelled() is not False:
             raise CancelledError()
