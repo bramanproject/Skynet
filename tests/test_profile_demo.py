@@ -116,3 +116,25 @@ class ProfileDemo(unittest.TestCase):
             with self.assertRaises(demo.pc.Expired):
                 demo.handoff(late)
         self.assertEqual(events, ["handoff"])
+
+    def test_slow_driver_cannot_open_an_expired_profile(self):
+        desk = demo.browser_desk
+        with (patch.object(desk, "driver", return_value="fixture"),
+              patch.object(desk.subprocess, "Popen") as process,
+              patch.object(desk.http.client, "HTTPConnection") as connection,
+              patch("time.time_ns", return_value=1700000000000000000) as clock):
+            proc = process.return_value.__enter__.return_value
+            proc.poll.return_value = None
+            client = connection.return_value
+            reply = client.getresponse.return_value
+            reply.status = 200
+            def ready():
+                clock.return_value += demo.pc.DEMO_SECONDS * 10**9
+                return b'{"value":{"ready":true}}'
+            reply.read.side_effect = ready
+            grant = demo._enroll(self.root, 2)
+            with self.assertRaises(demo.pc.Expired):
+                demo._open(self.root, grant, "blank")
+            self.assertEqual([c.args[:2] for c in client.request.call_args_list],
+                             [("GET", "/status")])
+            proc.terminate.assert_called_once()

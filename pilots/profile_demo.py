@@ -38,6 +38,12 @@ def _db(root, action, *args, **kw):
         return action(db, *args, **kw)
 
 
+def check_open(workspace, batch):
+    root, grant, _, _ = batch
+    _require(workspace == root / grant[1] and not workspace.is_symlink())
+    _db(root, pc.authorized, *grant)
+
+
 def _open(root, grant, scenario, note=None):
     _db(root, pc.authorized, *grant)
     workspace = root / grant[1]

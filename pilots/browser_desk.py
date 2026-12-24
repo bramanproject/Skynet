@@ -137,6 +137,10 @@ def _session(product,workspace=None,*,batch_data=None):
                 options["prefs"] = {"download.default_directory":scratch,"download.prompt_for_download":False,
                                     "profile.default_content_setting_values.automatic_downloads":1}
             caps = {"browserName":"chrome","goog:chromeOptions":options}
+            if product == "audit-profile":
+                # Driver startup can outlast the grant. Do not open the profile.
+                from .profile_demo import check_open
+                check_open(workspace, batch_data)
             result = call("POST","/session",{"capabilities":{"alwaysMatch":caps}})
             session = "/session/" + result["sessionId"]
             if product=="audit-form":
