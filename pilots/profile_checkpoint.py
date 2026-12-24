@@ -6,6 +6,8 @@ from a web page. Only a control index is saved, never cookies, form text or keys
 Use a trusted local SQLite file and a dedicated connection per operation.
 """
 from contextlib import contextmanager
+from hashlib import sha256
+import json
 import re
 import secrets
 
@@ -30,6 +32,20 @@ def _lock(db):
         raise
 
 
+def _receipt(*values):
+    """Detect mixed or truncated fields in trusted storage, not a forged database."""
+    return sha256(json.dumps(values, separators=(",", ":")).encode()).hexdigest()
+
+
+def _save(db, profile, index, waiting=None, ticket=None):
+    generation, sha, duet = db.execute(
+        "SELECT generation,sha,duet FROM demo_profiles WHERE profile=?", (profile,)
+    ).fetchone()
+    receipt = _receipt(profile, generation, sha, duet, index, waiting, ticket)
+    db.execute("""UPDATE demo_profiles SET position=?,waiting=?,ticket=?,receipt=?
+                  WHERE profile=?""", (index, waiting, ticket, receipt, profile))
+
+
 def enroll(db, profile, sha, *, duet):
     """Explicit new grant only. No replacement of an active or suspended grant."""
     generation = secrets.token_hex(16)
@@ -40,10 +56,11 @@ def enroll(db, profile, sha, *, duet):
         db.execute("""CREATE TABLE IF NOT EXISTS demo_profiles(
             profile INTEGER PRIMARY KEY, generation TEXT UNIQUE NOT NULL,
             sha TEXT NOT NULL, duet INTEGER NOT NULL, position INTEGER NOT NULL,
-            waiting TEXT, ticket TEXT)""")
-        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL)",
+            waiting TEXT, ticket TEXT, receipt TEXT NOT NULL)""")
+        if not db.execute("INSERT OR IGNORE INTO demo_profiles VALUES (?,?,?,?,0,NULL,NULL,'')",
                           (profile, generation, sha, duet)).rowcount:
             raise ValueError("Revoke existing profile first")
+        _save(db, profile, 0)
     return generation
 
 
@@ -56,17 +73,18 @@ def revoke(db, profile, generation):
 
 def _current(db, profile, generation, sha):
     _scope(profile, generation)
-    row = db.execute("""SELECT duet,position,waiting,ticket,sha FROM demo_profiles
+    row = db.execute("""SELECT duet,position,waiting,ticket,sha,receipt FROM demo_profiles
                         WHERE profile=? AND generation=?""", (profile, generation)).fetchone()
     if not row or type(sha) is not str or sha != row[4]:
         raise ValueError("Stale or revoked demo")
-    mode, index, waiting, ticket, _ = row
+    mode, index, waiting, ticket, _, receipt = row
     order = ("track", "duet", "guest", "preview") if mode else ("track", "preview")
-    if (mode not in (0, 1) or type(index) is not int or not 0 <= index <= len(order)
+    if (type(mode) is not int or mode not in (0, 1) or type(index) is not int or not 0 <= index <= len(order)
             or waiting not in (None, "confirmation", "captcha")
             or (waiting is None) != (ticket is None)
             or (ticket is not None and (type(ticket) is not str
-                                         or not re.fullmatch("[a-f0-9]{32}", ticket)))):
+                                         or not re.fullmatch("[a-f0-9]{32}", ticket)))
+            or receipt != _receipt(profile, generation, sha, mode, index, waiting, ticket)):
         raise ValueError("Damaged demo checkpoint")
     return bool(mode), order, index, ticket
 
@@ -83,14 +101,13 @@ def pause(db, profile, generation, sha, reason):
     if type(reason) is not str or reason not in ("confirmation", "captcha"):
         raise ValueError("Unknown handoff")
     with _lock(db):
-        _, _, _, ticket = _current(db, profile, generation, sha)
+        _, _, index, ticket = _current(db, profile, generation, sha)
         if ticket is not None:
             prior = db.execute("SELECT waiting FROM demo_profiles WHERE profile=?", (profile,)).fetchone()
             if prior[0] == reason:
                 return ticket
         ticket = secrets.token_hex(16)
-        db.execute("UPDATE demo_profiles SET waiting=?,ticket=? WHERE profile=?",
-                   (reason, ticket, profile))
+        _save(db, profile, index, reason, ticket)
         return ticket
 
 
@@ -106,8 +123,7 @@ def inspect(db, profile, generation, sha, state, *, pending, challenge_clear,
         duet, order, index, ticket = _current(db, profile, generation, sha)
         if challenge_clear is not True:
             if ticket is None:
-                db.execute("""UPDATE demo_profiles SET waiting='confirmation',ticket=?
-                              WHERE profile=?""", (secrets.token_hex(16), profile))
+                _save(db, profile, index, "confirmation", secrets.token_hex(16))
         else:
             return _inspect_clear(db, profile, duet, order, index, ticket, state,
                                   pending, owner_ticket, owner_verified, verified_control)
@@ -128,6 +144,5 @@ def _inspect_clear(db, profile, duet, order, index, ticket, state,
             raise ValueError("Unverified transition")
         index += 1
     suggestion = resume(state, duet=duet, confirmed=order[:index], pending=pending)
-    db.execute("""UPDATE demo_profiles SET position=?,waiting=NULL,ticket=NULL
-                  WHERE profile=?""", (index, profile))
+    _save(db, profile, index)
     return suggestion

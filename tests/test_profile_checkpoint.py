@@ -130,3 +130,17 @@ class ProfileCheckpoint(unittest.TestCase):
             db.execute("UPDATE demo_profiles SET ticket='' WHERE profile=1")
         with self.assertRaisesRegex(ValueError, "Damaged"):
             self.inspect(self.first, self.before, owner_ticket="", owner_verified=True)
+
+    def test_swapped_or_erased_owner_confirmation_stays_blocked(self):
+        self.call(pc.pause, *self.first, "captcha")
+        other = self.call(pc.pause, *self.second, "captcha")
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("UPDATE demo_profiles SET ticket=? WHERE profile=1", (other,))
+            db.commit()
+            with self.assertRaisesRegex(ValueError, "Damaged"):
+                self.inspect(self.first, self.before, owner_ticket=other, owner_verified=True)
+            db.execute("UPDATE demo_profiles SET ticket=NULL,waiting=NULL WHERE profile=1")
+            db.commit()
+            with self.assertRaisesRegex(ValueError, "Damaged"):
+                self.call(pc.authorized, *self.first)
+            self.assertEqual(self.call(pc.pause, *self.second, "captcha"), other)

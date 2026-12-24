@@ -352,6 +352,76 @@
     },
     {
       "steps": [
+        28
+      ],
+      "state": "bench",
+      "scope": "Два временных профиля Chrome на одной локальной странице. Черновик сохранился только у первого, после отзыва повторный вход отклонён",
+      "next": "Проверить срок разрешения и завершение уже открытой сессии. Учётных записей нет.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py"
+      ]
+    },
+    {
+      "steps": [
+        29
+      ],
+      "state": "bench",
+      "scope": "Стенд сохраняет паузу при запросе подтверждения и сверяет ответ с профилем и версией. Ответ оператора имитирован",
+      "next": "Проверить передачу человеку отдельно. Реальных запросов и автоматического решения CAPTCHA нет.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py"
+      ]
+    },
+    {
+      "steps": [
+        30
+      ],
+      "state": "bench",
+      "scope": "В Chrome пройдены десять локальных сценариев. Записаны одна имитация передачи, две повторные сверки и одно восстановление",
+      "next": "На новой выборке проверить перенос навыка. Внешние сайты и автономная работа не проверялись.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py",
+        "pilots/browser_exam.py",
+        "pilots/screen_match.py",
+        "pilots/form_file.py",
+        "pilots/csv_handoff.py",
+        "pilots/invoice_desk.py",
+        "pilots/form_workspace.py",
+        "skynet_runtime/checkpoints.py",
+        "skynet_runtime/invoice_worker.py",
+        "skynet_runtime/audit.py",
+        "tests/test_browser_exam.py"
+      ]
+    },
+    {
+      "steps": [
         64
       ],
       "state": "bench",
@@ -448,8 +518,8 @@
     ],
     [
       "Универсальный сотрудник",
-      27,
-      "Проверить передачу локального файла с контролем имени, размера, типа и содержимого без внешней загрузки."
+      31,
+      "Проверить изоляцию файлов двух проектов, отказ при чужой ссылке и восстановление без перезаписи."
     ],
     [
       "Разработка",
@@ -546,6 +616,17 @@
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
     "tests/test_stage2_exam.py": "61a84ec2ce3444ee295282a3fa96ff6ce1d5fa421a3427622b40e957f9208304",
-    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
+    "pilots/browser_exam.py": "6c2ecbce20728b9eca5994e66ff7726048714132013343cac6ff3a196c89d11d",
+    "pilots/invoice_desk.py": "c3c851282018190cccd8ec8df0c7cb9e1ee3c44e496115790250c2b7b7ae43cc",
+    "pilots/profile_checkpoint.py": "66f1385f80cfb662661ccb3fc8a500726bce1d9792e8d169312559895329304f",
+    "pilots/profile_demo.py": "e321c4cc275330c6374f186ad9e1c29aacbc9ed55df2b28caa55ffe91bc8c009",
+    "pilots/release_resume.py": "4e812e7c567cb562c2127e327c1f24fb515ab921f801143f582939812e2ef02c",
+    "skynet_runtime/checkpoints.py": "bcb7b53f3a6f4f55baacdd1de4955047b54cad6e590783d17992f0368508aea8",
+    "skynet_runtime/invoice_worker.py": "4a3380f2fba6ce4b2587c1a9dc6e6b7d9f912030efca7b5a2fabb8cc7ad21bd9",
+    "tests/test_browser_exam.py": "9d3ec40073f3f507b10df6302d0e68935ac6fa8d1ec29f059210b57c0df56030",
+    "tests/test_profile_checkpoint.py": "8b38d7d9b6080eee051a3fa734742ab21be7fdc77fe7e9ecfd87dcad0c701294",
+    "tests/test_profile_demo.py": "e77d28dac58deb97cf59a699eb1ea49e0c21d46585e992f1cb7ae9192d40edc6",
+    "tests/test_release_resume.py": "83e281feba76a92791c7765496d66ef384d21b5fe220e7a17b2e0973a483afae"
   }
 }
