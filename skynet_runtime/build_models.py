@@ -19,12 +19,19 @@ CHOICES = ("a", "b", "neither")
 MAX_USD = 0.13
 _LIMIT = 262144
 _REJECT = {400: "parameters", 401: "auth", 402: "quota", 403: "auth", 404: "model", 429: "rate"}
+_REASONS = frozenset(senior._ERRORS) | {"insufficient_permissions", "permission_denied", "access_denied"}
+_FLASH_ROLES = ("build", "flash_review")
 _ROLES = {
     "design": "As test designer choose one primary risk to test: conflicts, coverage or precision.",
     "review": ("Independently compare anonymous programs a and b to spec on all 16 inputs. "
                "Choose the exact implementation, or neither if ambiguous. Return witness as "
                "an integer input mask where the correct program and the incorrect one differ. "
                "Check the two outputs on that mask. For neither use 0."),
+    "flash_review": ("Independently test anonymous rule lists a and b against spec for masks 0 through 15. "
+                     "Use the first matching rule, or generic. Select the one satisfying all masks. "
+                     "Find a witness input where their outputs differ and only your selection matches spec. "
+                     "Reply ONLY with a JSON object. Exactly two keys: choice (string a, b or neither) "
+                     "and witness (integer input mask 0..15). If ambiguous choose neither with witness 0."),
     "build": ("Write a compact decision list satisfying spec on all 16 input masks. "
               "Focus is a testing priority and must not change the spec. Return ONLY JSON "
               '{"rules":[[required_mask,forbidden_mask,"label"],...]} with 1 to 12 rules. '
@@ -46,14 +53,14 @@ def _payload(role, packet, model, cap):
         if type(focus) is not str or focus not in FOCUS:
             raise ValueError
         public.update(focus=focus)
-    elif role == "review":
+    elif role in ("review", "flash_review"):
         for label in ("a", "b"):
             public[label] = offer_rules.validate(topic, packet.get(label))
     if packet.keys() != public.keys():
         raise ValueError
     data = json.dumps(public, separators=(",", ":"))
     prompt = _ROLES[role]
-    if role == "build":
+    if role in _FLASH_ROLES:
         body = dict(model=model, max_tokens=cap, thinking={"type": "disabled"},
                     response_format={"type": "json_object"},
                     messages=[dict(role="system", content=prompt), dict(role="user", content=data)])
@@ -76,7 +83,7 @@ def _unique(pairs):
 
 
 def _decode(role, topic, model, data):
-    if role == "build":
+    if role in _FLASH_ROLES:
         choice, = data["choices"]
         msg = choice["message"]
         if choice["finish_reason"] != "stop" or msg.get("tool_calls") or msg.get("function_call"):
@@ -101,7 +108,7 @@ def _decode(role, topic, model, data):
             return dict(rules=rules)
     elif role == "design" and set(result) == {"focus"} and result["focus"] in FOCUS:
         return result
-    elif (role == "review" and set(result) == {"choice", "witness"}
+    elif (role in ("review", "flash_review") and set(result) == {"choice", "witness"}
           and result["choice"] in CHOICES and type(result["witness"]) is int
           and 0 <= result["witness"] <= 15):
         return result
@@ -110,7 +117,7 @@ def _decode(role, topic, model, data):
 
 def call(store, role, packet, guard):
     """Return a typed proposal only. The caller checks semantics and authority."""
-    expert = role != "build"
+    expert = role not in _FLASH_ROLES
     model = senior.configured() if expert else senior.FLASH
     key = senior.audit_key() if expert else os.getenv("DEEPSEEK_API_KEY", "").strip()
     budget = senior.limits()
@@ -132,6 +139,7 @@ def call(store, role, packet, guard):
     if rid is None:
         return "budget", None
     sent, usage, code, result = False, None, "uncertain", None
+    status, reason = 0, "-"
     try:
         with closing(http.client.HTTPSConnection(host, timeout=90 if expert else 45)) as conn:
             conn.connect()
@@ -142,11 +150,20 @@ def call(store, role, packet, guard):
                 conn.request("POST", path, body, {"Content-Type": "application/json",
                                                   "Authorization": "Bearer " + key})
             response = conn.getresponse()
+            status = response.status
             raw = response.read(_LIMIT + 1)
             if response.status in _REJECT:
-                sent, code = False, _REJECT[response.status]
+                sent, code, reason = False, _REJECT[status], "other"
                 try:
-                    code = senior._ERRORS.get(json.loads(raw)["error"]["code"], code)
+                    error = json.loads(raw, object_pairs_hook=_unique)["error"]
+                    if type(error) is dict:
+                        detail = error.get("code")
+                        if type(detail) is str:
+                            code = senior._ERRORS.get(detail, code)
+                        for value in (detail, error.get("type")):
+                            if type(value) is str and value in _REASONS:
+                                reason = value
+                                break
                 except (KeyError, ValueError, TypeError, RecursionError):
                     pass
             elif response.status == 200 and len(raw) <= _LIMIT:
@@ -173,6 +190,6 @@ def call(store, role, packet, guard):
         if code == "done":
             senior.USED = model
         processes.audit_status("queued" if code == "done" else code)
-    LOG.info("BuildModel v1 role=%s model=%s result=%s in=%s out=%s", role, model, code,
-             usage[0] if usage else "-", usage[1] if usage else "-")
+    LOG.info("BuildModel v1 role=%s model=%s result=%s in=%s out=%s http=%d reason=%s",
+             role, model, code, usage[0] if usage else "-", usage[1] if usage else "-", status, reason)
     return code, result

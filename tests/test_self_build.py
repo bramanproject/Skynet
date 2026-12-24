@@ -153,3 +153,53 @@ class BuildCycle(unittest.TestCase):
         self.assertEqual(len(messages),1)
         self.assertIn("live_drafts=1 matching=1", messages[0])
         self.assertNotIn(row["url"], str(captured.output))
+
+    def test_primary_denied_falls_back_to_independent_flash_once(self):
+        order=[]
+        def service(*args):
+            order.append(args[1])
+            if args[1]=="design":
+                return "auth",None
+            self.assertEqual(args[1],"flash_review")
+            return self.answer(*args)
+        worker.build_models.call.side_effect=service
+        self.run_once()
+        self.restart()
+        self.run_once()
+        self.assertEqual(order,["design","flash_review","flash_review"])
+        for topic in worker.TOPICS:
+            row=worker._read(self.store,worker._key(topic))
+            self.assertEqual((row["author"],row["reviewer"]),("local","flash"))
+            self.assertEqual(rules.evaluate(topic,worker.active_program(self.store,topic)),16)
+
+    def test_no_switch_after_unresolved_outcome_or_real_disagreement(self):
+        def service(*args):
+            if args[1]=="design":
+                return "auth",None
+            return "done",dict(choice="neither",witness=0)
+        worker.build_models.call.side_effect=service
+        self.run_once()
+        self.run_once()
+        self.assertEqual(worker.build_models.call.call_count,3)
+        self.assertIsNone(worker.active_program(self.store,"CRM"))
+
+    def test_no_second_paid_opinion_after_review_permission_failure(self):
+        def service(*args):
+            if args[1]=="review":
+                return "auth",None
+            return self.answer(*args)
+        worker.build_models.call.side_effect=service
+        self.run_once()
+        self.assertIsNone(worker.active_program(self.store,"CRM"))
+        self.assertEqual(self.calls.count("build"),1)
+
+    def test_local_compiler_formal_fallback_is_labelled_and_rechecks_all_cases(self):
+        worker.build_models.call.return_value=("off",None)
+        worker.build_models.call.side_effect=None
+        self.run_once()
+        for topic in worker.TOPICS:
+            row=worker._read(self.store,worker._key(topic))
+            self.assertEqual((row["author"],row["reviewer"]),("local","matrix"))
+            p=worker.active_program(self.store,topic)
+            for mask,label in rules.cases(topic):
+                self.assertEqual(rules.dispatch(topic,p,mask),label)

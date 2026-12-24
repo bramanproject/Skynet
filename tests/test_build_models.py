@@ -154,3 +154,49 @@ class BuildModels(unittest.TestCase):
         data["output"].append(dict(type="function_call"))
         self.response.read.return_value = json.dumps(data).encode()
         self.assertEqual(self.ask(), ("invalid", None))
+
+    def test_independent_flash_review_uses_only_pair_and_specification(self):
+        verdict = dict(choice="a", witness=3)
+        message = dict(role="assistant", content=json.dumps(verdict))
+        self.response.read.return_value = json.dumps(dict(
+            choices=[dict(finish_reason="stop", message=message)],
+            usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
+        self.assertEqual(self.ask("flash_review", self.review), ("done", verdict))
+        self.net.assert_called_once_with("api.deepseek.com", timeout=45)
+        _, path, data, headers = self.conn.request.call_args.args
+        self.assertEqual((path, headers["Authorization"]), ("/chat/completions", "Bearer other"))
+        sent = json.loads(data)
+        self.assertEqual(sent["model"], senior.FLASH)
+        self.assertEqual(sent["thinking"], {"type": "disabled"})
+        self.assertEqual(sent["response_format"], {"type":"json_object"})
+        self.assertEqual(json.loads(sent["messages"][1]["content"]), self.review)
+        self.assertIn("witness", sent["messages"][0]["content"])
+        self.assertAlmostEqual(self.db.usage_today()[1], (100 * 0.30 + 12 * 1.20) / 1e6)
+        self.assertEqual(self.ask("flash_review", dict(self.review, author="x")), ("invalid",None))
+        self.conn.request.assert_called_once()
+
+    def test_malformed_flash_verdict_never_passes(self):
+        for verdict in (dict(choice="a", witness=True), dict(choice="a", witness=16),
+                        dict(choice="a", witness="3"), dict(choice="a"), dict(choice="z", witness=1),
+                        dict(choice="a", witness=1, extra="comment"), dict(rules=self.rules)):
+            message = dict(role="assistant", content=json.dumps(verdict))
+            self.response.read.return_value = json.dumps(dict(
+                choices=[dict(finish_reason="stop", message=message)],
+                usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
+            self.assertEqual(self.ask("flash_review", self.review), ("invalid", None))
+
+    def test_only_allowlisted_error_diagnostics(self):
+        for status, reason, expected in [(401,"invalid_api_key","auth"),
+                                         (403,"unsupported_country_region_territory","auth"),
+                                         (403,"insufficient_permissions","auth"),
+                                         (404,"model_not_found","model"), (403,"opaque-text","auth")]:
+            self.response.status = status
+            self.response.read.return_value = json.dumps(dict(
+                error=dict(code=reason, message="confidential-message"))).encode()
+            with self.assertLogs("skynet", level="INFO") as logs:
+                self.assertEqual(self.ask(), (expected, None))
+            output = " ".join(logs.output)
+            self.assertIn("http=" + str(status), output)
+            self.assertIn("reason=" + (reason if reason != "opaque-text" else "other"), output)
+            for private in ("confidential-message", "opaque-text", "sample", "Bearer "):
+                self.assertNotIn(private, output)
