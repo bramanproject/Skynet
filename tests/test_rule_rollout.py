@@ -1,5 +1,7 @@
 """Bounded inventory exercise, synthetic revisions and separate review fixtures."""
 from dataclasses import replace
+from hashlib import sha256
+import json
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -119,3 +121,90 @@ class Rollout(unittest.TestCase):
         reused = [(dict(reversed(list(row.items()))), label) for row, label in reversed(SMOKE)]
         self.assertEqual(self.finish(self.base, FIRST, reused), "rolled_back")
         self.assertEqual(current(self.db), replace(self.base, generation=1))
+
+    def test_one_repeated_effective_row_after_restart_is_enough_to_rollback(self):
+        self.stage(self.base, FIRST, INCOMPLETE)
+        self.db.execute("CREATE TABLE queue(id INTEGER PRIMARY KEY)")
+        with self.db:
+            self.db.execute("INSERT INTO queue VALUES (17)")
+        self.reopen()
+        # This rule ignores E. One row is new, the other reuses a known calculation.
+        checks = rows((6, 2, 3, 1, 7, 35), (4, 2, 3, 1, 9, 23))
+        self.assertEqual(self.finish(self.base, FIRST, checks), "rolled_back")
+        self.reopen()
+        self.assertEqual(self.finish(self.base, FIRST, checks), "rolled_back")
+        self.assertEqual(current(self.db), replace(self.base, generation=1))
+        self.assertEqual(self.db.execute("SELECT id FROM queue").fetchall(), [(17,)])
+
+    def test_retry_requires_all_fields_but_exam_uses_only_rule_inputs(self):
+        self.stage(self.base, FIRST, INCOMPLETE)
+        self.reopen()
+
+        def again(smoke):
+            return stage(self.db, self.base, FIRST[0], INCOMPLETE, approved=FIRST,
+                         smoke=smoke, recovery=RECOVERY)
+
+        shuffled = [(dict(reversed(list(row.items()))), y) for row, y in reversed(SMOKE)]
+        self.assertEqual(again(shuffled), "staged")
+        shuffled[0][0]["E"] = 20
+        with self.assertRaisesRegex(ValueError, "Changed smoke"):
+            again(shuffled)
+        # Equal outputs, genuinely different factors.
+        checks = rows((2, 4, 3, 1, 0, 23), (4, 1, 5, 2, 0, 18))
+        self.assertEqual(self.finish(self.base, FIRST, checks), "promoted")
+
+    def test_smoke_identity_frozen_before_database_wait(self):
+        batch = [(row.copy(), y) for row, y in SMOKE]
+        def replace_row(statement):
+            if statement.startswith("BEGIN"):
+                batch[0][0].update(A=2, B=4)
+        self.db.set_trace_callback(replace_row)
+        try:
+            stage(self.db, self.base, FIRST[0], INCOMPLETE, approved=FIRST,
+                  smoke=batch, recovery=RECOVERY)
+        finally:
+            self.db.set_trace_callback(None)
+        self.assertEqual(batch[0][0]["A"], 2)
+        self.assertEqual(self.stage(self.base, FIRST, INCOMPLETE), "staged")
+
+    def test_legacy_full_row_only_evidence_cannot_promote(self):
+        self.stage(self.base, FIRST, INCOMPLETE)
+        legacy = sorted(sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
+                        for row, _ in SMOKE)
+        with self.db:
+            self.db.execute("UPDATE rule_trials SET smoke=?", (json.dumps(legacy),))
+        self.reopen()
+        with self.assertRaises(ValueError):
+            self.stage(self.base, FIRST, INCOMPLETE)
+        fresh = rows((8, 2, 3, 1, 5, 47), (3, 1, 5, 2, 7, 13))
+        self.assertEqual(self.finish(self.base, FIRST, fresh), "rolled_back")
+        self.assertEqual(current(self.db), replace(self.base, generation=1))
+
+    def test_max_batch_uses_actual_columns_and_rejects_changed_receipt(self):
+        # Only the middle column counts. An unrelated column changes in every row.
+        candidate = "Q1:ABCDE:-C"
+        approval = ("d"*40, sha256(candidate.encode()).hexdigest())
+        smoke = rows(*((i, 5, i, 11, 12, -i) for i in range(64)))
+        checks = rows(*((i+1, 6, i, 13, 14, -i) for i in range(64)))
+        stage(self.db, self.base, approval[0], candidate, approved=approval,
+              smoke=smoke, recovery=RECOVERY)
+        self.reopen()
+        self.assertEqual(self.finish(self.base, approval, checks), "rolled_back")
+        restored = current(self.db)
+        second = ("e"*40, approval[1])
+        stage(self.db, restored, second[0], candidate, approved=second,
+              smoke=smoke, recovery=RECOVERY)
+        with self.db:
+            self.db.execute("UPDATE rule_trials SET smoke=(SELECT smoke FROM rule_trials WHERE sha=?) "
+                            "WHERE sha=?", (approval[0], second[0]))
+        fresh = rows((2, 7, 64, 0, 3, -64), (1, 8, 65, 1, 2, -65))
+        self.assertEqual(self.finish(restored, second, fresh), "rolled_back")
+        third = ("f"*40, approval[1])
+        restored = current(self.db)
+        stage(self.db, restored, third[0], candidate, approved=third,
+              smoke=smoke, recovery=RECOVERY)
+        self.assertEqual(self.finish(restored, third, fresh), "promoted")
+        with self.db:
+            self.db.execute("UPDATE rule_trials SET smoke='[]' WHERE sha=?", (third[0],))
+        with self.assertRaises(ValueError):
+            self.finish(restored, third, fresh)

@@ -184,12 +184,16 @@
         43
       ],
       "state": "bench",
-      "scope": "Статический анализ импортов и затрагиваемых модулей на примере CRM",
-      "next": "Расширить анализ на другие пакеты и динамические вызовы.",
+      "scope": "Карта импортов и тестов до и после правки. Проверены цепочки через вспомогательные модули tests, совпадения имён и удалённые зависимости",
+      "next": "Проверить динамические импорты отдельно. Статический план не гарантирует полноту.",
       "files": [
         "inventory.py",
         "skynet_runtime/capability_gap.py",
-        "tests/test_capability_gap.py"
+        "tests/test_capability_gap.py",
+        "pilots/change_checks.py",
+        "tests/test_change_checks.py",
+        "pilots/package_impact.py",
+        "tests/test_package_impact.py"
       ]
     },
     {
@@ -241,8 +245,8 @@
         47
       ],
       "state": "bench",
-      "scope": "Исправление расчёта по количеству при расхождении итогов с проверкой исходных примеров и отдельной пары",
-      "next": "Проверить другой класс ошибок. Область ремонта ограничена одной операцией умножения.",
+      "scope": "Помимо расчётов проверен перенос исправления SQLite. По одному изменению Skynet нашёл три функции в другом модуле и предложил правку и тест. Проверка другого режима соединения потребовала доработки оператором",
+      "next": "На новой задаче измерить пропуски и ложные предложения. Автозаписи и исполнения предложенного кода нет.",
       "files": [
         "pilots/reconcile_exports.py",
         "skynet_runtime/audit_work.py",
@@ -250,7 +254,18 @@
         "skynet_runtime/telegram.py",
         "tests/test_audit_integration.py",
         "tests/test_audit_work.py",
-        "tests/test_reconcile_exports.py"
+        "tests/test_reconcile_exports.py",
+        "pilots/repair_transfer.py",
+        "tests/test_repair_transfer.py",
+        "pilots/repair_scan.py",
+        "tests/test_repair_scan.py",
+        "pilots/change_checks.py",
+        "tests/test_change_checks.py",
+        "pilots/blind_critique.py",
+        "tests/test_blind_critique.py",
+        "pilots/planner_review.py",
+        "tests/test_blind_planner.py",
+        "pilots/package_impact.py"
       ]
     },
     {
@@ -357,13 +372,20 @@
         48
       ],
       "state": "partial",
-      "scope": "Статический разбор, имитатор на 125 сочетаниях и защита от потери зависимостей при повторе. Локальный модуль связывает слепой разбор с обеими версиями и критерием",
-      "next": "Сверить независимое заключение с текущей вершиной PR и воспроизвести пример. Отдельно подтвердить самостоятельное обращение Skynet к проверяющему без участия оператора.",
+      "scope": "Статический разбор, имитатор и слепые пары по точным версиям. Начало проверки, отмена и ответ защищены от фиксации чужой транзакции. Передача другой модели через оператора",
+      "next": "Проверить самостоятельный вызов рецензента Skynet и восстановление после отказа. До этого пункт частичный.",
       "files": [
         "skynet_runtime/goal_planner.py",
         "tests/test_planner_review.py",
         "pilots/planner_review.py",
-        "tests/test_blind_planner.py"
+        "tests/test_blind_planner.py",
+        "pilots/repair_transfer.py",
+        "tests/test_repair_transfer.py",
+        "pilots/repair_scan.py",
+        "tests/test_repair_scan.py",
+        "pilots/blind_critique.py",
+        "tests/test_blind_critique.py",
+        "pilots/package_impact.py"
       ]
     },
     {
@@ -386,7 +408,7 @@
         49
       ],
       "state": "bench",
-      "scope": "На изолированном стенде SQLite проверены резервная копия одного правила, откат после перезапуска, сохранение очереди и защита от повторного зачёта знакомых входов",
+      "scope": "В изолированной SQLite проверены резервная копия, перезапуск и откат без потери очереди. Изменение неиспользуемых столбцов не делает старую проверку новой",
       "next": "Проверить отмену для пакета зависимых правил. Это не выпуск сервиса.",
       "files": [
         "pilots/rule_rollout.py",
@@ -471,7 +493,7 @@
     [
       "Разработка",
       48,
-      "Проверить независимое обнаружение дефекта на текущем SHA. Разделять внешний разбор, автоматический вызов Skynet и повторную проверку после смены SHA."
+      "Проверить независимое обнаружение ошибки на текущем SHA. Подтвердить самостоятельную передачу пары рецензенту и восстановление после отказа. Помощь оператора учитывать отдельно."
     ],
     [
       "Коммерция",
@@ -488,14 +510,14 @@
     "CAPABILITIES.md": "6b2d726c513327cd21a47d22d773cd66369b200869f680a458a4d871599fdcd6",
     "INVENTORY.md": "a8143aaa11d125c11e58b575af7aa56f52454aace32f1d8ba197a7236af72afe",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
-    "pilots/blind_critique.py": "d931a26cff9a3fe257b62f427f27d6b10f3cf78a09c042b02df36abe7b320ed8",
+    "pilots/blind_critique.py": "f1a1e84afd718e08d40a2f0088191b9b64b8b14eb2fc006a175666fb9a704125",
     "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
     "pilots/column_learning.py": "b6c46e6cb413db5722b368db805eaf21371a8f97fba4cd334c2b20a9d698c992",
     "pilots/form_workspace.py": "d5b070d677e13815c22a443eb611fa051800f4d5af2619d39a6d6e2e96b69db6",
     "pilots/model_continuity.py": "23f02f52541eceb603175b49828e762103e6f5922bcd5fa201d4f02f3cf2afb2",
     "pilots/opportunity_fit.py": "b5b44fed1b9c5cd44d1af3f7ee0de0ac39095a6ef891d562999215e17750e74d",
-    "pilots/planner_review.py": "dea4a7febc60a04e45113333f855bc355f6622ff4087addfd2a9287ed50f78af",
+    "pilots/planner_review.py": "09c1dfe0ed3c5ed356474ddb544c2e2f71eb3fa019f51888a9baabc95bc4e802",
     "pilots/quantity_rule.py": "ac56f2a1be1b0a50ef34958131a0e7c8fc505a85182157fe3bad9b543f8644d8",
     "pilots/reconcile_exports.py": "fbfc227ce0eeb160ce574eb691562ea18007cdedea3bff40c276a3e5bc5da6ee",
     "pilots/release_form.py": "5c556ef2ffaa337df36965833b59e5f59a5d26a9d6c1353d723feba6cce21e5a",
@@ -504,7 +526,7 @@
     "pilots/review_pair.py": "d18d239811d28ae4b730f7d1df831eb90b9f05041421eb9a52f1b22c89bc9cfd",
     "pilots/review_session.py": "73d9bb418962b3b69b22be65fbab1027987c261126c8778c2766671d2a1d12c6",
     "pilots/route_trial.py": "78609be783017e03a4553bf2aab49152e74bac48b440d8477b0bf1cbf68c5ba9",
-    "pilots/rule_rollout.py": "83a28e54160c77e75eabe5843fae58d1d9270b7b50534b627d50ccf7e7e6db24",
+    "pilots/rule_rollout.py": "1c0760fe038a9785fe97e2d862c41937e2088e7cc2badf4b65b41e684f093f02",
     "pilots/tab_navigation.py": "729bd3fd9540591291bb8bc558dd49edb9ccc72118a81ca073ca43551646d9e5",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
     "skynet_runtime/audit.py": "938eaafe1c15645f3623ae805b6a1877da1fd2b414cc7593aa9bd271b450c3ae",
@@ -534,8 +556,8 @@
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
     "tests/test_audit_work.py": "8ed64993060bd07bea32905dc75c9bb3ba26a5b2b07127ec5021a939a8722a9a",
-    "tests/test_blind_critique.py": "2dca3ef1adaf1b8151c2748ddbce0c3a2c019b492fb0f7ddfa8368032ca0c134",
-    "tests/test_blind_planner.py": "e2cc96a47ab55b5b9ec01e70b3270e911ee95d2d110724b72d9c38c67d9d3239",
+    "tests/test_blind_critique.py": "c1d0d1b5c238aaa3f8c7a2ddf3cab1e0f2d5014c7c0639a5d70b3e8ca9ad3b27",
+    "tests/test_blind_planner.py": "c9b507da6e25fef98d69d50752a0fbd0d1498a2347c84b268dddbd7729ce081a",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
     "tests/test_change_workspace.py": "89db4f0571efe07452c732532016daa05d7d51fc12bac2bfa9f5a13550059bd7",
     "tests/test_csv_selection.py": "bcdc056b246f86a9d75d64c257f725045a2f9bc353844d21144b45ec7c5e4b34",
@@ -559,11 +581,19 @@
     "tests/test_review_recovery.py": "46a05cd3b21ddc153ec52e9aca781bf57a0683c1d9fcaaa89a2bba0c88f84193",
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
     "tests/test_rollout_crash.py": "4bbe988ba60c11ec3e554e7810b082f82168b3caa791a72009bfe26f4b2ec6a1",
-    "tests/test_rule_rollout.py": "0cd6579ec71a6238793d7e0b83de39b50e421b6201053df994cc50270e8ba5c9",
+    "tests/test_rule_rollout.py": "8bceb8e47be2ccb5706a32895b93542edad03fb370b0c9c25dd80e404bddc8bf",
     "tests/test_skill_lab.py": "5d51679c1db9948f04da0c5abfb68071a06c4bd52bfa086eb15f020c77d491e6",
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
     "tests/test_stage2_exam.py": "61a84ec2ce3444ee295282a3fa96ff6ce1d5fa421a3427622b40e957f9208304",
-    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
+    "pilots/change_checks.py": "f073005db1706afbfcd81cd750a780553a20bde9bf1b4d6f141aa9edb9cc360d",
+    "pilots/package_impact.py": "b3b5e2e766369951fb8f65121e935bd16a93e6aadf219a6ba17a4ef2a8311172",
+    "pilots/repair_scan.py": "eb27764510e3e7276f245f50b11fe61549ff64e9f41c0dbf96cbf64793e12ef9",
+    "tests/test_repair_transfer.py": "5e2b6df0bdd82e76bd06640e1cff0bccfe914b8dea742ea79e87d774742f1975",
+    "tests/test_repair_scan.py": "4db810a71104b1f18a462e77d04181a7bc28487dbcba20ed6b2758545f65b417",
+    "tests/test_change_checks.py": "99e13672b65f424c937c2c44803c2db79d9983fec2a2c0a7a6bebc8f88cf8e74",
+    "pilots/repair_transfer.py": "6fbbc00a31fce63b7bd1494be364f06ab82eb1744befd438c8cafbd791ea77c2",
+    "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14"
   }
 }

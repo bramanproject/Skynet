@@ -55,7 +55,8 @@ def _recover(uid, binding, saved, items):
 
 def _check_connection(db):
     """The review must own its transaction and commit before reporting success."""
-    if (db.in_transaction or getattr(db, "autocommit", -1)
+    if (db.in_transaction or db.isolation_level is None
+            or getattr(db, "autocommit", -1)
             != getattr(sqlite3, "LEGACY_TRANSACTION_CONTROL", -1)):
         raise ValueError("Expected an idle legacy SQLite connection")
 

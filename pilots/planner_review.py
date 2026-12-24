@@ -10,6 +10,8 @@ import json
 import re
 import secrets
 
+from .blind_critique import _check_connection
+
 CRITERION = (
     "For an unchanged graph with string task names, dependencies are plain lists "
     "or tuples. Other iterables must be rejected before consuming any items. "
@@ -75,6 +77,7 @@ def _bind(pair):
 
 def begin(db, pair, *, author, reviewer):
     """pair = ((base_sha, base_source), (head_sha, head_source)). Order stays local."""
+    _check_connection(db)
     if not all(type(s) is str and s.strip() == s and s for s in (author, reviewer)) or (
             author.casefold() == reviewer.casefold()):
         raise ValueError("distinct trusted identities required")
@@ -102,6 +105,7 @@ def begin(db, pair, *, author, reviewer):
 
 def stop(db, key, *, cancelled=False):
     """Timeout or cancellation retires the ticket. Never reopen it on late delivery."""
+    _check_connection(db)
     with db:
         return db.execute("UPDATE planner_reviews SET status=? WHERE id=? AND status='waiting'",
                           ("cancelled" if cancelled else "failed", key)).rowcount == 1
@@ -117,6 +121,7 @@ def _valid(item):
 
 def finish(db, pair, *, reviewer, reply):
     """Re-read both snapshots before calling. Fail closed on drift or disagreement."""
+    _check_connection(db)
     if type(reply) is not dict or set(reply) != {"id", "A", "B"} or type(reply["id"]) is not str:
         raise ValueError("invalid packet")
     if not all(_valid(reply[k]) for k in ("A", "B")):

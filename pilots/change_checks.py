@@ -9,16 +9,16 @@ def _snapshot(files):
         raise ValueError("Expected a source snapshot")
     graph, hints = index_sources(files)
     paths = {_module(path)[0]: path for path in files}
-    # unittest discover -s tests also puts tests/ on the import path.
-    # A test can refer to a sibling by its bare module name.
-    siblings = {name.split(".")[1]: name for name in graph
-                if name.startswith("tests.test_") and name.count(".") == 1}
+    # unittest discover -s tests adds tests/ as a second import root.
+    # Keep both possible targets on collisions. Relative imports already
+    # have a fixed package and were resolved by index_sources.
     for name, path in paths.items():
         if path.startswith("tests/"):
-            _, package = _module(path)
-            imports = _imports(ast.walk(ast.parse(files[path])), package)
-            graph[name].extend(siblings[key] for key in imports
-                               if key in siblings and siblings[key] != name)
+            nodes = ast.walk(ast.parse(files[path]))
+            absolute = (node for node in nodes
+                        if not (isinstance(node, ast.ImportFrom) and node.level))
+            siblings = {"tests." + key for key in _imports(absolute, ())}
+            graph[name].extend((siblings & graph.keys()) - {name})
 
     tests = {}
     for name in graph:

@@ -125,6 +125,13 @@ class BlindCritique(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Cancelled"):
                 critique.finish(fresh, *self.args, reviewer="critic", reply=self.reply)
 
+    def test_disabled_implicit_transactions_fail_before_cancellation(self):
+        self.db.isolation_level = None
+        with self.assertRaisesRegex(ValueError, "idle"):
+            critique.stop(self.db, self.packet["id"])
+        self.db.isolation_level = ""
+        self.assertEqual(critique.begin(self.db, *self.args), self.packet)
+
     def test_explicit_transaction_modes_fail_before_review(self):
         if not hasattr(sqlite3, "LEGACY_TRANSACTION_CONTROL"):
             return  # The autocommit keyword was introduced in Python 3.12.

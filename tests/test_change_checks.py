@@ -63,6 +63,37 @@ class ChangeChecks(unittest.TestCase):
         before = {helper: "", consumer: "from vendor.test_helper import item"}
         self.assertEqual(plan(before, dict(before, **{helper: "pass"}))["ready"], (helper,))
 
+    def test_discovery_follows_helpers_without_scheduling_them_as_tests(self):
+        test = "tests/test_run.py"
+        before = {test: "from helper import f", "tests/helper.py": "from core import f",
+                  "core.py": "def f(): return 0",
+                  "tests/test_other.py": "from vendor.helper import f"}
+        after = {**before, "core.py": "raise AssertionError('never execute')"}
+        result = plan(before, after)
+        self.assertEqual(result["checks"], {test: ("core.py",)})
+        self.assertEqual(result["unlinked"], ())
+        del after["tests/helper.py"]
+        result = plan(before, after)
+        self.assertEqual(result["lost_links"], {test: ("core.py", "tests/helper.py")})
+        self.assertEqual(result["checks"], result["lost_links"])
+        self.assertEqual(result["removed_tests"], ())
+
+    def test_discovery_follows_package_and_helper_chain_with_shadowing(self):
+        test = "tests/test_run.py"
+        before = {test: "import support.bridge as bridge", "tests/support/__init__.py": "",
+                  "tests/support/bridge.py": "import helper", "tests/helper.py": "",
+                  "helper.py": "", "tests/test_independent.py": "from . import other"}
+        # Both roots are possible under different import orders.
+        changes = {"tests/helper.py": "pass", "helper.py": "pass",
+                   "tests/support/__init__.py": "pass"}
+        self.assertEqual(plan(before, {**before, **changes})["checks"],
+                         {test: tuple(sorted(changes))})
+
+    def test_package_relative_import_does_not_gain_an_extra_tests_prefix(self):
+        helper = "tests/tests/helper.py"
+        before = {"tests/test_run.py": "from .helper import f", helper: ""}
+        self.assertEqual(plan(before, {**before, helper: "pass"})["ready"], ())
+
     def test_refuse_unknown_waits_or_broken_snapshots(self):
         for bad in (["x.py"], [None], ["tests/test_a.py"] * 2, "tests/test_a.py"):
             with self.assertRaises(ValueError):
