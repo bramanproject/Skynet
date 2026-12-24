@@ -501,6 +501,18 @@
         "pilots/blind_critique.py",
         "tests/test_development_cycle.py"
       ]
+    },
+    {
+      "steps": [
+        52
+      ],
+      "state": "bench",
+      "scope": "На стенде перенесены шаги проверки между двумя наборами данных. При возобновлении заново проверяются права и результаты выполненной части без повтора записи.",
+      "next": "Испытать третий процесс с изменившейся схемой. Курсор и сверку результата пока предоставляет контроллер проекта.",
+      "files": [
+        "pilots/success_path.py",
+        "tests/test_success_path.py"
+      ]
     }
   ],
   "tracks": [
@@ -622,12 +634,14 @@
     "pilots/development_cycle.py": "3c0b2260c16b1f19cddf057451fbaa65f6fc10d384898b64a5353dd5f72e8fb4",
     "tests/test_development_cycle.py": "08be5f1201a246267b2efbb1df5e6ba95acbde8a1312f53f98113724357cc07c",
     "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
-    "tests/test_development_goals.py": "71eb22b560a64419567072833d9cade8b11bdfe5983547d2db3042153835d8bb",
+    "tests/test_development_goals.py": "26532e7c9a033eb116308d1252613bcd8f33cf18b0bd4cd45d7057375e2f2b7c",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
     "tests/test_local_reviewer.py": "fe6c46ecabfb35476a9850b47c7e5f0b33f4464393bbfa5200fb43b7ac11c63e",
     "pilots/review_dispatch.py": "15b78440bbaa10f3491e7e2a063c5fda29e0cf1f248bbf1138e6af73b5683365",
     "tests/test_review_dispatch.py": "e1faed3b5abd5ff01829be3d1a47ddfcdee1a28eb7634a4b0c13bdbe72eb99b6",
     "pilots/development_team.py": "d77f8ad2923915a42083b7567b692c36b9ce62c1ca871fa0c6062e9ff77a221c",
-    "tests/test_development_team.py": "acb16070d0311880e68cc143a181fb4acfe6368d36102974073092242a3f06ba"
+    "tests/test_development_team.py": "acb16070d0311880e68cc143a181fb4acfe6368d36102974073092242a3f06ba",
+    "pilots/success_path.py": "b4341097c3754371aed883c41262b946e0fa0932ba84c66f30fc85cde71965d4",
+    "tests/test_success_path.py": "16b306504d8e71b7eec472edabf1002ccd35490801a21f7a53d746f52807076b"
   }
 }

@@ -80,6 +80,8 @@ class DevelopmentGoals(unittest.TestCase):
             self.assertEqual(goals(), [])
 
     def test_stale_record_quarantines_affected_scope_only(self):
+        # Keep one unrelated item open even after the real checkpoint advances.
+        self.state[52] = {"state": "open"}
         self.changed.append(self.state[47]["files"][0])
         self.state[47]["state"] = "stale"
         keys = self.keys()
