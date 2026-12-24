@@ -169,7 +169,11 @@ class BuildModels(unittest.TestCase):
         self.assertEqual(sent["model"], senior.FLASH)
         self.assertEqual(sent["thinking"], {"type": "disabled"})
         self.assertEqual(sent["response_format"], {"type":"json_object"})
-        self.assertEqual(json.loads(sent["messages"][1]["content"]), self.review)
+        observation = json.loads(sent["messages"][1]["content"])
+        self.assertEqual(set(observation), {"case_id","facts","findings"})
+        self.assertEqual(observation["case_id"], 3)
+        self.assertEqual(observation["findings"],
+                         {"a":"Repeated email address","b":"Malformed email address"})
         self.assertIn("witness", sent["messages"][0]["content"])
         self.assertAlmostEqual(self.db.usage_today()[1], (100 * 0.30 + 12 * 1.20) / 1e6)
         self.assertEqual(self.ask("flash_review", dict(self.review, author="x")), ("invalid",None))
@@ -200,3 +204,32 @@ class BuildModels(unittest.TestCase):
             self.assertIn("reason=" + (reason if reason != "opaque-text" else "other"), output)
             for private in ("confidential-message", "opaque-text", "sample", "Bearer "):
                 self.assertNotIn(private, output)
+
+    def test_wrong_observation_id_is_not_a_witness(self):
+        message = dict(role="assistant", content=json.dumps(dict(choice="a", witness=0)))
+        self.response.read.return_value = json.dumps(dict(
+            choices=[dict(finish_reason="stop", message=message)],
+            usage=dict(prompt_tokens=100, completion_tokens=12))).encode()
+        self.assertEqual(self.ask("flash_review",self.review),("invalid",None))
+
+    def test_blind_example_swaps_only_outputs(self):
+        for topic,mask,wrong in [("CRM",3,"email"),("Таблицы",12,"amount")]:
+            good=client.offer_rules.synthesize(topic)
+            bad=[[mask,mask ^ 15,wrong]] + good
+            self.assertEqual(client.offer_rules.evaluate(topic,bad),15)
+            left=client._example(topic,dict(a=good,b=bad))
+            right=client._example(topic,dict(a=bad,b=good))
+            self.assertEqual(left["case_id"],mask)
+            self.assertEqual(left["facts"],right["facts"])
+            self.assertEqual(left["findings"]["a"],right["findings"]["b"])
+            self.assertNotEqual(left["findings"]["a"],right["findings"]["a"])
+            with self.assertRaises(ValueError):
+                client._example(topic,dict(a=good,b=good))
+
+    def test_copy_paste_wrappers_and_multiple_tokens(self):
+        with patch.dict(os.environ,KYNET_AUDIT_KEY='"Bearer sample"'):
+            self.assertEqual(self.ask()[0],"done")
+        self.assertEqual(self.conn.request.call_args.args[3]["Authorization"],"Bearer sample")
+        with patch.dict(os.environ,KYNET_AUDIT_KEY="one two"):
+            self.assertEqual(self.ask(),("auth",None))
+        self.conn.request.assert_called_once()

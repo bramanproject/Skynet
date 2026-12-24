@@ -166,7 +166,13 @@ def _develop(store, topic, owner, guard):
     if score < 16:
         # Generate from the acceptance matrix, never silently pass a wrong draft.
         good = rules.synthesize(topic)
-        bad = draft if draft else good[1:]
+        if local:
+            # Mutate only one well-formed case, with a plausible alternative.
+            # Both programs must agree on the remaining 15 inputs.
+            mask, wrong = (3,"email") if topic=="CRM" else (12,"amount")
+            bad = [[mask,15 ^ mask,wrong]] + good
+        else:
+            bad = draft if draft else good[1:]
     else:
         good = draft
         # Seed one real failure, even when there are redundant rules.
@@ -194,6 +200,15 @@ def _develop(store, topic, owner, guard):
         return "review_" + status
     if not _verified(topic,pair,verdict):
         return "disagreement"
+    # Exercise a real parser on synthetic rows before allowing the rule into a draft.
+    from .offer_samples import compile_sample
+    witness = verdict["witness"]
+    # A false positive on a generic input has no CSV finding of its own.
+    # The witness was already checked against both programs by _verified.
+    probe = witness if rules.dispatch(topic,good,witness)!="generic" else 3
+    example = compile_sample(topic,good,probe)
+    if not example["rows"]:
+        return "no_sample"
     receipt = dict(owner=owner, pair=pair, verdict=verdict, author=author,
                    reviewer=reviewer, seal=_digest([key,owner,pair,verdict,author,reviewer]))
     with store._db_lock:
@@ -234,6 +249,35 @@ def cycle(store, settings):
         _audit(store,settings,owner,revision)
 
 
+def _expand(store,topic,program,demand,window,owner):
+    """Prefer new live needs, then build one missing regression every six hours.
+
+    Same set of flags always maps to the same synthetic test. Persist no source,
+    owner, contract, message or observation history in the test bank.
+    """
+    from .offer_samples import compile_sample
+    key = _key(topic)+":samples"
+    old = _read(store,key)
+    bank = dict(old["tests"]) if old else {}
+    last = old["window"] if old else None
+    # Only combinations possible in work_probe.signals, without orphan bits.
+    available = [m for m in (3,12,2,8,10,11,14,15) if str(m) not in bank]
+    selected = [m for m in available if m in demand]
+    if last != window:
+        selected.extend([m for m in available if m not in demand][:1])
+    if not selected:
+        return
+    for m in selected:
+        sample = compile_sample(topic,program,m)
+        if not sample["rows"]:
+            raise ValueError("Missing test")
+        bank[str(m)] = sample
+    if (_enabled(store) and dev_engine.permitted(store,owner)
+            and _save(store,key,old,dict(window=window,tests=bank))):
+        LOG.info("SelfBuildTests v1 area=%d created=%d total=%d",
+                 TOPICS.index(topic),len(selected),len(bank))
+
+
 def _audit(store,settings,owner,revision):
     """Aggregate eligibility, never project, contact, offer text or financial data."""
     from . import sales
@@ -246,6 +290,7 @@ def _audit(store,settings,owner,revision):
     current = (snapshot.get("day")==now.date().isoformat() and snapshot.get("version")==sales.VERSION)
     drafts = {d["signature"] for d in snapshot.get("offers",[])} if current else set()
     count = eligible = 0
+    masks = {t:set() for t in active}
     if drafts:
         for number,row in sales.candidates(store,settings,owner,now,snapshot["samples"]):
             if sales.signature(number,row) not in drafts:
@@ -253,7 +298,12 @@ def _audit(store,settings,owner,revision):
             count += 1
             topic = row["topics"][0]
             if topic in active and rules.criterion(topic,active[topic],row.get("probe"),False):
+                masks[topic].add(sum(rules.BITS[k] for k in row["probe"]))
                 eligible += 1
+    for topic,program in active.items():
+        if not _enabled(store) or not dev_engine.permitted(store,owner):
+            return
+        _expand(store,topic,program,masks[topic],window,owner)
     # Sources and sales settle after startup. Only deduplicate equal counts.
     mark = [revision,window,len(active),count,eligible]
     if mark != old and _enabled(store) and _save(store,key,old,mark):

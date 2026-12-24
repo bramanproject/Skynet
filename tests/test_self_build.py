@@ -218,3 +218,32 @@ class BuildCycle(unittest.TestCase):
         reports = [m.split("live_drafts=")[1] for m in capture.output if "SelfBuildAudit" in m]
         self.assertEqual(reports, ["0 matching=0","1 matching=1","0 matching=0"])
         self.assertEqual(self.calls, ["design","build","review"] * 2)
+
+    def test_samples_persist_without_personal_data_and_expand_once(self):
+        self.run_once()
+        topic="CRM"
+        program=worker.active_program(self.store,topic)
+        key=worker._key(topic)+":samples"
+        first=worker._read(self.store,key)
+        self.assertEqual(set(first["tests"]),{"3"})
+        self.restart()
+        self.run_once()
+        self.assertEqual(worker._read(self.store,key),first)
+        worker._expand(self.store,topic,program,{15},first["window"],77)
+        second=worker._read(self.store,key)
+        self.assertEqual(set(second["tests"]),{"3","15"})
+        for w in range(1,16):
+            worker._expand(self.store,topic,program,set(),first["window"]+w,77)
+        last=worker._read(self.store,key)
+        self.assertEqual(len(last["tests"]),8)
+        self.assertEqual(set(last),{"tests","window"})
+        self.assertNotIn("@",str(last))
+        self.assertEqual(len(self.calls),6)
+
+    def test_failed_real_parser_check_never_activates(self):
+        with patch("skynet_runtime.work_probe.verify",side_effect=RuntimeError):
+            self.run_once()
+        self.assertIsNone(worker.active_program(self.store,"CRM"))
+        self.run_once()
+        self.assertIsNotNone(worker.active_program(self.store,"CRM"))
+        self.assertEqual(len(self.calls),6)
