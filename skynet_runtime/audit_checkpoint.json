@@ -372,8 +372,8 @@
         48
       ],
       "state": "partial",
-      "scope": "Статический разбор, имитатор и слепые пары по точным версиям. Начало проверки, отмена и ответ защищены от фиксации чужой транзакции. Передача другой модели через оператора",
-      "next": "Проверить самостоятельный вызов рецензента Skynet и восстановление после отказа. До этого пункт частичный.",
+      "scope": "Слепые пары, отправка один раз через выделенный журнал и поиск ответа после сбоя. На стенде проверены выбор цели, передача работы, защита от устаревшего CI и локальный протокол с имитатором.",
+      "next": "Проверить самостоятельный вызов настоящего независимого рецензента из Skynet и восстановление после отказа. Помощь ChatGPT учитывать отдельно.",
       "files": [
         "skynet_runtime/goal_planner.py",
         "tests/test_planner_review.py",
@@ -385,7 +385,15 @@
         "tests/test_repair_scan.py",
         "pilots/blind_critique.py",
         "tests/test_blind_critique.py",
-        "pilots/package_impact.py"
+        "pilots/package_impact.py",
+        "pilots/development_cycle.py",
+        "tests/test_development_cycle.py",
+        "pilots/development_goals.py",
+        "tests/test_development_goals.py",
+        "pilots/local_reviewer.py",
+        "tests/test_local_reviewer.py",
+        "pilots/review_dispatch.py",
+        "tests/test_review_dispatch.py"
       ]
     },
     {
@@ -594,6 +602,14 @@
     "tests/test_repair_scan.py": "4db810a71104b1f18a462e77d04181a7bc28487dbcba20ed6b2758545f65b417",
     "tests/test_change_checks.py": "99e13672b65f424c937c2c44803c2db79d9983fec2a2c0a7a6bebc8f88cf8e74",
     "pilots/repair_transfer.py": "6fbbc00a31fce63b7bd1494be364f06ab82eb1744befd438c8cafbd791ea77c2",
-    "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14"
+    "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
+    "pilots/development_cycle.py": "d81db9a1cc25b81f0f781afbff691e24f9361b0ba5fbf98d85b94732c70a5b4f",
+    "tests/test_development_cycle.py": "8df966966a031f2dea6e21989ca73b5d9bc5c4b031f7791b954c741d93fa57b5",
+    "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
+    "tests/test_development_goals.py": "71eb22b560a64419567072833d9cade8b11bdfe5983547d2db3042153835d8bb",
+    "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
+    "tests/test_local_reviewer.py": "fe6c46ecabfb35476a9850b47c7e5f0b33f4464393bbfa5200fb43b7ac11c63e",
+    "pilots/review_dispatch.py": "ba4b0f7ae5458a9f65b40844e46012af6a4b4272154c6e58e3e59f23e9aa8d93",
+    "tests/test_review_dispatch.py": "e1faed3b5abd5ff01829be3d1a47ddfcdee1a28eb7634a4b0c13bdbe72eb99b6"
   }
 }
