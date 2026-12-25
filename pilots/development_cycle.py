@@ -200,9 +200,11 @@ def advance(*, state, now, head, base, main, policy, paused, ci=None, busy=False
                 s["audit"] = now
                 due = False
             return issue("implement", key, job["attempt"], proof=proof, cause=job["cause"])
+        if phase == "review" and kind in ("resume", "verified", "failed"):
+            if not ci_current or ci["run"] != job["run"] or ci["status"] != "success":
+                raise ValueError("Review requires the original successful CI run")
         if kind == "verified" and phase == "review":
-            if (not ci_current or ci["run"] != job["run"] or ci["status"] != "success"
-                    or event.get("independent") is not True or event.get("reproduced") is not True):
+            if event.get("independent") is not True or event.get("reproduced") is not True:
                 raise ValueError("Independent evidence and current CI required")
             return close("done", proof, defer=event.get("handoff") is True)
         if kind == "failed" and phase != "ci":
