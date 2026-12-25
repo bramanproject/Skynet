@@ -432,29 +432,37 @@
         49
       ],
       "state": "bench",
-      "scope": "В изолированной SQLite проверены резервная копия, перезапуск и откат без потери очереди. Изменение неиспользуемых столбцов не делает старую проверку новой",
-      "next": "Проверить отмену для пакета зависимых правил. Это не выпуск сервиса.",
+      "scope": "В изолированной SQLite проверены копия, перезапуск и откат без потери очереди. Два зависимых правила меняются одной транзакцией. Отмена, сбой записи или ошибка второго сохраняют обе прежние версии",
+      "next": "Проверить более длинную зависимость в изолированной копии. Выпуск сервиса не выполнялся.",
       "files": [
         "pilots/rule_rollout.py",
         "pilots/quantity_rule.py",
         "tests/test_rule_rollout.py",
-        "tests/test_rollout_crash.py"
+        "tests/test_rollout_crash.py",
+        "pilots/pair_rollout.py",
+        "tests/test_pair_rollout.py"
       ]
     },
     {
       "steps": [
         50
       ],
-      "state": "partial",
-      "scope": "По шести примерам и двум контрольным строкам подобрано правило подсчёта очков. Три независимых примера совпали. Теперь они открыты для регрессии",
-      "next": "Пройти новый экзамен вне арифметики с независимой оценкой без ручной передачи.",
+      "state": "bench",
+      "scope": "После арифметики стенд вывел программу из 4 строковых операций по 6 примерам. Проверены 5 отложенных случаев. Skynet через коннектор сам запросил слепой выбор Claude, проверил ответ и повторно использовал его без нового запуска",
+      "next": "Перенести этот навык во вторую профессию и проверить отзыв. Словарь операций ограничен. Нужен доверенный исполнитель с подключениями.",
       "files": [
         "pilots/rule_rollout.py",
         "pilots/quantity_rule.py",
         "tests/test_stage2_exam.py",
         "tests/exam50/candidate.q1",
         "tests/exam50/exam.json",
-        "tests/exam50/training.json"
+        "tests/exam50/training.json",
+        "pilots/text_exam.py",
+        "pilots/review_bridge.py",
+        "pilots/connector_cycle.mjs",
+        "pilots/claude_review.py",
+        "tests/test_text_exam.py",
+        "tests/connector_cycle.mjs"
       ]
     },
     {
@@ -463,7 +471,7 @@
       ],
       "state": "bench",
       "scope": "Стенд выдаёт проверяющему критерий и перемешанные варианты без ключа. Принимает обоснование и пример только для назначенной модели и актуальной версии",
-      "next": "Проверить автоматическую передачу без оператора при наличии разрешения. Вызов провайдера не реализован.",
+      "next": "Автоматическая передача проверена для задачи №50. Проверить на другом навыке с отзывом.",
       "files": [
         "pilots/blind_critique.py",
         "tests/test_blind_critique.py",
@@ -544,8 +552,8 @@
     ],
     [
       "Разработка",
-      50,
-      "Проверить новую задачу вне арифметики с независимой оценкой. Отдельно проверить отмену зависимого пакета по №49."
+      51,
+      "Проверить повторное применение навыка для второй профессии и отзыв версии."
     ],
     [
       "Коммерция",
@@ -581,7 +589,7 @@
     "pilots/rule_rollout.py": "1c0760fe038a9785fe97e2d862c41937e2088e7cc2badf4b65b41e684f093f02",
     "pilots/tab_navigation.py": "729bd3fd9540591291bb8bc558dd49edb9ccc72118a81ca073ca43551646d9e5",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
-    "skynet_runtime/audit.py": "22e022976a0ebb5dc1798df02b096ea7d655aea9d96beb1eb0a2c0969632b08e",
+    "skynet_runtime/audit.py": "e71179a06e83458d3ebfd9f3f33c3c697df28e2de5759633c82e0bbba991d693",
     "skynet_runtime/audit_work.py": "59f688c0f0a809a548846cfcbc1b54b757f497699c291350dda3356669481500",
     "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
@@ -607,7 +615,7 @@
     "tests/exam50/training.json": "4b1e16ab9f9959efac56147811aca5fade015bc89bc8a5c1e875b85a6e70765a",
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
-    "tests/test_audit_work.py": "8e2a17f9b4cb673e14f48501c3680fffe88035db876e84dc51a99776f9a09db8",
+    "tests/test_audit_work.py": "cc920330fae1337a597353c1b53430cb1d44a68c242481e24b6f35cf58c39e1a",
     "tests/test_blind_critique.py": "c1d0d1b5c238aaa3f8c7a2ddf3cab1e0f2d5014c7c0639a5d70b3e8ca9ad3b27",
     "tests/test_blind_planner.py": "c9b507da6e25fef98d69d50752a0fbd0d1498a2347c84b268dddbd7729ce081a",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
@@ -624,11 +632,11 @@
     "tests/test_opportunity_fit.py": "8de7f3be71db7da160e095b5fcdfa87ae65dbbc182af4956f16614ef32a8e3e2",
     "tests/test_order_quote.py": "3d7bdad5a647fa9807713feb4c02eff898da795a6e6ffd359833e8fc8a25eecc",
     "tests/test_planner_review.py": "ae2f4836a885f8bcd775e1e3c61a28577efc21a6f18c710c8991be83c0e14233",
-    "tests/test_portfolio.py": "5474d969f7d22e7614a840d1dba147c3677e855ddcbaee8d86f496a249b571d1",
+    "tests/test_portfolio.py": "2061927f7360b853eb5e1cdfb97d94ae734d04c1460881d02f2e0d3977cf74b6",
     "tests/test_reconcile_exports.py": "cee46492eaf905daf28dbb09d8c34e15c33a4a165a85237b0f25a704827f3730",
     "tests/test_release_form.py": "46c99fa9650888a9aea061433162db00f2606af4c0e0443333327bb456393990",
     "tests/test_release_tabs.py": "17ec1a6abad7a27c05fa34a08bcab15b668fa0093565056f255c129c2855af6b",
-    "tests/test_resume_audit.py": "c38a5b3928427ee6f9060361347d1e24c58776225945d2d9e58d7374d3ac7647",
+    "tests/test_resume_audit.py": "dddd6018dacb763f7d5d7628af344c4c9e3118cd42a14d4cca4f029fced86414",
     "tests/test_review_exam.py": "a7969d51299fb60627f325202b4ac55acd03bf400d0e9de634fadb2d4e935573",
     "tests/test_review_recovery.py": "46a05cd3b21ddc153ec52e9aca781bf57a0683c1d9fcaaa89a2bba0c88f84193",
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
@@ -649,7 +657,7 @@
     "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
     "pilots/development_cycle.py": "ef89e05a2d950b29eb8d28566f9b89562518355a2388c2a89b50bb20eb1164b7",
     "tests/test_development_cycle.py": "b05af19b8e78babd8e164b7cff720d72609b3f586d35f938aa6c5c203b47297d",
-    "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
+    "pilots/development_goals.py": "52dd03ba3348af5934f5a025e70cf6870319e4637f26ea3bac73dc44b89f373c",
     "tests/test_development_goals.py": "26532e7c9a033eb116308d1252613bcd8f33cf18b0bd4cd45d7057375e2f2b7c",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
     "tests/test_local_reviewer.py": "fe6c46ecabfb35476a9850b47c7e5f0b33f4464393bbfa5200fb43b7ac11c63e",
@@ -671,6 +679,13 @@
     "pilots/dev_api.py": "5213c2694251773a0ee1bf74df0e286af9a8715e59ab04c773f0d0f9c98ed81f",
     "tests/test_dev_api.py": "3993fb089067378e6141bae4d218672827ef7c3760014f1ee8b3ee61fc33f4e3",
     "pilots/claude_review.py": "f6d46b9ed0d5516d4f161039a974ef06f03a22c2543b81bd1a79104513e61050",
-    "tests/test_claude_review.py": "93cd50230a78d448bbfa139e98c4710a92ab2afec5273d94208a0abdeee1ec40"
+    "tests/test_claude_review.py": "93cd50230a78d448bbfa139e98c4710a92ab2afec5273d94208a0abdeee1ec40",
+    "pilots/pair_rollout.py": "b72dc4321f1417ded1a48e7e38cb60cda1308120df2f602f850cbcd3c3886c51",
+    "tests/test_pair_rollout.py": "5682f5ecca6ef54799033af242e7548e1c784489d6d26c4be070a830d9536c2c",
+    "pilots/text_exam.py": "07d3de7e0fad34c88d90f467883ac1c7363f76dd00be4eb8d311a7a613073d91",
+    "pilots/review_bridge.py": "a521cab747c3605ed245b87c77450ad507d372492513c5cf782bab5fb5acd718",
+    "pilots/connector_cycle.mjs": "4762a1abba08020a4788fe2de1409e9ea1729da37e95cf9d6f08e243ee88b0a8",
+    "tests/test_text_exam.py": "9effc0acf41eeb9b3fbcaf32bdf462493cff075ba554b81e7c593f017c928119",
+    "tests/connector_cycle.mjs": "5a474490242bd1b305e04e381f615c1b8122cba6a1a80763a79109d9e0d4c712"
   }
 }
