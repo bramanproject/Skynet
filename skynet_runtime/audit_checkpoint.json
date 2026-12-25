@@ -140,6 +140,19 @@
     },
     {
       "steps": [
+        24
+      ],
+      "state": "bench",
+      "scope": "Поиск точного образца кнопки на снимке. При совпадении двух областей или смене подписи выбор останавливается",
+      "next": "Проверить изменение масштаба. Не нажимать по одному визуальному совпадению.",
+      "files": [
+        "pilots/screen_match.py",
+        "tests/test_screen_match.py",
+        "pilots/browser_desk.py"
+      ]
+    },
+    {
+      "steps": [
         25
       ],
       "state": "bench",
@@ -324,6 +337,93 @@
     },
     {
       "steps": [
+        27
+      ],
+      "state": "bench",
+      "scope": "Локальный предпросмотр двух учебных файлов CSV и XLSX с проверкой имени, типа, размера и каждого байта. Общая защита от повторного выбора",
+      "next": "Проверить перенос на другой набор разрешённых данных. Отправки нет.",
+      "files": [
+        "pilots/form_file.py",
+        "pilots/csv_handoff.py",
+        "tests/test_form_file.py",
+        "tests/test_csv_handoff.py",
+        "pilots/browser_desk.py",
+        "pilots/csv_workbook.py"
+      ]
+    },
+    {
+      "steps": [
+        28
+      ],
+      "state": "bench",
+      "scope": "Два временных профиля Chrome. Раздельные черновики, отзыв доступа и ограничение времени работы. По истечении 15 минут стенд останавливается перед следующим запросом",
+      "next": "Проверить прекращение уже начатой длительной операции. Реальных учётных записей нет.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py"
+      ]
+    },
+    {
+      "steps": [
+        29
+      ],
+      "state": "bench",
+      "scope": "Стенд сохраняет паузу при запросе подтверждения и сверяет ответ с профилем и версией. Ответ оператора имитирован",
+      "next": "Проверить передачу человеку отдельно. Реальных запросов и автоматического решения CAPTCHA нет.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py"
+      ]
+    },
+    {
+      "steps": [
+        30
+      ],
+      "state": "bench",
+      "scope": "В Chrome пройдены десять локальных сценариев. Записаны одна имитация передачи, две повторные сверки и одно восстановление",
+      "next": "На новой выборке проверить перенос навыка. Внешние сайты и автономная работа не проверялись.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/profile_demo.py",
+        "pilots/profile_checkpoint.py",
+        "pilots/release_resume.py",
+        "pilots/release_tabs.py",
+        "pilots/release_form.py",
+        "pilots/tab_navigation.py",
+        "tests/test_profile_checkpoint.py",
+        "tests/test_profile_demo.py",
+        "tests/test_release_resume.py",
+        "pilots/browser_exam.py",
+        "pilots/screen_match.py",
+        "pilots/form_file.py",
+        "pilots/csv_handoff.py",
+        "pilots/invoice_desk.py",
+        "pilots/form_workspace.py",
+        "skynet_runtime/checkpoints.py",
+        "skynet_runtime/invoice_worker.py",
+        "skynet_runtime/audit.py",
+        "tests/test_browser_exam.py",
+        "pilots/csv_workbook.py"
+      ]
+    },
+    {
+      "steps": [
         64
       ],
       "state": "bench",
@@ -420,8 +520,8 @@
     ],
     [
       "Универсальный сотрудник",
-      27,
-      "Проверить передачу локального файла с контролем имени, размера, типа и содержимого без внешней загрузки."
+      31,
+      "Проверить изоляцию файлов двух проектов, отказ при чужой ссылке и восстановление без перезаписи."
     ],
     [
       "Разработка",
@@ -443,9 +543,11 @@
     "CAPABILITIES.md": "92bd8c08597fa4f13a4517aac4178e08e8605cadc7b96b640f3d3eb4ae344797",
     "INVENTORY.md": "cff2e358e40916fd588e4e799b8cf19a45e9991038d7f8eb7c1a552d47567014",
     "inventory.py": "d32d427ed6cf69f2cfff9f252e0642c671082c0ba441d43f23f5f421f7055e0d",
-    "pilots/browser_desk.py": "1ed5e7834919dd9118f5f6801e5ae0fecd80fbd13099f775db5993e5a706aedc",
+    "pilots/browser_desk.py": "3b90c5dadcb72bdd06f6c3d5097f9b3dbaba28b1661be543db59589c28f9d633",
     "pilots/change_workspace.py": "47e8493941bc9c3a1418fff83856c0bd227dc722730974e2645db1f05df5b269",
     "pilots/column_learning.py": "b6c46e6cb413db5722b368db805eaf21371a8f97fba4cd334c2b20a9d698c992",
+    "pilots/csv_handoff.py": "8417db71650ec495dec6b9bf9fe8154b773442b9715435e36b7ed73a582c805d",
+    "pilots/form_file.py": "c8edae55eec064e35c0044b9c4d7af83c93fe6ebc512e016b2eaebb7a0ea1f20",
     "pilots/form_workspace.py": "d5b070d677e13815c22a443eb611fa051800f4d5af2619d39a6d6e2e96b69db6",
     "pilots/opportunity_fit.py": "b5b44fed1b9c5cd44d1af3f7ee0de0ac39095a6ef891d562999215e17750e74d",
     "pilots/planner_review.py": "dea4a7febc60a04e45113333f855bc355f6622ff4087addfd2a9287ed50f78af",
@@ -457,9 +559,10 @@
     "pilots/review_session.py": "73d9bb418962b3b69b22be65fbab1027987c261126c8778c2766671d2a1d12c6",
     "pilots/route_trial.py": "78609be783017e03a4553bf2aab49152e74bac48b440d8477b0bf1cbf68c5ba9",
     "pilots/rule_rollout.py": "83a28e54160c77e75eabe5843fae58d1d9270b7b50534b627d50ccf7e7e6db24",
+    "pilots/screen_match.py": "ca3757ad1f81cae8c957d46ba17ec81009955f98ff2a648b481563e0b36c19df",
     "pilots/tab_navigation.py": "729bd3fd9540591291bb8bc558dd49edb9ccc72118a81ca073ca43551646d9e5",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
-    "skynet_runtime/audit.py": "938eaafe1c15645f3623ae805b6a1877da1fd2b414cc7593aa9bd271b450c3ae",
+    "skynet_runtime/audit.py": "1671bbca370d3d9bd8af3667584d26055c3d03a82cf9771aa252758838441439",
     "skynet_runtime/audit_work.py": "59f688c0f0a809a548846cfcbc1b54b757f497699c291350dda3356669481500",
     "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
@@ -488,9 +591,11 @@
     "tests/test_blind_planner.py": "e2cc96a47ab55b5b9ec01e70b3270e911ee95d2d110724b72d9c38c67d9d3239",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
     "tests/test_change_workspace.py": "89db4f0571efe07452c732532016daa05d7d51fc12bac2bfa9f5a13550059bd7",
+    "tests/test_csv_handoff.py": "c6bd4bbef73adffb1b03e8c130f9a5c04fc617e79512795a99cce7bb791be50e",
     "tests/test_csv_selection.py": "bcdc056b246f86a9d75d64c257f725045a2f9bc353844d21144b45ec7c5e4b34",
     "tests/test_decision_lookup.py": "1cdb2fe07eb2aba16696944672217ad9819eed439ddb64f04594e06809030287",
     "tests/test_director_core.py": "9cd18bb5c441f8ef56d0910a50b8e7a9b25b0c78d57427958bf96715d32c5cc5",
+    "tests/test_form_file.py": "ba726153f330c9dbb36f21d38dedc4198d90bb438dd0b07e91021b335a1d1cd7",
     "tests/test_form_workspace.py": "ef0dd8f07d754c8e0ae8870d98b31cd908531fff8f4645878cc820d8be061cb3",
     "tests/test_learn_projection.py": "44a2a526e084832bc6d840575bac2b0852107a89ec9f00eaef17585aa9e0389d",
     "tests/test_media_milliseconds.py": "07ef0f4890a44cc73afd1cbe9159c57b983b3ddc1247fa689c1a5a434b120a34",
@@ -508,10 +613,23 @@
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
     "tests/test_rollout_crash.py": "4bbe988ba60c11ec3e554e7810b082f82168b3caa791a72009bfe26f4b2ec6a1",
     "tests/test_rule_rollout.py": "0cd6579ec71a6238793d7e0b83de39b50e421b6201053df994cc50270e8ba5c9",
+    "tests/test_screen_match.py": "2811da3494de9aac9de08f7518b7ed22a443aeaa520feb68295843c05d60f41d",
     "tests/test_skill_lab.py": "5d51679c1db9948f04da0c5abfb68071a06c4bd52bfa086eb15f020c77d491e6",
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
     "tests/test_stage2_exam.py": "61a84ec2ce3444ee295282a3fa96ff6ce1d5fa421a3427622b40e957f9208304",
-    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
+    "pilots/browser_exam.py": "6c2ecbce20728b9eca5994e66ff7726048714132013343cac6ff3a196c89d11d",
+    "pilots/invoice_desk.py": "c3c851282018190cccd8ec8df0c7cb9e1ee3c44e496115790250c2b7b7ae43cc",
+    "pilots/profile_checkpoint.py": "5c3688408fa9cd3ac599de6ed533c4a98bf8d286950b970f5bd3eb2a1800c1b7",
+    "pilots/profile_demo.py": "3d5a43e2094475e8803784fd5b26a686d4f107182bf1a46081b906da0c5909ba",
+    "pilots/release_resume.py": "4e812e7c567cb562c2127e327c1f24fb515ab921f801143f582939812e2ef02c",
+    "skynet_runtime/checkpoints.py": "bcb7b53f3a6f4f55baacdd1de4955047b54cad6e590783d17992f0368508aea8",
+    "skynet_runtime/invoice_worker.py": "4a3380f2fba6ce4b2587c1a9dc6e6b7d9f912030efca7b5a2fabb8cc7ad21bd9",
+    "tests/test_browser_exam.py": "9d3ec40073f3f507b10df6302d0e68935ac6fa8d1ec29f059210b57c0df56030",
+    "tests/test_profile_checkpoint.py": "7e4d06439a5983cb966aa74cd1003698fcf31832bfdd92caa3537d819d1b4e91",
+    "tests/test_profile_demo.py": "44bc5a6fd844a3c28bdda8d37fbc0609dd5642ad830e840dde6e3ac421ef8f89",
+    "tests/test_release_resume.py": "83e281feba76a92791c7765496d66ef384d21b5fe220e7a17b2e0973a483afae",
+    "pilots/csv_workbook.py": "9d8d31e3755724d7adf5ab1449d94afd37ba392a80e8a4cb226324216a45d166"
   }
 }
