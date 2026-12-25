@@ -36,12 +36,12 @@ def _field(stmt):
     if not re.fullmatch(name + r" must be (a positive integer|an integer from 1 to [1-9][0-9]*)\.",
                         str(error.args[0].value)):
         return
-    if bound in (name + " <= 0", name + " < 1") or re.fullmatch(
+    if bound in (name + " <= 0", name + " < 1", "0 >= " + name, "not " + name + " > 0") or re.fullmatch(
             r"not 1 <= " + name + r" <= [1-9][0-9]*", bound):
         return name
 
 
-def propose(path, source, *, cancelled=lambda: False):
+def _build(path, source, *, cancelled=lambda: False):
     if not re.fullmatch(r"(pilots|skynet_runtime)/[a-z][a-z0-9_]*\.py", path):
         raise ValueError("Unexpected module")
     tree = ast.parse(source)
@@ -52,6 +52,8 @@ def propose(path, source, *, cancelled=lambda: False):
         if cancelled() is not False:
             raise CancelledError()
         if ((isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in reserved)
+                or isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name in reserved
+                or isinstance(node, ast.MatchMapping) and node.rest in reserved
                 or isinstance(node, ast.arg) and node.arg in reserved
                 or isinstance(node, ast.alias) and (node.asname or node.name) in reserved | {"*"}
                 or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
@@ -69,7 +71,11 @@ def propose(path, source, *, cancelled=lambda: False):
     ast.parse(candidate)
     diff = "".join(unified_diff(source.splitlines(True), candidate.splitlines(True),
                                 "a/" + path, "b/" + path))
-    return Review(path, sha256(source.encode()).hexdigest(), tuple(sorted(edits)), diff)
+    return Review(path, sha256(source.encode()).hexdigest(), tuple(sorted(edits)), diff), candidate
+
+
+def propose(path, source, *, cancelled=lambda: False):
+    return _build(path, source, cancelled=cancelled)[0]
 
 
 def verify(review, source):

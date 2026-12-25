@@ -74,8 +74,12 @@ class Detector(unittest.TestCase):
     def test_project_contracts(self):
         from pathlib import Path
         from pilots.integer_repair import scan
-        findings = [(r.path, r.findings) for r in scan(Path(__file__).resolve().parents[1])]
-        self.assertFalse(findings, f"Review {findings} with python -B -m pilots.integer_repair")
+        root = Path(__file__).resolve().parents[1]
+        findings = [(r.path, r.findings) for r in scan(root)]
+        if findings:
+            from pilots.repair_tree import on_failure
+            staged = on_failure(root)
+            self.fail(f"Review {findings} with python -B -m pilots.integer_repair. {staged}")
 
     def test_offline_scan_never_imports_or_writes(self):
         from pathlib import Path
