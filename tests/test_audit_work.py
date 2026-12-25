@@ -115,7 +115,7 @@ class Production(unittest.TestCase):
             self.assertEqual(result["duplicates"],1)
             self.assertEqual(result["ready"],1)
             self.assertEqual(result["services"],4)
-            self.assertEqual(audit.next_brief(self.plan,{},{},audit.local_evidence(result))["number"],51)
+            self.assertEqual(audit.next_brief(self.plan,{},{},audit.local_evidence(result))["number"],53)
             count=execute.call_count
             self.assertEqual(self.run_work(),result)
             self.assertEqual(execute.call_count,count)
@@ -240,7 +240,7 @@ class Production(unittest.TestCase):
         self.assertIn("Недостающий навык", page)
         self.assertIn("Где остановились",page)
         self.assertIn("Сверить две таблицы",page)
-        self.assertIn("Проверить повторное применение навыка",page)
+        self.assertIn("Разработка · №53 · Проверить пример из официальной документации",page)
         self.assertNotIn("Адрес клиента",page)
         self.assertNotIn("devremotely",page)
         self.assertNotIn("d11",page)
