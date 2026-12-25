@@ -720,7 +720,7 @@
     "tests/test_skill_library.py": "58bf5c966b0f41e78a663272d52dcdb917b80db523533234a0fa5078ccb9c910",
     "pilots/document_probe.py": "6af45bdd332a0644acd0807d8b3c3e4ebee6ed52cd5a32a76adc8276bc55f239",
     "tests/test_document_probe.py": "4ba737a033846fdd1ee26d0d9be81231dd1adcc8ca174ce4a10880c70ee493a9",
-    "pilots/lesson_director.py": "74748355f6b0d2669827c8e651156a396ab9f94e82e6ee08a544b33b17faefe7",
-    "tests/test_lesson_director.py": "3532bc17c54c3ac050925248e3b4bca4c6af8d1d44adb689415916b0689a62c1"
+    "pilots/lesson_director.py": "b690409bb9ca5d3c42c816ca3785546bc2be9b7aea9d276dd0f4f82250110d07",
+    "tests/test_lesson_director.py": "6cdd5839d44c6f94581a857495d56dd3e325cfd013d6a005c8fd97074042fb9a"
   }
 }

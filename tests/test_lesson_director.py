@@ -1,5 +1,9 @@
 import unittest
-from pilots.lesson_director import choose
+from pilots.lesson_director import crm_lesson, choose as select_lesson
+
+
+def choose(rows):
+    return select_lesson((case,cause,passed,case.encode()) for case,cause,passed in rows)
 
 
 class Curriculum(unittest.TestCase):
@@ -26,3 +30,17 @@ class Curriculum(unittest.TestCase):
         for row in [("a","type",True),("b","type",1),("bad id","type",True),("x","unknown",False)]:
             with self.assertRaises(ValueError):
                 choose([("a","type",False),row])
+
+    def test_new_delivery_ids_cannot_duplicate_samples(self):
+        rows = [("a","type",False,b"A"),("b","type",False,b"B")]
+        rows += [(str(i),"type",True,b"C") for i in range(3)]
+        self.assertEqual(select_lesson(rows).consecutive,1)
+        with self.assertRaises(ValueError):
+            select_lesson(rows+[("x","type",False,b"C")])
+        with self.assertRaises(ValueError):
+            select_lesson(rows+[("a","type",False,b"D")])
+        self.assertIsNone(select_lesson(rows+[("x","type",True,b"D"),("y","type",True,b"E")]))
+
+    def test_crm_observations(self):
+        self.assertEqual(crm_lesson(0).category,"csv")
+        self.assertIsNone(crm_lesson(7))
