@@ -437,7 +437,7 @@ class Store:
         capability_id = self._bounded_text(capability_id, "capability_id", 128)
         title = self._bounded_text(title, "title", 200)
         problem = self._bounded_text(problem, "problem", 4000)
-        if not isinstance(recurrence_count, int) or not 1 <= recurrence_count <= 1000000:
+        if isinstance(recurrence_count, bool) or not isinstance(recurrence_count, int) or not 1 <= recurrence_count <= 1000000:
             raise ValueError("recurrence_count must be an integer from 1 to 1000000.")
         refs = source_refs or []
         if not isinstance(refs, list) or not all(isinstance(x, str) and len(x) <= 2048 for x in refs):
@@ -502,9 +502,9 @@ class Store:
                              challenge_type=None, expires_at=None):
         """Persist a CAPTCHA/verification handoff without storing session secrets or page paths."""
         from urllib.parse import urlsplit
-        if not isinstance(job_id, int) or job_id <= 0:
+        if isinstance(job_id, bool) or not isinstance(job_id, int) or job_id <= 0:
             raise ValueError("job_id must be a positive integer.")
-        if not isinstance(owner_telegram_user_id, int) or owner_telegram_user_id <= 0:
+        if isinstance(owner_telegram_user_id, bool) or not isinstance(owner_telegram_user_id, int) or owner_telegram_user_id <= 0:
             raise ValueError("owner_telegram_user_id must be a positive integer.")
         provider = self._bounded_text(provider, "provider", 200)
         parsed = urlsplit(url if isinstance(url, str) else "")

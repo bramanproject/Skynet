@@ -248,8 +248,8 @@
         47
       ],
       "state": "bench",
-      "scope": "Помимо расчётов проверен перенос исправления SQLite. По одному изменению Skynet нашёл три функции в другом модуле и предложил правку и тест. Проверка другого режима соединения потребовала доработки оператором",
-      "next": "На новой задаче измерить пропуски и ложные предложения. Автозаписи и исполнения предложенного кода нет.",
+      "scope": "Помимо расчётов проверен перенос исправления SQLite. По одному изменению Skynet нашёл три функции в другом модуле и предложил правку и тест. Проверка другого режима соединения потребовала доработки оператором; для положительных целых найдено 4 из 4 примеров, ложных предложений 0 из 8. Три дефекта воспроизведены в хранилище. Анализатор предложил правку, оператор применил её на стенде. Повтор чистый",
+      "next": "Проверить независимый выбор между вариантами в №48. Автозаписи и исполнения предложенного кода нет.",
       "files": [
         "pilots/reconcile_exports.py",
         "skynet_runtime/audit_work.py",
@@ -268,7 +268,10 @@
         "tests/test_blind_critique.py",
         "pilots/planner_review.py",
         "tests/test_blind_planner.py",
-        "pilots/package_impact.py"
+        "pilots/package_impact.py",
+        "pilots/integer_repair.py",
+        "tests/test_integer_contract.py",
+        "skynet_runtime/store.py"
       ]
     },
     {
@@ -647,6 +650,9 @@
     "pilots/success_path.py": "b4341097c3754371aed883c41262b946e0fa0932ba84c66f30fc85cde71965d4",
     "tests/test_success_path.py": "16b306504d8e71b7eec472edabf1002ccd35490801a21f7a53d746f52807076b",
     "pilots/recovery_checks.py": "e6b92fb4b0a334151bfaaadfb9d5c804a4d705e2a3c03747fd37a5bcbeb7878a",
-    "tests/test_recovery_checks.py": "3f920d08727a8640b52644d973d073d119ea195a1e8a7a64a61de5fdcf51dc82"
+    "tests/test_recovery_checks.py": "3f920d08727a8640b52644d973d073d119ea195a1e8a7a64a61de5fdcf51dc82",
+    "pilots/integer_repair.py": "3d62b79c242b4f93735c03f004a8e2c1feb3bd8d2fc6a061389ccf0b0754533b",
+    "tests/test_integer_contract.py": "26cfdc68b6be7a848939ca8975c880e5baa62c47327d7e2435b9c556f6aea24c",
+    "skynet_runtime/store.py": "8f06ff8569767e4b855405ba3bc5218b7cd4e01427b621d6a8690753d3c2c9af"
   }
 }
