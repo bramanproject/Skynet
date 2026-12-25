@@ -379,9 +379,9 @@
       "steps": [
         48
       ],
-      "state": "partial",
-      "scope": "Слепая пара проверок версии. На c91212ac через API DeepSeek получены верные контрпримеры true и 1.0. Ответ не прошёл разбор JSON, повтор не прошёл проверку ответа. Запуск на стенде организован оператором. Исправление проверено тестом. В изолированном Git с имитацией вердикта проверен перенос точного дерева в dev без повторной записи",
-      "next": "Получить валидный независимый вердикт на актуальном SHA. Сверить идентификатор модели и завершённость отдельно. Реальное автоматическое слияние не подтверждено.",
+      "state": "bench",
+      "scope": "На стенде Claude Sonnet 5.6 через API Railway вслепую выбрал правильный предикат и нашёл отрицательный номер CI. Воспроизведены 8 ошибок. Ответ привязан к заданию и SHA, повтор без отправки, чужой SHA отклонён. В отдельном локальном Git второе ревью подтвердило исправление границ. Вызовы через коннектор инициировал оператор",
+      "next": "Автоматизировать передачу без оператора. Перенос в настоящий dev и выпуск не подтверждены.",
       "files": [
         "skynet_runtime/goal_planner.py",
         "tests/test_planner_review.py",
@@ -407,7 +407,9 @@
         "pilots/checkpoint_exam.py",
         "pilots/dev_integration.py",
         "pilots/dev_api.py",
-        "tests/test_dev_api.py"
+        "tests/test_dev_api.py",
+        "pilots/claude_review.py",
+        "tests/test_claude_review.py"
       ]
     },
     {
@@ -542,8 +544,8 @@
     ],
     [
       "Разработка",
-      48,
-      "Проверить независимое обнаружение ошибки на текущем SHA. Подтвердить самостоятельную передачу пары рецензенту и восстановление после отказа. Помощь оператора учитывать отдельно."
+      50,
+      "Проверить новую задачу вне арифметики с независимой оценкой. Отдельно проверить отмену зависимого пакета по №49."
     ],
     [
       "Коммерция",
@@ -579,7 +581,7 @@
     "pilots/rule_rollout.py": "1c0760fe038a9785fe97e2d862c41937e2088e7cc2badf4b65b41e684f093f02",
     "pilots/tab_navigation.py": "729bd3fd9540591291bb8bc558dd49edb9ccc72118a81ca073ca43551646d9e5",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
-    "skynet_runtime/audit.py": "938eaafe1c15645f3623ae805b6a1877da1fd2b414cc7593aa9bd271b450c3ae",
+    "skynet_runtime/audit.py": "22e022976a0ebb5dc1798df02b096ea7d655aea9d96beb1eb0a2c0969632b08e",
     "skynet_runtime/audit_work.py": "59f688c0f0a809a548846cfcbc1b54b757f497699c291350dda3356669481500",
     "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
@@ -605,7 +607,7 @@
     "tests/exam50/training.json": "4b1e16ab9f9959efac56147811aca5fade015bc89bc8a5c1e875b85a6e70765a",
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
-    "tests/test_audit_work.py": "8ed64993060bd07bea32905dc75c9bb3ba26a5b2b07127ec5021a939a8722a9a",
+    "tests/test_audit_work.py": "8e2a17f9b4cb673e14f48501c3680fffe88035db876e84dc51a99776f9a09db8",
     "tests/test_blind_critique.py": "c1d0d1b5c238aaa3f8c7a2ddf3cab1e0f2d5014c7c0639a5d70b3e8ca9ad3b27",
     "tests/test_blind_planner.py": "c9b507da6e25fef98d69d50752a0fbd0d1498a2347c84b268dddbd7729ce081a",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
@@ -622,11 +624,11 @@
     "tests/test_opportunity_fit.py": "8de7f3be71db7da160e095b5fcdfa87ae65dbbc182af4956f16614ef32a8e3e2",
     "tests/test_order_quote.py": "3d7bdad5a647fa9807713feb4c02eff898da795a6e6ffd359833e8fc8a25eecc",
     "tests/test_planner_review.py": "ae2f4836a885f8bcd775e1e3c61a28577efc21a6f18c710c8991be83c0e14233",
-    "tests/test_portfolio.py": "a398229e36b1e320987ca5baf8009d7748b1594d95c5464eee92ffe617483c6d",
+    "tests/test_portfolio.py": "5474d969f7d22e7614a840d1dba147c3677e855ddcbaee8d86f496a249b571d1",
     "tests/test_reconcile_exports.py": "cee46492eaf905daf28dbb09d8c34e15c33a4a165a85237b0f25a704827f3730",
     "tests/test_release_form.py": "46c99fa9650888a9aea061433162db00f2606af4c0e0443333327bb456393990",
     "tests/test_release_tabs.py": "17ec1a6abad7a27c05fa34a08bcab15b668fa0093565056f255c129c2855af6b",
-    "tests/test_resume_audit.py": "ca4bd9faaa190476db63874cefcfccc1343f619835f6630eaa605e9b71d337c0",
+    "tests/test_resume_audit.py": "c38a5b3928427ee6f9060361347d1e24c58776225945d2d9e58d7374d3ac7647",
     "tests/test_review_exam.py": "a7969d51299fb60627f325202b4ac55acd03bf400d0e9de634fadb2d4e935573",
     "tests/test_review_recovery.py": "46a05cd3b21ddc153ec52e9aca781bf57a0683c1d9fcaaa89a2bba0c88f84193",
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
@@ -645,8 +647,8 @@
     "tests/test_change_checks.py": "99e13672b65f424c937c2c44803c2db79d9983fec2a2c0a7a6bebc8f88cf8e74",
     "pilots/repair_transfer.py": "6fbbc00a31fce63b7bd1494be364f06ab82eb1744befd438c8cafbd791ea77c2",
     "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
-    "pilots/development_cycle.py": "dc687d7ea073065b045ab55997ab7fd0746250cee30123a57cd6eae4d865fac8",
-    "tests/test_development_cycle.py": "f3cd8469304d759b772d99c98c560f11517ad8950fcfbcb7aac1bdc661d29f19",
+    "pilots/development_cycle.py": "ef89e05a2d950b29eb8d28566f9b89562518355a2388c2a89b50bb20eb1164b7",
+    "tests/test_development_cycle.py": "b05af19b8e78babd8e164b7cff720d72609b3f586d35f938aa6c5c203b47297d",
     "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
     "tests/test_development_goals.py": "26532e7c9a033eb116308d1252613bcd8f33cf18b0bd4cd45d7057375e2f2b7c",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
@@ -665,8 +667,10 @@
     "pilots/repair_tree.py": "9ec0d127eaf91e7b484b2d3dbfb77997cfbbd0ec0556d6b0f262132cc7d17a66",
     "tests/test_repair_tree.py": "c38527d9b073f648eb2eba55479c460b703e093f9d09f7c9ec37a67f1428bb21",
     "pilots/checkpoint_exam.py": "1a4af2d9150cc15a8d09c29f0520a518daec823d76dd25421371edb0de86e778",
-    "pilots/dev_integration.py": "112750ba6226f245823279152fd9383b2d5a6eadde79e9fb6bb8c321f6b6378c",
-    "pilots/dev_api.py": "de03b189033248a9a28eddbb4eb3aea7f1a83ebba60b1d438b5bbb344acbd236",
-    "tests/test_dev_api.py": "3993fb089067378e6141bae4d218672827ef7c3760014f1ee8b3ee61fc33f4e3"
+    "pilots/dev_integration.py": "de22991d7318a663a876af8e7150bd5e188d3e2976cee8956524ad31b5e4b725",
+    "pilots/dev_api.py": "5213c2694251773a0ee1bf74df0e286af9a8715e59ab04c773f0d0f9c98ed81f",
+    "tests/test_dev_api.py": "3993fb089067378e6141bae4d218672827ef7c3760014f1ee8b3ee61fc33f4e3",
+    "pilots/claude_review.py": "f6d46b9ed0d5516d4f161039a974ef06f03a22c2543b81bd1a79104513e61050",
+    "tests/test_claude_review.py": "93cd50230a78d448bbfa139e98c4710a92ab2afec5273d94208a0abdeee1ec40"
   }
 }

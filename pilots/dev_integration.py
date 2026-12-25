@@ -7,6 +7,7 @@ and the blind review transport. No credentials or permissions come from the PR.
 from dataclasses import dataclass
 import re
 
+from .claude_review import MODEL, RailwayReviewer
 from .repair_scan import _git
 from .repair_tree import stage
 from .review_dispatch import dispatch
@@ -74,8 +75,12 @@ def integrate(root, journal, reviews, *, snapshot, send, merge, lookup=None):
              for i, k in enumerate(("before", "after"))}
     rule = ("Each Python predicate rejects invalid inputs when true. Accept positive "
             "integers within the stated bound. Reject booleans. Check every line.")
+    adapter = getattr(send, "__self__", None)
+    reviewer = MODEL if isinstance(adapter, RailwayReviewer) else "deepseek-flash"
+    if isinstance(adapter, RailwayReviewer):
+        lookup = adapter.lookup
     response = dispatch(reviews, s.head, rule, items, ReviewPlan(1, 2, 0, 0),
-                        {1: "skynet-static", 2: "deepseek-flash"},
+                        {1: "skynet-static", 2: reviewer},
                         send=send, lookup=lookup, current_sha=current)
     if response["status"] != "reviewed":
         return response["status"]

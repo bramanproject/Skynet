@@ -24,8 +24,8 @@ class StageTwo(unittest.TestCase):
             self.assertIn(audit.STEPS[n], row)
         evidence = {n: True for n, record in audit.RECORDS.items() if record["state"] == "bench"}
         brief = audit.next_brief(self.plan, {}, {}, evidence)
-        self.assertEqual(brief["number"], 48)
-        self.assertIn(checks[48], brief["check"])
+        self.assertEqual(brief["number"], 50)
+        self.assertIn(checks[50], brief["check"])
         self.assertIn("ЭТАП 2", agent.SYSTEM_PROMPT)
         self.assertIn("ЭТАП 2", " ".join(mission.plan_facts(self.plan)))
 

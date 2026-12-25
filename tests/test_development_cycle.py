@@ -40,6 +40,22 @@ class Cycle(unittest.TestCase):
         self.facts["ci"] = dict(sha=self.facts["head"], status="success", run=99)
         return self.tick()
 
+    def test_run_bound_to_phase_even_with_valid_stamp(self):
+        from pilots.development_cycle import _load, digest
+        self.review()
+        state = self.facts["state"]
+        for phase in ("analyse", "implement", "ci", "review"):
+            for run in (-1, 0, 1, True, False, 1.0):
+                with self.subTest(phase=phase,run=run):
+                    state["active"].update(phase=phase, run=run)
+                    state.pop("stamp")
+                    state["stamp"] = digest(state)
+                    if type(run) is int and run == int(phase == "review"):
+                        _load(state)
+                    else:
+                        with self.assertRaises(ValueError):
+                            _load(state)
+
     def test_one_task_to_next_without_owner_or_repeat(self):
         first = self.review()
         self.assertEqual(first["action"], "review")

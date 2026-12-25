@@ -73,3 +73,12 @@ def run(root, journal, reviews, *, snapshot, flash_token, github_token):
     return integrate(root, journal, reviews, snapshot=snapshot,
                      send=lambda p: flash(p, flash_token),
                      merge=lambda s: _merge(s, github_token))
+
+
+def run_with_claude(root, journal, reviews, *, snapshot, reviewer, github_token):
+    """Use the existing authenticated Railway connector rather than a provider key."""
+    from .claude_review import RailwayReviewer
+    if type(reviewer) is not RailwayReviewer:
+        raise ValueError("Trusted Railway reviewer required")
+    return integrate(root, journal, reviews, snapshot=snapshot, send=reviewer.send,
+                     merge=lambda s: _merge(s, github_token))

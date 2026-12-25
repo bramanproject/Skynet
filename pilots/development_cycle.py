@@ -89,7 +89,8 @@ def _load(state):
             or not all(_hex(job[k],64) for k in ("token","key"))
             or job["key"] in s["closed"] or job["phase"] not in (*INSTRUCTIONS, "ci")
             or type(job["attempt"]) is not int or job["attempt"] not in (1,2)
-            or type(job["until"]) is not int or type(job["run"]) is not int):
+            or type(job["until"]) is not int or type(job["run"]) is not int
+            or (job["run"] <= 0 if job["phase"] == "review" else job["run"] != 0)):
         raise ValueError("Invalid work record")
     return s
 
