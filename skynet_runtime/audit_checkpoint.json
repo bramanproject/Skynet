@@ -153,14 +153,134 @@
     },
     {
       "steps": [
+        31
+      ],
+      "state": "bench",
+      "scope": "На Linux проверены разделение каталогов, смена прав во время чтения и записи и необратимый вывод старого объекта из работы",
+      "next": "Для нескольких процессов нужен общий источник актуальных прав.",
+      "files": [
+        "pilots/project_files.py",
+        "tests/test_project_files.py"
+      ]
+    },
+    {
+      "steps": [
         32
       ],
-      "state": "partial",
-      "scope": "Выбор двух полей из CSV до 32 столбцов с известными заголовками",
-      "next": "Реализовать ручное соответствие нестандартных заголовков и отдельную поддержку Excel.",
+      "state": "bench",
+      "scope": "Согласованные поля CSV и простого XLSX при перестановке столбцов. Сверены две библиотеки записи книг, дубли, ошибки в суммах и отказ при неоднозначности",
+      "next": "Для других схем и дат нужна отдельная проверка. Формулы и скрытые поля не принимаются. Режим рабочего обработчика прежний.",
       "files": [
-        "skynet_runtime/crm_worker.py",
-        "tests/test_csv_selection.py"
+        "pilots/checklist_export.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_office_writers.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
+        33
+      ],
+      "state": "bench",
+      "scope": "Собственный отчёт DOCX и PDF пересобран с исправлениями. Проверены текст, таблицы, разрывы страниц и открытие архива до 500 записей",
+      "next": "Сверить физическую вёрстку в Word. Произвольные документы не редактируются.",
+      "files": [
+        "pilots/checklist_export.py",
+        "pilots/crm_document.py",
+        "requirements-office-test.txt",
+        "tests/test_checklist_export.py"
+      ]
+    },
+    {
+      "steps": [
+        34
+      ],
+      "state": "bench",
+      "scope": "Три слайда PDF из результатов проверки и сметы. Проверены цена в копейках, срок, правки, размеры текста и сводка без двойного счёта",
+      "next": "Проверить предложение с несколькими услугами и разными единицами расчёта.",
+      "files": [
+        "pilots/checklist_export.py",
+        "pilots/crm_document.py",
+        "pilots/offer_deck.py",
+        "requirements-office-test.txt",
+        "tests/test_checklist_export.py",
+        "tests/test_offer_deck.py"
+      ]
+    },
+    {
+      "steps": [
+        35
+      ],
+      "state": "bench",
+      "scope": "Для собственного проверенного предложения выведены три непрозрачные обложки PNG от 960×540 до 1920×1080 с проверкой пропорций. Чужой файл отклоняется",
+      "next": "Проверить новый формат и права на сторонний материал отдельно.",
+      "files": [
+        "pilots/checklist_export.py",
+        "pilots/crm_document.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_preview.py",
+        "requirements-office-test.txt",
+        "tests/test_checklist_export.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_preview.py"
+      ]
+    },
+    {
+      "steps": [
+        40
+      ],
+      "state": "bench",
+      "scope": "Архив из таблицы и сметы. Проверены обрыв до и после записи, отмена при ожидании SQLite, отзыв прав перед фиксацией и повтор без дублирования",
+      "next": "Проверить одновременную смену полномочий и перезапуск нескольких исполнителей.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/checklist_export.py",
+        "pilots/client_page.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/order_desk.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_client_page.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_order_desk.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
       ]
     },
     {
@@ -354,6 +474,220 @@
     },
     {
       "steps": [
+        66
+      ],
+      "state": "bench",
+      "scope": "По обезличенному заданию на проверку CRM собраны отчёты, предложение и обложки. Из 28 строк сверены семь с замечаниями. Подмена сметы и превышение срока отклоняются",
+      "next": "Перенести на другую услугу. Реального заказа и отправки нет.",
+      "files": [
+        "pilots/checklist_export.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
+        67
+      ],
+      "state": "bench",
+      "scope": "Для примера сформирован черновик с ценой и сроком. В тестовой очереди новая версия текста, условий или вложения требует новой проверки, включая возврат прежнего текста",
+      "next": "Проверить замену исполнителя при согласовании. Действия владельца имитированы, отправки нет.",
+      "files": [
+        "pilots/checklist_export.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
+        68
+      ],
+      "state": "bench",
+      "scope": "Два вымышленных проекта, отдельная страница истории, отзыв сеанса и чтение 400 записей при добавлении новой. Внутренние поля исключены",
+      "next": "Личность задаёт контроллер. Отдельно проверить вход и отзыв в многопроцессной среде без рабочих данных.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/checklist_export.py",
+        "pilots/client_page.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/order_desk.py",
+        "pilots/order_example.py",
+        "pilots/order_settlement.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_client_page.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_order_desk.py",
+        "tests/test_order_settlement.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
+        69
+      ],
+      "state": "bench",
+      "scope": "Локальная приёмка по номеру и содержимому архива. Проверены доработка, две версии, конкурирующие решения и повтор без новой передачи",
+      "next": "Проверить межпроцессное восстановление. Клиент и передача имитированы.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/checklist_export.py",
+        "pilots/client_page.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/order_desk.py",
+        "pilots/order_example.py",
+        "pilots/order_settlement.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_client_page.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_order_desk.py",
+        "tests/test_order_settlement.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
+        70
+      ],
+      "state": "bench",
+      "scope": "Для принятого учебного заказа отдельно сверены поступление, возврат, комиссия и затраты в копейках. Параллельные повторы не добавляют оплату",
+      "next": "Проверить сверку по независимой синтетической выписке. Реальных продаж и банковских вызовов нет.",
+      "files": [
+        "pilots/browser_desk.py",
+        "pilots/checklist_export.py",
+        "pilots/client_page.py",
+        "pilots/column_learning.py",
+        "pilots/crm_audit.py",
+        "pilots/crm_document.py",
+        "pilots/csv_mapping.py",
+        "pilots/excel_input.py",
+        "pilots/offer_deck.py",
+        "pilots/offer_delivery.py",
+        "pilots/offer_preview.py",
+        "pilots/offer_review.py",
+        "pilots/offer_sample.py",
+        "pilots/order_desk.py",
+        "pilots/order_example.py",
+        "pilots/order_settlement.py",
+        "pilots/project_files.py",
+        "pilots/project_table.py",
+        "pilots/xlsx_table.py",
+        "requirements-office-test.txt",
+        "skynet_runtime/skill_cycle.py",
+        "tests/test_checklist_export.py",
+        "tests/test_client_page.py",
+        "tests/test_csv_mapping.py",
+        "tests/test_excel_input.py",
+        "tests/test_offer_deck.py",
+        "tests/test_offer_delivery.py",
+        "tests/test_offer_preview.py",
+        "tests/test_offer_review.py",
+        "tests/test_office_writers.py",
+        "tests/test_order_desk.py",
+        "tests/test_order_settlement.py",
+        "tests/test_project_delivery.py",
+        "tests/test_project_files.py",
+        "tests/test_project_table.py",
+        "tests/test_xlsx_table.py"
+      ]
+    },
+    {
+      "steps": [
         48
       ],
       "state": "partial",
@@ -430,8 +764,8 @@
     ],
     [
       "Коммерция",
-      66,
-      "Собрать пример услуги для одной обезличенной заявки и проверить его по требованиям без отправки клиенту."
+      63,
+      "Проверить предложение разрешённого источника по локальным условиям, стоимости и дублям. Без запросов к площадкам."
     ],
     [
       "Медиа",
@@ -512,6 +846,39 @@
     "tests/test_source_audit.py": "7df9efb9561844b8a46a0f8fde3e4b9959e5ccc1d1abdfb64ff021f60ff37c4a",
     "tests/test_source_history.py": "4d2a02ddd53f685c0a08a5acb2d1601fc4c0f49ba6ef8c6aebdda8242e490bcc",
     "tests/test_stage2_exam.py": "61a84ec2ce3444ee295282a3fa96ff6ce1d5fa421a3427622b40e957f9208304",
-    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb"
+    "tests/test_tab_navigation.py": "73adaefd903eeaf2012e648869f5bb6525789097acb7ff66f16b14cdefe9c3fb",
+    "pilots/project_files.py": "188950db361f0814582dc415e64d6b96cc1695355b3012460bef7454742255a4",
+    "tests/test_project_files.py": "48018ecc8f758bc29405075cae235594d6571af7c3808e59ea8acb3df55d5f91",
+    "pilots/checklist_export.py": "27705f21f4d3851b69ba7ea6b71c03b923e2df44e7e3db2ad01f24f3f37ad6a5",
+    "pilots/crm_audit.py": "ad37d381c364debedce5c4c69e5c6362dd6ae4061242d68d1a472b270b26fe11",
+    "pilots/crm_document.py": "bb2f5e23e7336517b14f15333aad956607011564bc8e3d999c9056ebcb28a7bc",
+    "pilots/csv_mapping.py": "304a7cacb42613c28f8e272f860253031cb488cf341591a62d379bbba80efae7",
+    "pilots/excel_input.py": "da2b4ba63f43392ff83ccc490ab92da97d4afe46b1474f6e436e5755c73f161c",
+    "pilots/project_table.py": "deebb8dd8f103fd8058c303d971a8c320bf91655b23dd8d6bb4d4fde0e62ef84",
+    "pilots/xlsx_table.py": "f0b0bff6ad55c6d165d064f6f02b305495a9427ca4663b92f8af097eae9638a9",
+    "requirements-office-test.txt": "ad67e9013d852dc5520f5268a372f1fb98f1cfe69bf91ff81132870cb70df660",
+    "tests/test_checklist_export.py": "b906f0d2960a7f02984e08c8a0fdb9c75dc936eac2105145f9d46b1faccd3594",
+    "tests/test_csv_mapping.py": "0100098070bf1ece7b589f4943d5569325b7f601ad97ad9603122528202b9a17",
+    "tests/test_excel_input.py": "bd71db22795d9851fdfad82d1e0dbfbde53cd389d59b56452f24d008ce2b9490",
+    "tests/test_office_writers.py": "e98ad293cc18837800d91557a58865c7ed4d26144f6d8867e86341756eae26f2",
+    "tests/test_project_delivery.py": "90d9ad181ce2b89ee23e396dbc5f79422f32947bbbecab70b1777ca48b39759b",
+    "tests/test_project_table.py": "cae7b620eb57398a5f8650b453c90483f4ae3403f770c8e85d0832415bc5391e",
+    "tests/test_xlsx_table.py": "b5a380c7ec0f0419b49412968c5480e3e242f94136eab1d499de68c12c49f036",
+    "pilots/offer_deck.py": "781fa41662768f6263475098b55ab786b76ee9346284d25df61e86077a0df426",
+    "tests/test_offer_deck.py": "c5e664c9b6998a5a5784a8c3bb70bf2c2cdf1213060d8e24c581822754ab2447",
+    "pilots/offer_preview.py": "a372e9de42ce8a1cd3facb1db6bb7881700d664bab5b658deacac6f58cfc9764",
+    "tests/test_offer_preview.py": "d0f14026d49732178f82825f4e3ab077acff68bff30f3c02ce1f0361ef2dd9f8",
+    "pilots/offer_delivery.py": "5ed874a44e6d490da9e79a53b69f93cf7b0ab2bea552ca905b7ef5825f92f987",
+    "pilots/offer_review.py": "518a66392bb40fdb2791571e41ffa75c82bc276a7b8caf035f660fefe8331d6a",
+    "pilots/offer_sample.py": "041a44f25663f2dde55940332cb55e7c6c3116722a0110927fdddb7bad5ae5ad",
+    "tests/test_offer_delivery.py": "fd74e63d5b7547a9d2ce1bece23d40b48f5abd3b38e5490e8a3df620d8457d28",
+    "tests/test_offer_review.py": "f464a7209895cdc95d62e6b10cb96954c82f3d0471dc14a18623cdd6f79be5c1",
+    "pilots/client_page.py": "59f263cf1b661d14ea1ced0abf870824e187ad9066950c2142348650fce5d6d0",
+    "pilots/order_desk.py": "468ceedbc61429e0122e45d8b1832d60878e68672cc5d9d8a61a3ae6450b40ca",
+    "pilots/order_example.py": "d646ea12d1bacd6d156d877d62468c9ef0e8f070834431785ab46eb5ec81cdaf",
+    "pilots/order_settlement.py": "68365372e4457f63cfd3e7aafe7a9e535546e53e1b225c75af1d31adcb301b74",
+    "tests/test_client_page.py": "6690f54f6251f16e8edb155b791a7394050d1e1e31a472aa9f22c38ead2f4035",
+    "tests/test_order_desk.py": "0d5bb54bdeaad8bb435855d1caad398e671f0d013969ee88b1de354dc145900e",
+    "tests/test_order_settlement.py": "4257a7920f1eef140f10d896f6956225f8b0d28e8e2355bd704527a7c6ea71cb"
   }
 }
