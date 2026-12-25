@@ -22,7 +22,7 @@ REFERENCE = Claim(SOURCE, "2026-12-25", 0, (2, 3), True)
 
 def probe(claim):
     if (type(claim) is not Claim or type(claim.source) is not str or claim.source != SOURCE
-            or claim.reviewed != REFERENCE.reviewed or type(claim.ordinary) is not int
+            or type(claim.reviewed) is not str or claim.reviewed != REFERENCE.reviewed or type(claim.ordinary) is not int
             or type(claim.generated) is not tuple or len(claim.generated) != 2
             or any(type(n) is not int for n in claim.generated)
             or type(claim.omitted_by_info) is not bool):

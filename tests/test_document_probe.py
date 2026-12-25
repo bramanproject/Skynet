@@ -21,3 +21,10 @@ class Documentation(unittest.TestCase):
                        dict(generated=(2,"3")),dict(reviewed="unknown")):
             with self.assertRaises(ValueError):
                 probe(replace(REFERENCE,**fields))
+
+    def test_equal_object_cannot_stand_in_for_date(self):
+        class Equal:
+            def __eq__(self,other):
+                return True
+        with self.assertRaises(ValueError):
+            probe(replace(REFERENCE,reviewed=Equal()))
