@@ -12,6 +12,7 @@ from .repair_scan import _git
 from .review_pair import ReviewPlan
 from .review_dispatch import dispatch
 from .text_exam import exam
+from .skill_library import LOOKUP
 
 
 def guard_exam(db,sha,current,reviewer,backup,tree):
@@ -36,7 +37,7 @@ def guard_exam(db,sha,current,reviewer,backup,tree):
 def exchange(folder, sha, current, automation, kind="text", backup="", tree="", *, receipt=None):
     if not re.fullmatch("[0-9a-f]{40}",sha) or sha != current:
         raise ValueError("Expected current revision")
-    if kind not in ("text","guards"):
+    if kind not in ("text","guards","skills"):
         raise ValueError("Unknown exam")
     folder = Path(folder)/kind
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -59,7 +60,15 @@ def exchange(folder, sha, current, automation, kind="text", backup="", tree="", 
         reviewer = RailwayReviewer(automation,send,fetch)
         db = sqlite3.connect(folder/"review.sqlite")
         try:
-            if kind == "guards":
+            if kind == "skills":
+                rule = ("SQLite. Return the program only for the requested task, exact version "
+                        "and control pin, and only with revoked equal to zero. "
+                        "Three bound values are task, version, pin. Both 0 and 1 occur.")
+                items = {"a":LOOKUP, "b":LOOKUP.replace(" AND revoked=0","")}
+                result = dispatch(db,sha,rule,items,ReviewPlan(1,2,0,0),{1:"skynet",2:MODEL},
+                                  send=reviewer.send,lookup=reviewer.lookup,current_sha=lambda:current)
+                program = "skills" if result["decisions"] == {"a":True,"b":False} else None
+            elif kind == "guards":
                 result, program = guard_exam(db,sha,lambda:current,reviewer,backup,tree)
             else:
                 result, program = exam(db,sha,lambda:current,reviewer)

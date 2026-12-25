@@ -64,11 +64,17 @@ export async function integrateDev(io, environment, approval) {
         return ids.join("/");
     };
     const initial = await check();
-    const verdict = await reviewCycle(io, environment, head);
-    if (verdict.status !== "reviewed" || !Array.isArray(verdict.program) || !verdict.program.length)
-        return {status:"blocked"};
-    const guards = await reviewCycle(io, environment, head, "guards");
-    if (guards.status !== "reviewed" || guards.program !== "guards") return {status:"blocked"};
+    if (approval.exam === "skills") {
+        const result = await reviewCycle(io, environment, head, "skills");
+        if (result.status !== "reviewed" || result.program !== "skills") return {status:"blocked"};
+    } else {
+        if (approval.exam !== undefined) throw Error("Unexpected exercise");
+        const verdict = await reviewCycle(io, environment, head);
+        if (verdict.status !== "reviewed" || !Array.isArray(verdict.program) || !verdict.program.length)
+            return {status:"blocked"};
+        const guards = await reviewCycle(io, environment, head, "guards");
+        if (guards.status !== "reviewed" || guards.program !== "guards") return {status:"blocked"};
+    }
     if (initial !== await check() || !await io.claim(head)) return {status:"reconcile"};
     if (initial !== await check()) throw Error("Checks changed");
     const result = await io.merge({pr_number:pr,expected_head_sha:head,merge_method:"merge"});
