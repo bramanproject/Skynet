@@ -380,8 +380,8 @@
         48
       ],
       "state": "partial",
-      "scope": "Слепые пары, отправка один раз через выделенный журнал и поиск ответа после сбоя. На стенде проверены выбор цели, передача работы, защита от устаревшего CI и локальный протокол с имитатором. Из исправлений собирается пара условий без имён проекта. На имитаторе проверены отказ от двух положительных оценок, смена SHA и восстановление без повторной отправки",
-      "next": "Проверить самостоятельный вызов настоящего независимого рецензента из Skynet и восстановление после отказа. Помощь ChatGPT учитывать отдельно.",
+      "scope": "Слепая пара проверок версии. На c91212ac через API DeepSeek получены верные контрпримеры true и 1.0. Ответ не прошёл разбор JSON, повтор не прошёл проверку ответа. Запуск на стенде организован оператором. Исправление проверено тестом. В изолированном Git с имитацией вердикта проверен перенос точного дерева в dev без повторной записи",
+      "next": "Получить валидный независимый вердикт на актуальном SHA. Сверить идентификатор модели и завершённость отдельно. Реальное автоматическое слияние не подтверждено.",
       "files": [
         "skynet_runtime/goal_planner.py",
         "tests/test_planner_review.py",
@@ -403,7 +403,11 @@
         "pilots/review_dispatch.py",
         "tests/test_review_dispatch.py",
         "pilots/repair_tree.py",
-        "tests/test_repair_tree.py"
+        "tests/test_repair_tree.py",
+        "pilots/checkpoint_exam.py",
+        "pilots/dev_integration.py",
+        "pilots/dev_api.py",
+        "tests/test_dev_api.py"
       ]
     },
     {
@@ -641,8 +645,8 @@
     "tests/test_change_checks.py": "99e13672b65f424c937c2c44803c2db79d9983fec2a2c0a7a6bebc8f88cf8e74",
     "pilots/repair_transfer.py": "6fbbc00a31fce63b7bd1494be364f06ab82eb1744befd438c8cafbd791ea77c2",
     "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
-    "pilots/development_cycle.py": "d1dcf25959efb13374933b8b5f43a80aa88d4e0abb8852640600afe051a525dc",
-    "tests/test_development_cycle.py": "08be5f1201a246267b2efbb1df5e6ba95acbde8a1312f53f98113724357cc07c",
+    "pilots/development_cycle.py": "dc687d7ea073065b045ab55997ab7fd0746250cee30123a57cd6eae4d865fac8",
+    "tests/test_development_cycle.py": "f3cd8469304d759b772d99c98c560f11517ad8950fcfbcb7aac1bdc661d29f19",
     "pilots/development_goals.py": "108eadea5da56ec63520a36cfacf937f35b729b63c1def62e4d7eb6863cf2902",
     "tests/test_development_goals.py": "26532e7c9a033eb116308d1252613bcd8f33cf18b0bd4cd45d7057375e2f2b7c",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
@@ -659,6 +663,10 @@
     "tests/test_integer_contract.py": "278bfced404830b1231f0a638299e6562fae308aa4d0d66a8dc3c91e22c715c3",
     "skynet_runtime/store.py": "8f06ff8569767e4b855405ba3bc5218b7cd4e01427b621d6a8690753d3c2c9af",
     "pilots/repair_tree.py": "9ec0d127eaf91e7b484b2d3dbfb77997cfbbd0ec0556d6b0f262132cc7d17a66",
-    "tests/test_repair_tree.py": "0987008f290a61e3f81400d70349ffeb58951b44d6822709f77518fd396b6299"
+    "tests/test_repair_tree.py": "c38527d9b073f648eb2eba55479c460b703e093f9d09f7c9ec37a67f1428bb21",
+    "pilots/checkpoint_exam.py": "1a4af2d9150cc15a8d09c29f0520a518daec823d76dd25421371edb0de86e778",
+    "pilots/dev_integration.py": "112750ba6226f245823279152fd9383b2d5a6eadde79e9fb6bb8c321f6b6378c",
+    "pilots/dev_api.py": "de03b189033248a9a28eddbb4eb3aea7f1a83ebba60b1d438b5bbb344acbd236",
+    "tests/test_dev_api.py": "3993fb089067378e6141bae4d218672827ef7c3760014f1ee8b3ee61fc33f4e3"
   }
 }

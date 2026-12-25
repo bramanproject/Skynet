@@ -72,7 +72,7 @@ def _load(state):
         raise ValueError("Expected existing checkpoint")
     s = deepcopy(state)
     stamp = s.pop("stamp", None)
-    if (set(s) != {"v","clock","audit","seq","active","closed"} or s["v"] != 1
+    if (set(s) != {"v","clock","audit","seq","active","closed"} or type(s["v"]) is not int or s["v"] != 1
             or stamp != digest(s) or type(s["closed"]) is not dict
             or any(not _hex(k, 64) or type(v) is not dict or set(v) != {"status", "proof"}
                    or v["status"] not in ("done", "blocked") or not _hex(v["proof"], 64)

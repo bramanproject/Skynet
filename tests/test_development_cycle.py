@@ -195,3 +195,17 @@ class Cycle(unittest.TestCase):
         self.later(90)
         self.assertEqual(self.tick()["step"], 46)
         self.assertEqual(self.tick()["action"], "wait")
+
+
+class Schema(unittest.TestCase):
+    def test_schema_exact_integer_even_when_stamp_is_valid(self):
+        from pilots.development_cycle import _load, digest
+        for value in (True, 1.0, "1", None, 0, 2):
+            state = _load("new")
+            state["v"] = value
+            state["stamp"] = digest(state)
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                _load(state)
+        state = _load("new")
+        state["stamp"] = digest(state)
+        self.assertEqual(_load(state)["v"], 1)

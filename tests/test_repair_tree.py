@@ -137,3 +137,79 @@ class RepairTree(unittest.TestCase):
         capped = SOURCE.replace("0 >= units", "not 1 <= units <= 123")
         fixed = capped.replace("if ", "if isinstance(units, bool) or ")
         self.assertEqual(len(_inspect(capped, fixed, 1)), 1)
+
+
+class Integration(unittest.TestCase):
+    git = RepairTree.git
+    def setUp(self):
+        from pilots.dev_integration import Snapshot, JOBS, REPO
+        RepairTree.setUp(self)
+        RepairTree.prepare(self)
+        from pilots.repair_tree import stage
+        self.staged = stage(self.root, self.base)
+        self.git("update-ref", "refs/heads/dev", self.sha)
+        head = self.commit(self.staged.tree)
+        self.facts = Snapshot(REPO, "dev", self.sha, head, 5, 9, head, JOBS, 0, True)
+        self.journal = sqlite3.connect(self.root / "merge.sqlite")
+        self.addCleanup(self.journal.close)
+        self.writes = []
+
+    def commit(self, tree):
+        self.commit_sha = self.git("-c", "user.name=fixture", "-c", "user.email=test@example.test",
+                                   "commit-tree", tree, "-p", self.sha, "-m", "repair")
+        return self.commit_sha
+
+    def apply(self, send=None, merge=None):
+        from pilots.dev_integration import integrate
+        def fake(p):
+            return "deepseek-flash", dict(id=p["id"], results={
+                k: dict(verdict="pass" if "bool" in v else "fail",
+                        reason="Check True handling", example="True must be rejected")
+                for k,v in p["artifacts"].items()})
+        return integrate(self.root, self.journal, self.db, snapshot=lambda:self.facts,
+                         send=send or fake, merge=merge or self.writes.append)
+
+    def test_isolated_dev(self):
+        def local(s):
+            self.git("update-ref", "refs/heads/dev", s.head, s.base)
+            return s.head
+        self.assertEqual(self.apply(merge=local), "verify-merge")
+        self.assertEqual(self.git("rev-parse", "dev^{tree}"), self.staged.tree)
+        self.assertEqual(self.apply(), "reconcile")
+        self.assertFalse(self.writes)
+
+    def test_conflict_and_checks(self):
+        from dataclasses import replace
+        start = self.facts
+        for changes in (dict(target="main"), dict(skipped=1), dict(ready=False),
+                        dict(passed=frozenset()), dict(run=True), dict(tested=self.sha)):
+            self.facts = replace(start, **changes)
+            with self.assertRaises(ValueError):
+                self.apply()
+        self.facts = start
+        def move(p):
+            self.facts = replace(start, run=10)
+        with self.assertRaises(ValueError):
+            self.apply(send=move)
+        self.assertFalse(self.writes)
+
+    def test_extra_file_rejected(self):
+        from dataclasses import replace
+        (self.root/"extra").write_text("unrelated")
+        self.git("read-tree", self.staged.tree)
+        self.git("add","extra")
+        sha = self.commit(self.git("write-tree"))
+        self.facts = replace(self.facts, head=sha, tested=sha)
+        with self.assertRaisesRegex(ValueError, "rebuilt"):
+            self.apply()
+        self.assertFalse(self.writes)
+
+    def test_review_timeout(self):
+        self.assertEqual(self.apply(send=lambda p:None), "pending")
+        self.assertEqual(self.apply(), "pending")
+        self.assertFalse(self.writes)
+
+    def test_unknown_merge_never_repeats(self):
+        self.assertEqual(self.apply(), "reconcile")
+        self.assertEqual(self.apply(), "reconcile")
+        self.assertEqual(len(self.writes), 1)
