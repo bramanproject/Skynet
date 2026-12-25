@@ -10,7 +10,7 @@ from hashlib import sha256
 import json
 import re
 
-from .quantity_rule import replay
+from .quantity_rule import _samples, replay
 
 
 @dataclass(frozen=True)
@@ -26,10 +26,40 @@ def digest(record):
     return sha256(record.encode("ascii")).hexdigest()
 
 
-def _inputs(samples):
-    """Fingerprint validated inputs without labels or dictionary ordering."""
-    return sorted(sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
-                  for row, _ in samples)
+def _inputs(record, samples):
+    """Use the same private copy for replay, exact retries and exam freshness."""
+    _, rows = _samples(samples, 2)
+    rule = replay(record, rows).rule
+    if rule is None:
+        raise ValueError("Candidate mismatch")
+    used = tuple(key for _, fields in rule.terms for key in fields)
+
+    def keys(columns):
+        values = [tuple((k, row[k]) for k in columns) for row, _ in rows]
+        return sorted(sha256(json.dumps(value).encode()).hexdigest() for value in values)
+
+    return {"full": keys(rule.columns), "effective": keys(used)}
+
+
+def _receipt(sha, fingerprint, inputs):
+    # Detect damaged or swapped receipts in the trusted local trial store.
+    content = json.dumps(["smoke-v2", sha, fingerprint, inputs], sort_keys=True)
+    return sha256(content.encode()).hexdigest() + ":" + json.dumps(inputs, sort_keys=True)
+
+
+def _seen(sha, fingerprint, receipt):
+    """A legacy list of full-row hashes cannot prove an independent exam."""
+    if type(receipt) is not str or not 65 < len(receipt) <= 10000 or receipt[64] != ":":
+        raise ValueError("Missing smoke evidence")
+    inputs = json.loads(receipt[65:])
+    if (type(inputs) is not dict or set(inputs) != {"full", "effective"}
+            or any(type(keys) is not list or not 2 <= len(keys) <= 64
+                   or any(type(k) is not str or not re.fullmatch("[a-f0-9]{64}", k) for k in keys)
+                   or keys != sorted(set(keys)) for keys in inputs.values())
+            or len(inputs["full"]) != len(inputs["effective"])
+            or receipt != _receipt(sha, fingerprint, inputs)):
+        raise ValueError("Damaged smoke evidence")
+    return inputs["effective"]
 
 
 def _revision(sha):
@@ -90,12 +120,13 @@ def _trial(db, base, sha, fingerprint):
 def stage(db, base, sha, record, *, approved, smoke, recovery):
     """Take the backup and install offline in one transaction, once per revision."""
     fingerprint = _review(sha, approved)
-    if digest(record) != fingerprint or replay(record, smoke).rule is None:
+    if digest(record) != fingerprint:
         raise ValueError("Candidate mismatch")
+    evidence = _receipt(sha, fingerprint, _inputs(record, smoke))
     with _atomic(db):
         prior = _trial(db, base, sha, fingerprint)
         if prior:
-            if _inputs(smoke) != json.loads(prior[-3]):
+            if evidence != prior[-3]:
                 raise ValueError("Changed smoke inputs")
             return prior[-1]
         if current(db) != base or base.sha == sha:
@@ -104,7 +135,7 @@ def stage(db, base, sha, record, *, approved, smoke, recovery):
         if replay(backup, recovery).rule is None:
             raise ValueError("Unverified backup")
         db.execute("INSERT INTO rule_trials VALUES(?,?,?,?,?,?,?,'staged')",
-                   (sha, fingerprint, base.generation, base.sha, base.digest, json.dumps(_inputs(smoke)), backup))
+                   (sha, fingerprint, base.generation, base.sha, base.digest, evidence, backup))
         db.execute("UPDATE rule_slot SET sha=?,digest=?,record=?,pending=1 WHERE id=1",
                    (sha, fingerprint, record))
         return "staged"
@@ -117,8 +148,13 @@ def finish(db, base, sha, *, approved, checks, recovery):
         trial = _trial(db, base, sha, fingerprint)
         if not trial:
             raise ValueError("Unknown revision")
-        if trial[-1] != "staged":
+        if trial[-1] == "promoted":
+            _seen(sha, fingerprint, trial[-3])
+            return "promoted"
+        if trial[-1] == "rolled_back":
             return trial[-1]
+        if trial[-1] != "staged":
+            raise ValueError("Invalid trial state")
         row = db.execute("SELECT record FROM rule_slot WHERE id=1 AND pending=1 "
                          "AND generation=? AND sha=? AND digest=?",
                          (base.generation, sha, fingerprint)).fetchone()
@@ -126,9 +162,9 @@ def finish(db, base, sha, *, approved, checks, recovery):
             raise ValueError("Staging state changed")
         try:
             valid = (checks is not None and digest(row[0]) == fingerprint
-                     and replay(row[0], checks).rule is not None
-                     and set(_inputs(checks)).isdisjoint(json.loads(trial[-3])))
-        except ValueError:
+                     and set(_inputs(row[0], checks)["effective"]).isdisjoint(
+                         _seen(sha, fingerprint, trial[-3])))
+        except (ValueError, RecursionError):
             valid = False
         status = "promoted" if valid else "rolled_back"
         if not valid:

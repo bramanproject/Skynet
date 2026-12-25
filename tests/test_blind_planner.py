@@ -38,6 +38,35 @@ class BlindReview(unittest.TestCase):
     def finish(self, reply, pair=PAIR, reviewer="reader"):
         return review.finish(self.db, pair, reviewer=reviewer, reply=reply)
 
+    def test_preserve_unrelated_transaction_in_all_review_paths(self):
+        packet = self.start()
+        reply = self.reply(packet)
+        self.db.execute("CREATE TABLE unrelated(n)")
+        for action in (self.start,
+                       lambda: review.stop(self.db, packet["id"], cancelled=True),
+                       lambda: self.finish(reply)):
+            with self.subTest(action=action):
+                self.db.execute("INSERT INTO unrelated VALUES(1)")
+                with self.assertRaisesRegex(ValueError, "idle"):
+                    action()
+                self.assertTrue(self.db.in_transaction)
+                self.assertEqual(self.db.execute("SELECT n FROM unrelated").fetchall(), [(1,)])
+                self.db.rollback()
+                self.assertEqual(self.db.execute("SELECT n FROM unrelated").fetchall(), [])
+        self.assertEqual(self.start(), packet)
+        self.assertTrue(review.stop(self.db, packet["id"], cancelled=True))
+        with sqlite3.connect(self.path) as fresh:
+            self.addCleanup(fresh.close)
+            self.assertFalse(review.stop(fresh, packet["id"]))
+            with self.assertRaisesRegex(ValueError, "closed"):
+                review.finish(fresh, PAIR, reviewer="reader", reply=reply)
+
+    def test_no_implicit_commits_without_transaction_control(self):
+        self.db.isolation_level = None
+        with self.assertRaisesRegex(ValueError, "idle"):
+            self.start()
+        self.assertEqual(self.db.execute("SELECT name FROM sqlite_master").fetchall(), [])
+
     def test_double_delivery_reopen_and_no_source_in_receipt(self):
         with patch.object(review.secrets, "randbelow", return_value=1):
             packet = self.start()
