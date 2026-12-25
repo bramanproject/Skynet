@@ -554,6 +554,18 @@
         "pilots/document_probe.py",
         "tests/test_document_probe.py"
       ]
+    },
+    {
+      "steps": [
+        54
+      ],
+      "state": "bench",
+      "scope": "Директор выбирает урок по повторным отказам в трёх категориях. Три новых успешных примера подряд завершают урок. Повторная доставка не влияет на оценку",
+      "next": "Подключить независимые упражнения. Источник наблюдений пока внешний.",
+      "files": [
+        "pilots/lesson_director.py",
+        "tests/test_lesson_director.py"
+      ]
     }
   ],
   "tracks": [
@@ -569,8 +581,8 @@
     ],
     [
       "Разработка",
-      54,
-      "Выбрать урок по повторным ошибкам и проверить критерий остановки."
+      55,
+      "Проверить тренировку на новых данных и точечную очистку."
     ],
     [
       "Коммерция",
@@ -606,7 +618,7 @@
     "pilots/rule_rollout.py": "1c0760fe038a9785fe97e2d862c41937e2088e7cc2badf4b65b41e684f093f02",
     "pilots/tab_navigation.py": "729bd3fd9540591291bb8bc558dd49edb9ccc72118a81ca073ca43551646d9e5",
     "skynet_runtime/acceptance_cases.py": "b1dd8695923fedb1a7d50a7e14bd2f3184442aea6f6ad1e555f71a4433c1bd8a",
-    "skynet_runtime/audit.py": "a76b3cdcc3317f7bb35a9f21ffadf3bd5f1805ae3072c522415009e124980f3d",
+    "skynet_runtime/audit.py": "81295e0684f53ef17c76c2a89e3bd3ddba0ae5d32680cc481ea12ea427ad28ba",
     "skynet_runtime/audit_work.py": "59f688c0f0a809a548846cfcbc1b54b757f497699c291350dda3356669481500",
     "skynet_runtime/autonomy.py": "ee189801194667948665ffcdbb7cc262cafff8f1cee0fc8c452f37c9f9c39ce7",
     "skynet_runtime/capability_gap.py": "11aecb72f65086d993661e623d07d1346ff7be9143ef5d448a35c690bd6b2804",
@@ -632,7 +644,7 @@
     "tests/exam50/training.json": "4b1e16ab9f9959efac56147811aca5fade015bc89bc8a5c1e875b85a6e70765a",
     "tests/test_audit_integration.py": "026304e628bebb3973fd406b24782016c6f7771da7152d916a37a0d81b9b8237",
     "tests/test_audit_office.py": "1b4ee0a8e46a65640aae8ba73548a523b67532094e6b4d04a5bdb423d41c298e",
-    "tests/test_audit_work.py": "34983f2e2e369ffdfcd2423f19cdcd6ecef676f441fbd3a7605607b3b81f539c",
+    "tests/test_audit_work.py": "80c2807ecf53b7c6dbd8d606eb74e63bd0a26b9c495181e63fb1c246ddc47476",
     "tests/test_blind_critique.py": "c1d0d1b5c238aaa3f8c7a2ddf3cab1e0f2d5014c7c0639a5d70b3e8ca9ad3b27",
     "tests/test_blind_planner.py": "c9b507da6e25fef98d69d50752a0fbd0d1498a2347c84b268dddbd7729ce081a",
     "tests/test_capability_gap.py": "00f773243152e93d3fc2b82e5f31a22fd5183a93cd91b6fddca5a889949683b6",
@@ -649,11 +661,11 @@
     "tests/test_opportunity_fit.py": "8de7f3be71db7da160e095b5fcdfa87ae65dbbc182af4956f16614ef32a8e3e2",
     "tests/test_order_quote.py": "3d7bdad5a647fa9807713feb4c02eff898da795a6e6ffd359833e8fc8a25eecc",
     "tests/test_planner_review.py": "ae2f4836a885f8bcd775e1e3c61a28577efc21a6f18c710c8991be83c0e14233",
-    "tests/test_portfolio.py": "acd204cb8acc7c62cb7a9a4d32d5222304739e5905f364cc3c0d1b4ef9ed884b",
+    "tests/test_portfolio.py": "7434f652e42e5b0e7898cb9c98cfb2c196ccd7c6ff59364f8452426c8096b201",
     "tests/test_reconcile_exports.py": "cee46492eaf905daf28dbb09d8c34e15c33a4a165a85237b0f25a704827f3730",
     "tests/test_release_form.py": "46c99fa9650888a9aea061433162db00f2606af4c0e0443333327bb456393990",
     "tests/test_release_tabs.py": "17ec1a6abad7a27c05fa34a08bcab15b668fa0093565056f255c129c2855af6b",
-    "tests/test_resume_audit.py": "d0b4b01f23eb8de3995b6a8ca71c5952a052f4beb0aa24191b6c5ba40d35ca8f",
+    "tests/test_resume_audit.py": "0b8d5a762f6a6383744e77ca05feb5784781b70281bff76e7872f892eb419cac",
     "tests/test_review_exam.py": "a7969d51299fb60627f325202b4ac55acd03bf400d0e9de634fadb2d4e935573",
     "tests/test_review_recovery.py": "46a05cd3b21ddc153ec52e9aca781bf57a0683c1d9fcaaa89a2bba0c88f84193",
     "tests/test_review_session.py": "ba027abcf6d93b367ed4541b9f9d7c530783c0232486792166041d9c9e2998db",
@@ -674,7 +686,7 @@
     "tests/test_package_impact.py": "0529b0e939b605ce8c7acfd28628db1a7449d6e40f78cb7879298a3afbdefc14",
     "pilots/development_cycle.py": "ef89e05a2d950b29eb8d28566f9b89562518355a2388c2a89b50bb20eb1164b7",
     "tests/test_development_cycle.py": "b05af19b8e78babd8e164b7cff720d72609b3f586d35f938aa6c5c203b47297d",
-    "pilots/development_goals.py": "fb83d7b344d342dd2f6514e0dd65a2e0f6e32a57db3727d88b474b9c388bde10",
+    "pilots/development_goals.py": "2b27f0ddb97df48563d0cb139c5c24ddf1fc3b0fa6d36c3a30e3542e5b21c8da",
     "tests/test_development_goals.py": "bfc53be6772d16b08be0ba61b001b7d8b2f8743222decb1383ddfccaedf3d84e",
     "pilots/local_reviewer.py": "8756cc004765241611add7f5f712b089e8926a5ce1bd87ad1f542176dd6f22c7",
     "tests/test_local_reviewer.py": "fe6c46ecabfb35476a9850b47c7e5f0b33f4464393bbfa5200fb43b7ac11c63e",
@@ -707,6 +719,8 @@
     "pilots/skill_library.py": "c62c59af40a42a465e80d2e481223c40618d5ace70e9635bbce0ecaeaf19e193",
     "tests/test_skill_library.py": "58bf5c966b0f41e78a663272d52dcdb917b80db523533234a0fa5078ccb9c910",
     "pilots/document_probe.py": "6af45bdd332a0644acd0807d8b3c3e4ebee6ed52cd5a32a76adc8276bc55f239",
-    "tests/test_document_probe.py": "4ba737a033846fdd1ee26d0d9be81231dd1adcc8ca174ce4a10880c70ee493a9"
+    "tests/test_document_probe.py": "4ba737a033846fdd1ee26d0d9be81231dd1adcc8ca174ce4a10880c70ee493a9",
+    "pilots/lesson_director.py": "74748355f6b0d2669827c8e651156a396ab9f94e82e6ee08a544b33b17faefe7",
+    "tests/test_lesson_director.py": "3532bc17c54c3ac050925248e3b4bca4c6af8d1d44adb689415916b0689a62c1"
   }
 }
