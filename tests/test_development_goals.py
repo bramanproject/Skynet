@@ -87,3 +87,11 @@ class DevelopmentGoals(unittest.TestCase):
         keys = self.keys()
         self.assertFalse({47,48,49,50}.intersection(keys))
         self.assertIn(52, keys)
+
+    def test_document_evidence_controls_lesson_and_follow_up(self):
+        self.state[54] = {"state":"open"}
+        self.state[53].update(state="bench",scope="verified",
+                              next="Автоматизировать извлечение фактов из второго источника.")
+        self.assertTrue({53,54} <= self.keys().keys())
+        self.state[53]["state"]="stale"
+        self.assertTrue({53,54}.isdisjoint(self.keys()))
