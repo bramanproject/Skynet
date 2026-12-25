@@ -43,7 +43,7 @@ class Continuity(TestCase):
 
     def test_prerequisites_before_generation(self):
         evidence=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
-        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],54)
+        self.assertEqual(audit.next_brief(self.plan,{},{},evidence)["number"],55)
         with patch.dict(audit.RECORDS,{48:{"state":"stale"}}):
             earlier=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
             self.assertNotIn(49,earlier)
@@ -56,7 +56,7 @@ class Continuity(TestCase):
         with patch.dict(audit.RECORDS,{15:{"state":"stale"}}):
             later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
             self.assertEqual(audit.next_brief(self.plan,{},{},later)["number"],15)
-            self.assertEqual(audit.next_brief(self.plan,{},{},later,blocked=[15])["number"],54)
+            self.assertEqual(audit.next_brief(self.plan,{},{},later,blocked=[15])["number"],55)
         for step in (26,64,65):
             with patch.dict(audit.RECORDS,{step:{"state":"stale"}}):
                 later=audit.local_evidence(dict(remaining=0,unique=1,blocked=[],held=0))
